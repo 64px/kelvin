@@ -1,3 +1,4 @@
+use kelvin_app::canvas::guides::Slant;
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::footprint::Footprint;
 use rune::Mods;
@@ -98,7 +99,7 @@ fn a_swept_part_never_gains_a_courtyard_clash_from_the_magnet() {
         for dx in (-2_000_000..2_000_000).step_by(130_000) {
             let raw = V2::new(dx, dy);
             let grid = V2::new(on_grid(dx), on_grid(dy));
-            let guided = solve(&s, &smart, raw, grid, [true; 2]);
+            let guided = solve(&s, &smart, raw, grid, [true; 2], false);
             if guided.by == grid {
                 continue;
             }
@@ -187,4 +188,88 @@ fn the_indexed_neighbourhood_is_that_of_a_scan_of_every_part() {
         }
     }
     assert!(looked_at < 4 * 300, "4 places looked at {looked_at} of 4000 parts");
+}
+
+fn alt() -> Mods {
+    Mods { alt: true, ..Mods::default() }
+}
+
+fn click_with_alt(s: &mut State, at: V2) {
+    let point = screen(s, at);
+    let drag = rune::Drag::at_point(rune::Phase::Up, point[0], point[1], 0.0, 0.0, 1);
+    crate::shell::tools::edit::primary(s, &drag, alt());
+}
+
+fn on_a_diagonal(point: V2, through: V2) -> bool {
+    let (dx, dy) = (i64::from(point.x - through.x), i64::from(point.y - through.y));
+    (dx.abs() - dy.abs()).abs() <= 2
+}
+
+#[test]
+fn holding_alt_puts_the_carried_part_on_a_45_degree_line_of_a_neighbour_and_plain_moves_show_none() {
+    let mut s = pic("slant");
+    let neighbour = part(&s, "R1").pos;
+    let from = carry(&mut s, "R6");
+    let aim = V2::new(neighbour.x + 5_000_000, neighbour.y + 4_950_000);
+    drag_to(&mut s, aim, alt());
+    let (guided, _) = crate::shell::tools::edit::guided(&s).expect("a move");
+    let pivot = from + crate::shell::tools::edit::shown(&s);
+    let rays: Vec<_> = guided.slanted.rays.iter().flatten().collect();
+    assert!(!rays.is_empty() && rays.iter().all(|ray| ray.kind == Slant::Diagonal), "{rays:?}");
+    assert!(rays.iter().all(|ray| on_a_diagonal(pivot, ray.through)), "{pivot:?} is on every shown line: {rays:?}");
+    crate::shell::tools::edit::cancel(&mut s);
+    carry(&mut s, "R6");
+    drag_to(&mut s, aim, Mods::default());
+    let (plain, _) = crate::shell::tools::edit::guided(&s).expect("a move");
+    assert_eq!(plain.slanted, Slanted::default(), "without Alt no 45 degree guide exists");
+}
+
+#[test]
+fn alt_click_pins_two_parts_and_the_carried_part_lands_on_their_midpoint() {
+    let mut s = pic("pins");
+    let (first, second) = (part(&s, "R1").pos, part(&s, "R2").pos);
+    let from = carry(&mut s, "R6");
+    drag_to(&mut s, from, alt());
+    click_with_alt(&mut s, first);
+    click_with_alt(&mut s, second);
+    let (_, pins) = crate::shell::tools::edit::guided(&s).expect("the click pinned and did not place");
+    assert!(pins[0].is_some() && pins[1].is_some() && pins[0] != pins[1], "{pins:?}");
+    let [Some(a), Some(b)] = pins else { unreachable!() };
+    let middle = V2::new(((i64::from(a.x) + i64::from(b.x)) / 2) as i32, ((i64::from(a.y) + i64::from(b.y)) / 2) as i32);
+    drag_to(&mut s, V2::new(middle.x + 120_000, middle.y - 90_000), alt());
+    let (guided, _) = crate::shell::tools::edit::guided(&s).expect("a move");
+    assert_eq!(guided.slanted.middle, Some(middle));
+    assert_eq!(from + crate::shell::tools::edit::shown(&s), middle, "the pivot of R6 is on the midpoint of the two pins");
+    click_with_alt(&mut s, first);
+    let (_, pins) = crate::shell::tools::edit::guided(&s).expect("a move");
+    assert_eq!(pins.iter().flatten().count(), 1, "a second Alt click on a pinned part releases it");
+}
+
+#[test]
+fn pins_end_with_alt_the_drop_escape_and_a_tool_switch() {
+    for exit in 0..4 {
+        let mut s = pic(&format!("exit{exit}"));
+        let (first, second) = (part(&s, "R1").pos, part(&s, "R2").pos);
+        let from = carry(&mut s, "R6");
+        drag_to(&mut s, from, alt());
+        click_with_alt(&mut s, first);
+        click_with_alt(&mut s, second);
+        assert!(crate::shell::tools::edit::guided(&s).is_some_and(|(_, pins)| pins.iter().flatten().count() == 2), "exit {exit}: both pinned");
+        match exit {
+            0 => {
+                drag_to(&mut s, from, Mods::default());
+                let (guided, pins) = crate::shell::tools::edit::guided(&s).expect("still moving");
+                assert!(pins == [None; 2] && guided.slanted == Slanted::default(), "releasing Alt clears the pins");
+            }
+            1 => commit_move(&mut s),
+            2 => crate::shell::tools::edit::cancel(&mut s),
+            _ => super::super::lifecycle::end_active(&mut s),
+        }
+        if exit > 0 {
+            assert!(crate::shell::tools::edit::guided(&s).is_none(), "exit {exit}: the move is over");
+            carry(&mut s, "R6");
+            drag_to(&mut s, from, alt());
+            assert_eq!(crate::shell::tools::edit::guided(&s).map(|(_, pins)| pins), Some([None; 2]), "exit {exit}: a new move starts unpinned");
+        }
+    }
 }

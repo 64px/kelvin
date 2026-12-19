@@ -1,4 +1,4 @@
-use kelvin_app::canvas::guides::{self, Extent, Gap, Guided, Solid, Target};
+use kelvin_app::canvas::guides::{self, Extent, Gap, Guided, Slanted, Slanting, Solid, Target};
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::box2::Box2I;
 use kelvin_engine::kiid::Kiid;
@@ -34,8 +34,11 @@ const LINE: f32 = 1.5;
 const CASING: f32 = 4.5;
 const BAND: f32 = 0.12;
 
+mod slants;
+
 pub struct Smart {
     made_for: Seen,
+    pins: [Option<V2>; 2],
     moving: Extent,
     bodies: Vec<Solid>,
     parts: Vec<Part>,
@@ -188,7 +191,7 @@ pub fn prepare(s: &State, ids: &[Kiid], kept: Option<Box<Smart>>) -> Option<Box<
         }
     }
     let index = indexed(&parts);
-    Some(Box::new(Smart { made_for, moving, bodies, parts, index, outline }))
+    Some(Box::new(Smart { made_for, pins: [None; 2], moving, bodies, parts, index, outline }))
 }
 
 fn words<'a>(b: &'a Board, layers: &'a [PcbLayerId], shown: Lset, skip: &'a std::collections::HashSet<&Kiid>) -> impl Iterator<Item = Extent> + 'a {
@@ -259,7 +262,7 @@ fn on_screen(a: &Extent, window: &Extent) -> bool {
     a.lo.x <= window.hi.x && a.hi.x >= window.lo.x && a.lo.y <= window.hi.y && a.hi.y >= window.lo.y
 }
 
-pub fn solve(s: &State, smart: &Smart, raw: V2, grid: V2, magnet: [bool; 2]) -> Guided {
+pub fn solve(s: &State, smart: &Smart, raw: V2, grid: V2, magnet: [bool; 2], alt: bool) -> Guided {
     let ppn = view_of(s).points_per_nm;
     let still = Guided { by: grid, ..Guided::default() };
     let wide = f64::from(smart.moving.hi.x - smart.moving.lo.x) * ppn;
@@ -271,7 +274,36 @@ pub fn solve(s: &State, smart: &Smart, raw: V2, grid: V2, magnet: [bool; 2]) -> 
     let [width, height] = view_of(s).viewport();
     let window = Extent::new(world(s, [0.0, 0.0]), world(s, [width as f32, height as f32]));
     let (targets, obstacles) = near(smart, smart.moving.moved(grid), window, ppn);
-    guides::solve(&guides::Request { moving: smart.moving, targets: &targets, bodies: &smart.bodies, obstacles: &obstacles, raw, grid, tolerance: (reach / ppn).round() as i32, magnet })
+    let request = guides::Request { moving: smart.moving, targets: &targets, bodies: &smart.bodies, obstacles: &obstacles, raw, grid, tolerance: (reach / ppn).round() as i32, magnet };
+    if !alt || magnet != [true; 2] {
+        return guides::solve(&request);
+    }
+    let outlined = smart.outline.iter().filter(|t| on_screen(&t.extent, &window)).count();
+    guides::solve_slanted(&request, &Slanting { parts: &targets[..targets.len() - outlined], pins: smart.pins })
+}
+
+#[cfg(test)]
+pub fn pins(smart: &Smart) -> [Option<V2>; 2] {
+    smart.pins
+}
+
+pub fn unpin(smart: &mut Smart) {
+    smart.pins = [None; 2];
+}
+
+pub fn pin(smart: &mut Smart, at: V2) -> bool {
+    let area = |e: &Extent| i64::from(e.hi.x - e.lo.x) * i64::from(e.hi.y - e.lo.y);
+    let under = |e: &Extent| e.lo.x <= at.x && at.x <= e.hi.x && e.lo.y <= at.y && at.y <= e.hi.y;
+    let Some(found) = smart.parts.iter().map(|part| &part.target.extent).filter(|e| under(e)).min_by_key(|e| area(e)) else { return false };
+    let pivot = found.pivot();
+    smart.pins = match smart.pins {
+        [Some(a), b] if a == pivot => [b, None],
+        [a, Some(b)] if b == pivot => [a, None],
+        [None, _] => [Some(pivot), None],
+        [a, None] => [a, Some(pivot)],
+        [_, Some(b)] => [Some(b), Some(pivot)],
+    };
+    true
 }
 
 fn indexed(parts: &[Part]) -> BoxGrid {
@@ -326,6 +358,31 @@ pub fn alignment_scene(s: &mut State, at: [f64; 2], points_per_mm: f64) {
     super::edit::moved(s, point, rune::Mods::default());
 }
 
+pub fn slant_scene(s: &mut State, at: [f64; 2], points_per_mm: f64, pinned: bool) {
+    scene(s, at, points_per_mm);
+    let Some((_, board)) = s.engine.as_ref().and_then(|e| e.design().board.as_ref()) else { return };
+    let part = |name: &str| board.footprints.iter().find(|fp| fp.reference() == name);
+    let (Some(first), Some(second), Some(moving)) = (part("R1"), part("R2"), part("R6")) else { return };
+    let (id, start, [a, b]) = (moving.uuid, moving.pos, [first.pos, second.pos]);
+    let alt = rune::Mods { alt: true, ..rune::Mods::default() };
+    s.set_selection([id].into_iter().collect());
+    s.ui.pointer = Some(screen(s, start));
+    s.run(super::super::keymap::Action::Move);
+    super::edit::moved(s, screen(s, start), alt);
+    let end = if pinned {
+        for pin in [a, b] {
+            let point = screen(s, pin);
+            super::edit::primary(s, &rune::Drag::at_point(rune::Phase::Up, point[0], point[1], 0.0, 0.0, 1), alt);
+        }
+        V2::new((a.x + b.x) / 2 + 120_000, (a.y + b.y) / 2 - 90_000)
+    } else {
+        V2::new(a.x + 5_000_000, a.y + 4_950_000)
+    };
+    let point = screen(s, end);
+    s.ui.pointer = Some(point);
+    super::edit::moved(s, point, alt);
+}
+
 pub fn gap_scene(s: &mut State, gap: i32, axis: usize, points_per_mm: f64) {
     const ROW: V2 = V2::new(150_000_000, 20_000_000);
     const ASIDE: i32 = 8_000_000;
@@ -352,7 +409,7 @@ pub fn gap_scene(s: &mut State, gap: i32, axis: usize, points_per_mm: f64) {
 }
 
 pub fn overlay(s: &State, guided: &Guided) -> Vec<El> {
-    if guided.lines.is_empty() && guided.gaps.is_empty() {
+    if guided.lines.is_empty() && guided.gaps.is_empty() && guided.slanted == Slanted::default() {
         return Vec::new();
     }
     let color = s.theme.c.guide;
@@ -409,8 +466,10 @@ pub fn overlay(s: &State, guided: &Guided) -> Vec<El> {
     let casing = s.theme.c.ground;
     let under = strokes.iter().fold(bands, |shape, &(a, b)| shape.line(a, b, CASING, LineCap::Round, casing));
     let shape = strokes.iter().fold(under, |shape, &(a, b)| shape.line(a, b, LINE, LineCap::Butt, color));
+    let (shape, pills) = slants::paint(s, &guided.slanted, shape);
     let mut out = vec![canvas(shape).key("smart-guides").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(motion::at_once())];
     out.extend(labels);
+    out.extend(pills);
     out
 }
 
