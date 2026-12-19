@@ -1,23 +1,32 @@
 use std::rc::Rc;
 
 use kelvin_engine::core::{DocId, Engine};
+use kelvin_engine::update::Ready;
 use rune::{AppHandle, Tx};
 
 use super::{State, bell, confirm, modal_open, plot};
 use crate::project_manager::jobset;
 use crate::shell::feedback::Kind;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Resolved {
+    pub(crate) project: u64,
+    pub(crate) jobset: u64,
+}
+
 #[derive(Default)]
 pub struct Leaving {
     quit: Option<Rc<dyn Fn()>>,
-    discarded: bool,
     after_exports: bool,
     after_command: bool,
+    restart: Option<Ready>,
+    relaunch: Option<Ready>,
 }
 
 impl Leaving {
     pub(super) fn hand_to(&mut self, next: &mut Leaving) {
         next.quit = self.quit.take();
+        next.restart = self.restart.take();
     }
 }
 
@@ -43,6 +52,17 @@ pub fn holds(s: &State) -> bool {
 }
 
 pub fn asked(s: &mut State, _: &mut Tx) {
+    s.leaving.restart = None;
+    ask(s);
+}
+
+pub fn cancel(s: &mut State) {
+    s.leaving.restart = None;
+    super::workspace::forget_quit(s);
+}
+
+pub fn restart(s: &mut State) {
+    s.leaving.restart = s.updates.ready.clone();
     ask(s);
 }
 
@@ -143,7 +163,7 @@ fn ask(s: &mut State) {
     }
     s.manager.shown = false;
     super::workspace::ask_before_quit(s, |s| {
-        s.leaving.discarded = true;
+        s.leaving.relaunch = s.leaving.restart.take();
         if let Some(quit) = s.leaving.quit.clone() {
             quit();
         }
@@ -151,6 +171,10 @@ fn ask(s: &mut State) {
 }
 
 pub fn left(s: &mut State, _: &mut Tx) {
+    let accepted = s.leaving.relaunch.take();
+    let update = crate::update_notice::plan(s, accepted);
+    let resolved = super::workspace::resolved_by_the_user(s);
+    let parked_work_is_unresolved = super::workspace::unresolved(s);
     super::frame::save_current(s);
     s.shutdown_plugin_processes();
     if s.away.is_some() {
@@ -160,7 +184,7 @@ pub fn left(s: &mut State, _: &mut Tx) {
     }
     super::palette::form_export::finish(s);
     s.finish_saving();
-    let keep = s.unsaved_work() && !s.leaving.discarded;
+    let keep = s.unsaved_work() && !s.answered(resolved);
     s.write_view_settings();
     s.close_autosave(keep);
     crate::project_manager::release(s, keep);
@@ -168,6 +192,7 @@ pub fn left(s: &mut State, _: &mut Tx) {
     if let Some(token) = &s.agents.token {
         token.remove();
     }
+    crate::update_notice::finish(update.filter(|_| !keep && !parked_work_is_unresolved));
 }
 
 fn library_unsaved(engine: &Engine) -> bool {
@@ -179,6 +204,28 @@ fn library_unsaved(engine: &Engine) -> bool {
 }
 
 impl State {
+    fn project_stamp(&self) -> u64 {
+        let revision = self.engine.as_ref().map_or(0, |engine| engine.revision());
+        revision.wrapping_mul(2) | u64::from(self.symbol_editor.edited)
+    }
+
+    fn jobset_stamp(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        self.unsaved_jobset().map_or(0, |editor| {
+            let mut hasher = std::hash::DefaultHasher::new();
+            editor.jobset.to_text().hash(&mut hasher);
+            hasher.finish() | 1
+        })
+    }
+
+    pub(crate) fn work_stamp(&self) -> Resolved {
+        Resolved { project: self.project_stamp(), jobset: self.jobset_stamp() }
+    }
+
+    pub(crate) fn answered(&self, resolved: Option<Resolved>) -> bool {
+        resolved.is_some_and(|answer| (!self.unsaved_project() || answer.project == self.project_stamp()) && (self.unsaved_jobset().is_none() || answer.jobset == self.jobset_stamp()))
+    }
+
     pub(crate) fn unsaved_work(&self) -> bool {
         self.unsaved_project() || self.unsaved_jobset().is_some()
     }
@@ -196,7 +243,7 @@ impl State {
     }
 
     pub(crate) fn before_dropping_the_project(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, then: impl FnOnce(&mut State) + 'static) {
-        self.ask_to_save(doing, save, move |s| {
+        self.ask_to_save(doing, save, move |s, _| {
             s.manager.editor = None;
             s.forget_work_beside_the_frame();
             s.write_view_settings();
@@ -205,11 +252,11 @@ impl State {
         });
     }
 
-    pub(crate) fn before_quitting_the_tab(&mut self, then: impl FnOnce(&mut State) + 'static) {
+    pub(crate) fn before_quitting_the_tab(&mut self, then: impl FnOnce(&mut State, Resolved) + 'static) {
         self.ask_to_save("closing", |s| s.save_now() && !s.unsaved_project(), then);
     }
 
-    fn ask_to_save(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, leave: impl FnOnce(&mut State) + 'static) {
+    fn ask_to_save(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, leave: impl FnOnce(&mut State, Resolved) + 'static) {
         if self.waits_for_the_backup() {
             self.after_the_backup("Backup running", "Kelvin goes on as soon as its backup of the project as it was is ready.", move |s| s.ask_to_save(doing, save, leave));
             return;
@@ -218,17 +265,19 @@ impl State {
         if self.symbol_editor.schematic_symbol.is_some() && self.symbol_editor.edited {
             return self.can_close_symbol_from_schematic(move |s| s.ask_to_save(doing, save, leave));
         }
-        let leave = move |s: &mut State| {
-            let Some(editor) = s.unsaved_jobset() else { return leave(s) };
+        let leave = move |s: &mut State, project: u64| {
+            let Some(editor) = s.unsaved_jobset() else { return leave(s, Resolved { project, jobset: 0 }) };
             let name = editor.path.file_name().unwrap_or_default().to_string_lossy();
             let message = format!("Save changes to \"{name}\" before {doing}?");
-            confirm::handle_unsaved_changes(s, &message, jobset::save, leave);
+            let shown = s.jobset_stamp();
+            confirm::handle_unsaved_changes(s, &message, jobset::save, move |s| leave(s, Resolved { project, jobset: shown }));
         };
+        let shown = self.project_stamp();
         if !self.unsaved_project() {
-            return leave(self);
+            return leave(self, shown);
         }
         let name = self.engine.as_ref().and_then(|engine| engine.project.as_ref()?.path.file_name()).map_or_else(|| self.doc.project.clone(), |name| name.to_string_lossy().into_owned());
-        confirm::handle_unsaved_changes(self, &format!("Save changes to \"{name}\" before {doing}?"), save, leave);
+        confirm::handle_unsaved_changes(self, &format!("Save changes to \"{name}\" before {doing}?"), save, move |s| leave(s, shown));
     }
 }
 
@@ -363,6 +412,105 @@ mod tests {
         assert!(s.preferences.is_none(), "the dialog closes as cancelled");
         assert!(s.confirm.is_open(), "the unsaved-work question follows");
         assert_eq!(quits.get(), 0, "the question decides");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn a_quit_that_moves_to_another_tab_keeps_the_restart_and_a_cancel_clears_it() {
+        let accepted = crate::update_notice::ready_for_tests("99.0.0");
+        let (mut from, mut to) = (Leaving { restart: Some(accepted.clone()), quit: Some(Rc::new(|| {})), ..Leaving::default() }, Leaving::default());
+        from.hand_to(&mut to);
+        assert!(to.restart == Some(accepted) && from.restart.is_none(), "the restart goes with the quit, and with the release that was accepted");
+        assert!(to.quit.is_some() && from.quit.is_none(), "so does the way to quit");
+
+        let (directory, mut s) = board_copy("rv-restart-flag");
+        retitle(&mut s);
+        ready_update(&mut s);
+        restart(&mut s);
+        assert!(s.leaving.restart.is_some() && s.confirm.is_open());
+        confirm::answer(&mut s, confirm::Reply::Cancel);
+        assert!(s.leaving.restart.is_none(), "a cancelled quit is not a restart");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn a_window_that_is_left_twice_installs_once_and_one_that_is_forced_with_unsaved_work_installs_nothing() {
+        let (directory, mut s) = board_copy("rv-left-twice");
+        ready_update(&mut s);
+        let quits = counted(&mut s);
+        asked(&mut s, &mut Tx::default());
+        assert_eq!(quits.get(), 1);
+        left(&mut s, &mut Tx::default());
+        left(&mut s, &mut Tx::default());
+        assert_eq!(crate::update_notice::installed(), [("99.0.0".to_owned(), None)]);
+        let _ = std::fs::remove_dir_all(directory);
+
+        let (directory, mut s) = board_copy("rv-left-forced");
+        retitle(&mut s);
+        ready_update(&mut s);
+        left(&mut s, &mut Tx::default());
+        assert!(s.unsaved_work());
+        assert_eq!(crate::update_notice::installed(), [("99.0.0".to_owned(), None)], "the forced shutdown installed nothing more");
+        assert!(s.updates.ready.is_none(), "the update is spent");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn a_restart_installs_the_release_that_was_accepted_and_not_one_that_arrived_while_the_save_prompt_was_open() {
+        let (directory, mut s) = board_copy("rv-accepted");
+        retitle(&mut s);
+        ready_update(&mut s);
+        let quits = counted(&mut s);
+        restart(&mut s);
+        assert!(s.confirm.is_open());
+        s.updates.ready = Some(crate::update_notice::ready_for_tests("99.1.0"));
+        confirm::answer(&mut s, confirm::Reply::No);
+        assert_eq!(quits.get(), 1);
+        left(&mut s, &mut Tx::default());
+        let installed = crate::update_notice::installed();
+        assert_eq!(installed.iter().map(|(version, _)| version.as_str()).collect::<Vec<_>>(), ["99.0.0"], "the release that the user said yes to, and nothing else");
+        assert_eq!(s.updates.ready.as_ref().map(|ready| ready.version.as_str()), Some("99.1.0"), "the newer download is not spent");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    fn ready_update(s: &mut State) {
+        s.updates.found = Some(kelvin_engine::update_check::Release { version: "99.0.0".to_owned(), page: "https://github.com/hridaya423/kelvin/releases/tag/v99.0.0".to_owned(), notes: Vec::new(), assets: Vec::new() });
+        s.updates.ready = Some(crate::update_notice::ready_for_tests("99.0.0"));
+    }
+
+    #[test]
+    fn restart_now_asks_about_unsaved_work_first_and_a_cancel_stops_the_restart_but_not_the_install_on_quit() {
+        let (directory, mut s) = board_copy("rv-restart-cancel");
+        retitle(&mut s);
+        ready_update(&mut s);
+        let quits = counted(&mut s);
+        restart(&mut s);
+        assert!(s.confirm.is_open(), "the usual save prompt comes first");
+        assert_eq!((quits.get(), crate::update_notice::installed()), (0, Vec::new()), "nothing is installed while the question is open");
+        confirm::answer(&mut s, confirm::Reply::Cancel);
+        assert_eq!((quits.get(), crate::update_notice::installed()), (0, Vec::new()), "Cancel stops the restart");
+        asked(&mut s, &mut Tx::default());
+        confirm::answer(&mut s, confirm::Reply::No);
+        assert_eq!(quits.get(), 1);
+        left(&mut s, &mut Tx::default());
+        assert_eq!(crate::update_notice::installed(), [("99.0.0".to_owned(), None)], "a later plain quit installs the update and does not start Kelvin again");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn a_confirmed_restart_installs_the_update_and_starts_the_new_version_with_the_open_project() {
+        let (directory, mut s) = board_copy("rv-restart-confirmed");
+        retitle(&mut s);
+        ready_update(&mut s);
+        let file = s.engine.as_ref().unwrap().project.as_ref().unwrap().path.clone();
+        assert!(crate::project_manager::claim_at_launch(&mut s, &file));
+        let project = vec![std::path::absolute(&file).unwrap().to_string_lossy().into_owned()];
+        let quits = counted(&mut s);
+        restart(&mut s);
+        confirm::answer(&mut s, confirm::Reply::No);
+        assert_eq!(quits.get(), 1, "leaving without saving is the user's answer");
+        left(&mut s, &mut Tx::default());
+        assert_eq!(crate::update_notice::installed(), [("99.0.0".to_owned(), Some(project))]);
         let _ = std::fs::remove_dir_all(directory);
     }
 

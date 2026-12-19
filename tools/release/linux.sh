@@ -10,12 +10,10 @@ export RUSTFLAGS="--remap-path-prefix=$HOME=~" CFLAGS="-ffile-prefix-map=$HOME=~
 export KELVIN_OFFLINE=1 KELVIN_REF=/mnt/d/kelvin/ref KELVIN_KICAD_CONFIG=$HOME/kelvin-rel-config
 src=$work/src
 pkg=$work/pkg
-out=/mnt/c/kelvin-build/release-0.2.0
 archive=Kelvin-linux-x86_64.tar.xz
 t() { local name=$1 s; shift; s=$(date +%s); "$@" || return; echo "== $name: $(($(date +%s) - s)) s"; }
 
-mkdir -p "$work" "$out"
-rm -f "$out/$archive" "$out"/linux-*.png
+mkdir -p "$work"
 df -h /dev/shm | tail -1
 [ -d "$src/.git" ] || git init -q "$src"
 cd "$src"
@@ -23,15 +21,21 @@ t source git -c safe.directory='*' fetch -q --depth 1 file:///mnt/c/kelvin-build
 git checkout -q -f FETCH_HEAD
 git clean -fdq
 git log --oneline -1
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+out=${KELVIN_RELEASE_OUT:-/mnt/c/kelvin-build/release-$version}
+mkdir -p "$out"
+rm -f "$out/$archive" "$out"/linux-*.png
 t fetch cargo fetch --locked -q
-t build cargo build --release --locked --bin kelvin-app --bin kelvin --bin xtask
+t build cargo build --release --locked --bin kelvin-app --bin kelvin --bin kelvin-launcher --bin kelvin-cli-launcher --bin xtask
 
 rm -rf "$pkg"
 mkdir -p "$pkg" "$out"
 t package cargo run -q --release --locked --bin xtask -- package "$pkg/Kelvin" --stock-from /mnt/c/kelvin-build/kicad-stock/share/kicad
-printf '#!/bin/sh\nexec "$(dirname "$0")/bin/kelvin-app" "$@"\n' > "$pkg/Kelvin/kelvin.sh"
-chmod +x "$pkg/Kelvin/kelvin.sh"
-if t package-check cargo run -q --release --locked --bin xtask -- package-check "$pkg/Kelvin" > "$pkg/check.log"; then
+cd "$pkg"
+t archive tar -I "xz -T0 -6" -cf "$archive" Kelvin
+mkdir unpacked shots
+t unpack-check tar -xf "$archive" -C unpacked
+if t package-check bash -c 'cd "$1" && cargo run -q --release --locked --bin xtask -- package-check "$2"' _ "$src" "$pkg/unpacked/Kelvin" > "$pkg/check.log"; then
   cat "$pkg/check.log"
 else
   status=$?
@@ -43,21 +47,31 @@ else
   echo "package-check: only the simulator failed, and the Linux package holds no ngspice"
 fi
 
-cd "$pkg"
-t archive tar -I "xz -T0 -6" -cf "$archive" Kelvin
-mkdir unpacked
-t unpack tar -xf "$archive" -C unpacked
-libraries=$(ldd unpacked/Kelvin/bin/kelvin-app unpacked/Kelvin/bin/kelvin)
+t unpack-shots tar -xf "$archive" -C shots
+unit=$(echo shots/Kelvin/app-*)
+libraries=$(ldd "$unit/bin/kelvin-app" "$unit/bin/kelvin")
 printf '%s\n' "$libraries"
 if [[ "$libraries" == *"not found"* ]]; then exit 1; fi
-newest=$(objdump -T unpacked/Kelvin/bin/kelvin-app unpacked/Kelvin/bin/kelvin | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sort -uV | tail -1)
+newest=$(objdump -T "$unit/bin/kelvin-app" "$unit/bin/kelvin" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sort -uV | tail -1)
 echo "newest glibc symbol: $newest"
 if [[ $(printf '%s\n' "$newest" GLIBC_2.35 | sort -V | tail -1) != GLIBC_2.35 ]]; then exit 1; fi
 
-unpacked/Kelvin/bin/kelvin version
+shots/Kelvin/kelvin-cli version
 cp -r "$KELVIN_REF/kicad/demos/pic_programmer" project
 mkdir home
-snap() { local name=$1; shift; env -i PATH=/usr/bin:/bin HOME="$pkg/home" KELVIN_REF="$KELVIN_REF" KELVIN_OFFLINE=1 timeout 600 xvfb-run -a unpacked/Kelvin/kelvin.sh "$@" --size 1440x900 --scale 1 --snap "$pkg/linux-$name.png" > "$name.log" 2>&1 || { tail -20 "$name.log"; return 1; }; }
+# The window of a real start needs libxkbcommon-x11 and libxcb-xkb, which this WSL image lacks: they were unpacked from the Ubuntu packages (apt-get download, dpkg -x) into ~/kelvin-sysroot/xkb.
+ack() {
+  local marks="$pkg/shots/Kelvin/state/marks" seen=0
+  env -i PATH=/usr/bin:/bin HOME="$pkg/home" LD_LIBRARY_PATH="$HOME/kelvin-sysroot/xkb/usr/lib/x86_64-linux-gnu" KELVIN_OFFLINE=1 KELVIN_UPDATE_LAUNCH="$version" timeout 120 xvfb-run -a "$unit/bin/kelvin-app" > "$pkg/ack.log" 2>&1 &
+  local pid=$!
+  for _ in $(seq 1 90); do [ -f "$marks/$version.ok" ] && { seen=1; break; }; sleep 1; done
+  pkill -f "$unit/bin/kelvin-app" || true
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  [ "$seen" = 1 ] && [ -f "$marks/$version.window" ] || { tail -20 "$pkg/ack.log"; return 1; }
+}
+t ack-production ack
+snap() { local name=$1; shift; env -i PATH=/usr/bin:/bin HOME="$pkg/home" KELVIN_REF="$KELVIN_REF" KELVIN_OFFLINE=1 timeout 600 xvfb-run -a "$unit/bin/kelvin-app" "$@" --size 1440x900 --scale 1 --snap "$pkg/linux-$name.png" > "$name.log" 2>&1 || { tail -20 "$name.log"; return 1; }; }
 t snap-wizard snap wizard --scene first-run-1 --at 1
 t snap-board snap board --at 3 "$pkg/project/pic_programmer.kicad_pro"
 

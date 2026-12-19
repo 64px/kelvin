@@ -25,6 +25,7 @@ use kelvin_engine::sexpr::{self, FormatMode};
 
 mod board_plot;
 mod package;
+mod update_sign;
 mod comments;
 mod feedback;
 mod release_tests;
@@ -164,6 +165,12 @@ fn network_check() -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if let [command, file] = args.as_slice()
+        && command == "sign-update"
+    {
+        return update_sign::run(file);
+    }
     keep_kicad_cli_out_of_the_user_settings();
     zones::memo_from_env();
     let code = run();

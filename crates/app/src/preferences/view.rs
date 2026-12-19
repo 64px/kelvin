@@ -333,10 +333,14 @@ fn body_row(s: &State, p: &Preferences, at: (usize, usize), layer: &mut Vec<El>)
             let check = Checkbox::new(p.flag(item, file)).disabled(p.greyed(page, index)).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(*label);
             row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(*label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
         }
-        Row::KelvinUpdates | Row::PointerHints => {
+        Row::KelvinUpdates | Row::KelvinInstall | Row::PointerHints => {
             let label = item.label().unwrap_or_default();
-            let on = if matches!(item, Row::PointerHints) { p.hints_on } else { p.updates };
-            let check = Checkbox::new(on).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(label);
+            let on = match item {
+                Row::PointerHints => p.hints_on,
+                Row::KelvinInstall => p.installs,
+                _ => p.updates,
+            };
+            let check = Checkbox::new(on).disabled(p.greyed(page, index)).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(label);
             row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
         }
         Row::KelvinModelCache => {

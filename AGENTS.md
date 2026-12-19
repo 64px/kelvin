@@ -8,14 +8,15 @@ Read `docs/plans/2026-11-16-agent-native-eda.md` for the architecture. Read `pro
 
 | Path | Owns | May import |
 | --- | --- | --- |
-| `crates/engine` | S-expression layer, design model, geometry, fonts, project files, commands, checks | no GPU crate, no Rune |
+| `crates/engine` | S-expression layer, design model, geometry, fonts, project files, commands, checks | no GPU crate, no Rune; `kelvin-launcher` |
 | `crates/render` | wgpu scene, pipelines, camera, PNG output | `kelvin-engine`, wgpu |
 | `crates/app` | Rune shell, canvas host, panels, theme | everything |
 | `crates/ax` | the library behind the `kelvin` commands and the agent tools: AX tool surface, code mode, the job commands (`cli::execute`), exports; shared by the binary, the app, and `xtask` | `kelvin-engine`, `kelvin-render`, `kelvin-plugins`, `kelvin-api` |
 | `crates/cli` | the `kelvin` binary: `main`, MCP server and sessions | `kelvin-ax`, `kelvin-engine`, `kelvin-render` |
 | `crates/plugins` | the JavaScript plugin host: sandbox, permissions, trust list, plugin exports | `kelvin-engine`, `kelvin-render` |
+| `crates/launcher` | the install folder's launcher and its folder layout (`app-<version>`, `state/`): standard library only, never changes with a release unless it must | nothing |
 | `crates/api` | KiCad's IPC API and Python action plugins: manifests, server, the Python bridge | `kelvin-engine` |
-| `xtask` | corpus harness, KiCad oracle, agent benchmark | `kelvin-engine`, `kelvin-ax`, `kelvin-api` |
+| `xtask` | corpus harness, KiCad oracle, agent benchmark | `kelvin-engine`, `kelvin-ax`, `kelvin-api`, `kelvin-launcher` |
 
 ## This machine
 

@@ -452,6 +452,8 @@ pub fn handle_unsaved_changes(s: &mut State, message: &str, save: impl FnOnce(&m
         };
         if go {
             proceed(s);
+        } else {
+            super::leaving::cancel(s);
         }
     });
 }

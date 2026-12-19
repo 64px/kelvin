@@ -43,6 +43,7 @@ pub const KELVIN_COMMANDS: &[(&str, &str)] = &[
     ("lib", "deprecated alias for kelvin parts. Use kelvin parts --help"),
     ("parts", "check and create local parts or search and import LCSC parts. See kelvin parts --help"),
     ("parts check", "check local files and pin to pad mapping: kelvin parts check [LIBRARY.kicad_sym] [FOOTPRINT.kicad_mod] [--symbol NAME] [--json]"),
+    ("update", "download, check and install a newer Kelvin: kelvin update [--check] [--install] [--relaunch]"),
     ("plugin", "list, scaffold, test and run plugins: kelvin plugin --help"),
     ("render", "render a symbol or footprint to PNG: kelvin render --snap OUT.png"),
     ("pcb fab", "board-house fab package: kelvin pcb fab BOARD --preset ..."),

@@ -16,6 +16,7 @@ prost.workspace = true
 prost-types.workspace = true
 regex.workspace = true
 kelvin-ax.workspace = true
+kelvin-launcher.workspace = true
 serde.workspace = true
 kelvin-render.workspace = true
 serde_json.workspace = true

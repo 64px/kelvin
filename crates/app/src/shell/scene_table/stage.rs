@@ -11,6 +11,21 @@ pub fn pad(s: &mut State, state: &str) {
     tools::pad_scene(s, state);
 }
 
+pub fn update_footprints_report(s: &mut State) {
+    dialog_scene(s, Action::UpdateFootprints, &[], &[]);
+    palette::form::apply(s);
+}
+
+pub fn update_pcb(s: &mut State) {
+    s.set_view(View::Board);
+    crate::dialogs::open(s, &crate::dialogs::pcb::UPDATE_PCB);
+}
+
+pub fn update_pcb_report(s: &mut State) {
+    update_pcb(s);
+    (crate::dialogs::pcb::UPDATE_PCB.buttons[0].press)(s);
+}
+
 pub fn palette_commands(s: &mut State) {
     s.set_view(View::Schematic);
     s.ui.palette_open = true;

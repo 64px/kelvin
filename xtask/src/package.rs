@@ -5,6 +5,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::{env, fs};
 
 use kelvin_engine::project::paths::demo_project_in;
+use kelvin_launcher::layout;
 use serde_json::{Value, json};
 
 const STOCK_FOLDERS: [&str; 7] = ["symbols", "footprints", "blocks", "template", "scripting", "schemas", "internat"];
@@ -15,6 +16,7 @@ const BUNDLE_ICON: &[u8] = include_bytes!("../../assets/Kelvin.icns");
 const INTRO_FILM: (&str, &str) = ("intro", "kelvin-intro.mp4");
 const PCBNEW_ENTRIES: [&str; 3] = ["__init__", "_console", "_runner"];
 
+#[derive(Clone)]
 struct Options {
     folder: PathBuf,
     stock_source: PathBuf,
@@ -109,6 +111,43 @@ fn io(what: &str) -> impl FnOnce(std::io::Error) -> String {
 }
 
 fn stage(options: &Options) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        return stage_unit(options);
+    }
+    stage_unit(&Options { folder: options.folder.join(layout::app_folder_name(env!("CARGO_PKG_VERSION"))), ..options.clone() })?;
+    let built = env::current_exe().map_err(io("current exe"))?.parent().ok_or("the program has no folder")?.to_path_buf();
+    for (name, target) in [("kelvin-launcher", layout::gui_launcher(&options.folder)), ("kelvin-cli-launcher", layout::cli_launcher(&options.folder))] {
+        let source = built.join(program_name(name));
+        fs::copy(&source, &target).map_err(|error| format!("{}: {error}; build the launchers first", source.display()))?;
+        println!("launcher {}", target.display());
+    }
+    fs::create_dir_all(options.folder.join(layout::STATE)).map_err(io("create the state folder"))?;
+    println!("install folder staged in {}", options.folder.display());
+    Ok(())
+}
+
+fn check_root(root: &Path) -> Result<(), String> {
+    let version = env!("CARGO_PKG_VERSION");
+    let expected = [layout::gui_launcher(root), layout::cli_launcher(root)];
+    for launcher in &expected {
+        if !fs::symlink_metadata(launcher).is_ok_and(|meta| meta.is_file() && meta.len() > 0) {
+            return Err(format!("{} lacks the launcher {}", root.display(), launcher.display()));
+        }
+    }
+    if !fs::symlink_metadata(root.join(layout::STATE)).is_ok_and(|meta| meta.is_dir()) || fs::read_dir(root.join(layout::STATE)).map_err(io("read the state folder"))?.next().is_some() {
+        return Err(format!("{} needs an empty {} folder", root.display(), layout::STATE));
+    }
+    let mut names: Vec<String> = fs::read_dir(root).map_err(io("read the install folder"))?.flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    let mut wanted: Vec<String> = expected.iter().filter_map(|path| path.file_name()).map(|name| name.to_string_lossy().into_owned()).chain([layout::STATE.to_owned(), layout::app_folder_name(version)]).collect();
+    wanted.sort();
+    if names != wanted {
+        return Err(format!("{} holds {names:?} and not exactly {wanted:?}", root.display()));
+    }
+    Ok(())
+}
+
+fn stage_unit(options: &Options) -> Result<(), String> {
     let built = env::current_exe().map_err(io("current exe"))?.parent().ok_or("the program has no folder")?.to_path_buf();
     let bin = program_folder(&options.folder);
     fs::create_dir_all(&bin).map_err(io("create bin"))?;
@@ -116,6 +155,10 @@ fn stage(options: &Options) -> Result<(), String> {
         let source = built.join(program_name(name));
         fs::copy(&source, bin.join(program_name(name))).map_err(|error| format!("{}: {error}; build the program first", source.display()))?;
         println!("program {}", program_name(name));
+    }
+    if !cfg!(target_os = "macos") {
+        fs::write(options.folder.join("VERSION"), format!("{}\n", env!("CARGO_PKG_VERSION"))).map_err(io("write VERSION"))?;
+        fs::write(options.folder.join(kelvin_engine::update::PACKAGE_MARKER), format!("{}\n", kelvin_engine::update::BUNDLE_ID)).map_err(io("write the package marker"))?;
     }
     let share = stock_folder(&options.folder);
     let mut missing = Vec::new();
@@ -176,6 +219,9 @@ fn stage(options: &Options) -> Result<(), String> {
             return Err(format!("codesign: {}", String::from_utf8_lossy(&signed.stderr)));
         }
         println!("bundle {} signed ad hoc", bundle.display());
+    }
+    if !cfg!(target_os = "macos") {
+        kelvin_engine::update::write_inventory(&options.folder).map_err(io("write the file list"))?;
     }
     println!("package staged in {}", options.folder.display());
     Ok(())
@@ -591,7 +637,31 @@ fn archives_match_notes(dir: &Path) -> Result<(), String> {
 }
 
 pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
-    let folder = PathBuf::from(folder);
+    let root = PathBuf::from(folder);
+    let folder = if cfg!(target_os = "macos") { root.clone() } else { root.join(layout::app_folder_name(env!("CARGO_PKG_VERSION"))) };
+    if !cfg!(target_os = "macos") {
+        if let Err(error) = check_root(&root) {
+            eprintln!("package-check: {error}");
+            return ExitCode::FAILURE;
+        }
+        let marker = fs::read_to_string(folder.join(kelvin_engine::update::PACKAGE_MARKER)).unwrap_or_default();
+        let version = fs::read_to_string(folder.join("VERSION")).unwrap_or_default();
+        if marker.trim() != kelvin_engine::update::BUNDLE_ID || version.trim() != env!("CARGO_PKG_VERSION") {
+            eprintln!("package-check: {} lacks the package marker or the VERSION file that automatic updates need", folder.display());
+            return ExitCode::FAILURE;
+        }
+        match kelvin_engine::update::unlisted_entries(&folder) {
+            Ok(found) if found.is_empty() => {}
+            Ok(found) => {
+                eprintln!("package-check: {} holds files that KELVIN-FILES does not list, so an update would take them for a user's: {}", folder.display(), found.iter().take(5).cloned().collect::<Vec<_>>().join(", "));
+                return ExitCode::FAILURE;
+            }
+            Err(error) => {
+                eprintln!("package-check: the file list that automatic updates need is missing or unreadable: {error}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
     let stock = stock_folder(&folder);
     let film = stock.join(INTRO_FILM.0).join(INTRO_FILM.1);
     if !film.metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {

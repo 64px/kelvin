@@ -2,6 +2,10 @@ use super::{BOARD, Opening, STARTED, State, View, tools};
 use kelvin_engine::core::Call;
 use serde_json::json;
 
+pub(crate) fn auxiliary_mode(arguments: &[String], paths: &[std::path::PathBuf], scripted: bool, headless: bool) -> bool {
+    scripted || headless || arguments.iter().any(|argument| matches!(argument.as_str(), "--new-drawing-sheet" | "--calculator")) || super::gerbview::is_gerber_set(paths) || paths.iter().any(|path| path.extension().is_some_and(|extension| extension == "kicad_wks"))
+}
+
 pub(crate) struct Probe {
     run: String,
     encoded_ms: Option<f64>,
@@ -85,5 +89,24 @@ impl Probe {
             "run": self.run, "project": project.to_str().ok_or("project name")?, "board": path.to_str().ok_or("board name")?, "footprint": id.to_string(), "pick": pick,
             "frame_encoded_ms": encoded_ms, "useful_frame_by_ms": useful_ms, "first_pick_ms": pick_ms, "editable_by_ms": elapsed()
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::auxiliary_mode;
+    use std::path::PathBuf;
+
+    #[test]
+    fn a_drawing_sheet_opened_by_name_a_calculator_and_a_scripted_run_are_not_the_main_window_that_confirms_an_update() {
+        let args = |list: &[&str]| list.iter().map(|word| (*word).to_owned()).collect::<Vec<String>>();
+        let sheet = [PathBuf::from("frame.kicad_wks")];
+        assert!(auxiliary_mode(&args(&["kelvin-app", "frame.kicad_wks"]), &sheet, false, false), "a drawing sheet opened by its file name is a side window");
+        assert!(auxiliary_mode(&args(&["kelvin-app", "--calculator"]), &[], false, false));
+        assert!(auxiliary_mode(&args(&["kelvin-app", "--new-drawing-sheet"]), &[], false, false));
+        assert!(auxiliary_mode(&args(&["kelvin-app"]), &[], true, false) && auxiliary_mode(&args(&["kelvin-app"]), &[], false, true));
+        let project = [PathBuf::from("board.kicad_pro")];
+        assert!(!auxiliary_mode(&args(&["kelvin-app", "board.kicad_pro"]), &project, false, false), "a project opens the main window");
+        assert!(!auxiliary_mode(&args(&["kelvin-app"]), &[], false, false));
     }
 }

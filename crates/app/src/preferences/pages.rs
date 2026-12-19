@@ -79,6 +79,7 @@ pub enum Row {
     Adapter,
     Appearance,
     KelvinUpdates,
+    KelvinInstall,
     PointerHints,
     KelvinModelCache,
     MoveKeepsWires,
@@ -673,10 +674,11 @@ static GERBVIEW_DISPLAY: [Row; 16] = [
     GAL_CURSOR_ALWAYS,
 ];
 
-static PACKAGES: [Row; 11] = [
+static PACKAGES: [Row; 12] = [
     Row::Group("Updates"),
     Row::KelvinUpdates,
-    Row::Note("Kelvin checks for updates to the app itself."),
+    Row::KelvinInstall,
+    Row::Note("Kelvin checks for updates to the app itself. With automatic install on, it downloads a new version in the background and installs it when you restart."),
     Row::Group("Plugin and Content Manager"),
     Row::Check("Check for package updates on startup", "pcm.check_for_updates"),
     Row::Note("Package updates cover installed content from the Plugin and Content Manager."),
@@ -882,6 +884,7 @@ impl Row {
             Row::Appearance => Some("Appearance"),
             Row::PointerHints => Some("Show hints beside the pointer"),
             Row::KelvinUpdates => Some("Check for Kelvin updates on startup"),
+            Row::KelvinInstall => Some("Install Kelvin updates automatically"),
             Row::KelvinModelCache => Some("Downloaded 3D models"),
             Row::MoveKeepsWires => Some(super::wires::LABEL),
             Row::TextItems => Some("Default text items for new footprints"),

@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use super::open::Opening;
 use super::keymap::Action;
+use super::leaving::Resolved;
 use super::{Class, State, View, tools};
 
 pub use memory::resident_bytes;
@@ -32,6 +33,7 @@ struct Tab {
     parked: Option<Box<State>>,
     memory: Memory,
     asked: bool,
+    resolved: Option<Resolved>,
     changed: Vec<shared::ChangedElsewhere>,
     quiet: bool,
     announced: bool,
@@ -389,11 +391,24 @@ pub fn holds(s: &State) -> bool {
     s.workspace.parked().any(|state| state.saving.is_some() || state.unsaved_work())
 }
 
-pub fn ask_before_quit(s: &mut State, quit: impl FnOnce(&mut State) + 'static) {
-    s.workspace.ensure_first();
+pub fn forget_quit(s: &mut State) {
     for tab in &mut s.workspace.tabs {
         tab.asked = false;
+        tab.resolved = None;
     }
+}
+
+pub fn resolved_by_the_user(s: &State) -> Option<Resolved> {
+    s.workspace.tabs.get(s.workspace.active).and_then(|tab| tab.resolved)
+}
+
+pub fn unresolved(s: &State) -> bool {
+    s.workspace.tabs.iter().any(|tab| tab.parked.as_deref().is_some_and(|parked| parked.unsaved_work() && !parked.answered(tab.resolved)))
+}
+
+pub fn ask_before_quit(s: &mut State, quit: impl FnOnce(&mut State) + 'static) {
+    s.workspace.ensure_first();
+    forget_quit(s);
     ask_next(s, Box::new(quit));
 }
 
@@ -401,7 +416,12 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
     let active = s.workspace.active;
     if !s.workspace.tabs[active].asked {
         s.workspace.tabs[active].asked = true;
-        return s.before_quitting_the_tab(move |s| ask_next(s, quit));
+        return s.before_quitting_the_tab(move |s, resolved| {
+            if let Some(tab) = s.workspace.tabs.get_mut(active) {
+                tab.resolved = Some(resolved);
+            }
+            ask_next(s, quit)
+        });
     }
     let waiting = s.workspace.tabs.iter().position(|tab| !tab.asked && tab.parked.as_deref().is_some_and(State::unsaved_work));
     match waiting {
@@ -410,9 +430,22 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
             let name = tabs(s).get(index).map(|tab| tab.title.clone()).unwrap_or_default();
             let why = why_busy(s).unwrap_or_default();
             super::bell::ring();
+            super::leaving::cancel(s);
             s.say(Kind::Refusal { near: None }, "Kelvin did not quit", format!("{name} has unsaved changes. {why}"));
         }
-        None => quit(s),
+        None if s.unsaved_work() && !s.answered(s.workspace.tabs[active].resolved) => {
+            s.workspace.tabs[active].asked = false;
+            s.workspace.tabs[active].resolved = None;
+            ask_next(s, quit)
+        }
+        None => match s.workspace.tabs.iter().position(|tab| tab.parked.as_deref().is_some_and(|parked| parked.unsaved_work() && !parked.answered(tab.resolved))) {
+            Some(index) => {
+                s.workspace.tabs[index].asked = false;
+                s.workspace.tabs[index].resolved = None;
+                ask_next(s, quit)
+            }
+            None => quit(s),
+        },
     }
 }
 
@@ -422,7 +455,7 @@ pub fn left(s: &mut State) {
         parked.shutdown_plugin_processes();
         parked.finish_saving();
         parked.write_view_settings();
-        let keep = parked.unsaved_work() && !tab.asked;
+        let keep = parked.unsaved_work() && !parked.answered(tab.resolved);
         parked.close_autosave(keep);
         crate::project_manager::release(parked, keep);
     }

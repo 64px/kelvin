@@ -38,6 +38,7 @@ pub fn answer(args: &[String]) -> Option<String> {
         ["pcb", "drill", ..] => drill(),
         ["pcb", "plot", ..] => plot::USAGE.to_string(),
         ["pcb", "update", ..] => update::USAGE.to_string(),
+        ["update", ..] => kelvin_ax::self_update::USAGE.to_string(),
         _ => from_tree(&words),
     };
     Some(text.trim_end().to_string())

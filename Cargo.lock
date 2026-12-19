@@ -1224,6 +1224,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ed25519-compact"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9547879431a90e352a35863a54416d92898a787b9af09e6ae2e09a96bd78be80"
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2481,10 +2487,12 @@ name = "kelvin-engine"
 version = "0.2.0"
 dependencies = [
  "blake3",
+ "ed25519-compact",
  "flate2",
  "fontdb",
  "getrandom 0.3.4",
  "image",
+ "kelvin-launcher",
  "libc",
  "libloading",
  "libz-sys",
@@ -2502,6 +2510,7 @@ dependencies = [
  "self_cell",
  "serde",
  "serde_json",
+ "sha2",
  "skrifa",
  "truck-meshalgo",
  "truck-stepio",
@@ -2509,6 +2518,10 @@ dependencies = [
  "windows-sys 0.61.2",
  "zstd-safe",
 ]
+
+[[package]]
+name = "kelvin-launcher"
+version = "0.2.0"
 
 [[package]]
 name = "kelvin-plugins"
@@ -6998,6 +7011,7 @@ dependencies = [
  "kelvin-api",
  "kelvin-ax",
  "kelvin-engine",
+ "kelvin-launcher",
  "kelvin-render",
  "miniz_oxide 0.8.9",
  "png 0.18.1",
