@@ -11,8 +11,9 @@ Every other Rune crate still comes from the pinned revision. Nothing goes to the
   `[dev-dependencies]`, `[[example]]` and `[[test]]` sections are removed. The path dependencies on `rune-motion`,
   `rune-staging`, `rune-taffy`, `procwatch` and `tiny-skia-path` are git dependencies at the pinned revision, so that
   Cargo uses one copy of each crate.
-- The folders `tests`, `examples` and `artifacts` and the file `README.md` are not copied. The tests of this crate do not
-  build here, because the dev dependencies are removed.
+- The folders `tests`, `examples` and `artifacts` and the file `README.md` are not copied. The unit tests inside `src` build
+  with `cargo test -p rune --lib`: their font paths point at `assets/`, the Windows DXBC test's `log` crate is a Windows
+  dependency, and the `AppSpec` and `FrameTiming` literals in the tests carry the fields that the source has since gained.
 - Text files have LF line endings (`.gitattributes` of Kelvin).
 
 ## Changes to the source

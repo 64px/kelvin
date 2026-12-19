@@ -208,6 +208,8 @@ x11rb = { version = "0.13", features = ["shape", "xinput", "randr", "allow-unsaf
 xkbcommon = "0.9"
 
 [target.'cfg(target_os = "windows")'.dependencies]
+# The captured wgpu-hal log of the DXBC test (`render::dxbc_tests`).
+log = "0.4"
 # `dictionary::set_dictionary_segmenter` (vendor/parley_engine), for `icu.dll`'s words, and
 # `line-dictionaries`: Thai, Lao, Khmer and Burmese line breaks from ICU4X's baked line dictionaries,
 # so no line ever waits for `icu.dll`.
