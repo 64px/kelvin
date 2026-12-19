@@ -326,13 +326,9 @@ pub fn scrolled(e: El) -> El {
     e.scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0)
 }
 
-fn rows_height(room: f32, row_h: f32, count: usize) -> f32 {
+pub fn rows_height(room: f32, row_h: f32, count: usize) -> f32 {
     let rows = (room / row_h).floor().max(0.0) as usize;
     rows.min(count) as f32 * row_h
-}
-
-pub fn scrolled_rows(e: El, room: f32, row_h: f32, count: usize) -> El {
-    e.h(rows_height(room, row_h, count)).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0)
 }
 
 #[cfg(test)]

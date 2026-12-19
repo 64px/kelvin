@@ -41,12 +41,12 @@ pub(super) fn start(s: &State, id: Kiid, line: usize) -> Option<Box<PolygonLine>
 pub(super) fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
     let Some(Active::PointEdit(edit)) = &s.tools.active else { return false };
     let Some(mut line) = edit.polygon.clone() else { return false };
-    let (id, mut held) = (edit.id, edit.held);
+    let (id, mut held, grab) = (edit.id, edit.held, edit.grab);
     line.constraint.mode = if mods.cmd { PolygonLineMode::FixedLength } else { PolygonLineMode::Converging };
     let kind = grid::selection_grid(s, &[id]);
     let nm = nm_per_iu(s);
     let seen = |s: &State, at: V2| super::super::editor(s).mirror(s, at);
-    let mut at = seen(s, world(s, point));
+    let mut at = seen(s, world(s, point) - grab);
     if !mods.cmd && grid_snapping(s) {
         let step = grid::grid_size(s, kind) as f64 / nm;
         if let Some(snapped) = line.constraint.snap_along_perpendicular(at, V2D::new(step, step)) {

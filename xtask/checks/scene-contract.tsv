@@ -767,3 +767,11 @@ agent-bar-mode-menu-read-only	shows	Read-only	The access limit remains visible.
 agent-ghost-fields	shows	Field changes	Review includes the old and proposed property values.
 agent-ghost-edits	shows	1 of 2	The selection identifies the edit being reviewed.
 checks-refill	shows	Refill all zones	The check options show the active refill setting.
+panel-layers-presets	extra	small	
+panel-objects-presets	extra	small	
+panel-nets-presets	extra	small	
+panel-nets-all-open	extra	small	
+panel-layers-all-open	extra	small	
+panel-nets-presets	extra	dark	
+panel-nets-all-open	extra	dark	
+point-editor-zone	extra	small	

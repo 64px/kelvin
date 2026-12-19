@@ -64,6 +64,16 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("report-book", crate::report_dialog::scenes::book),
     ("layer-menu", stage::layer_menu),
     ("nets-filtered", stage::nets_filtered),
+    ("panel-layers-presets", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Layers, false)),
+    ("panel-objects-presets", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Objects, false)),
+    ("panel-nets-presets", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Nets, false)),
+    ("panel-nets-all-open", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Nets, true)),
+    ("panel-layers-all-open", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Layers, true)),
+    ("panel-layers-presets", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Layers, false)),
+    ("panel-objects-presets", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Objects, false)),
+    ("panel-nets-presets", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Nets, false)),
+    ("panel-nets-all-open", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Nets, true)),
+    ("panel-layers-all-open", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Layers, true)),
     ("palette", stage::palette),
     ("language-german", stage::language_german),
     ("point-editor", tools::point_edit_scene),
@@ -838,29 +848,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("tune-skew-preview", |s| tools::tune_scene(s, "skew-preview")),
     ("draw-zone-settings", |s| tools::draw_scene(s, "zone", "settings")),
     ("draw-rule-area-settings", |s| tools::draw_scene(s, "rule-area", "settings")),
-    ("technical", |s| {
-        s.ui.view = View::Board;
-        s.ui.technical_open = true;
-    }),
+    ("technical", stage::technical),
+    ("point-editor-zone", stage::zone_corner),
     ("checks", |s| s.run(Action::RunErc)),
-    ("compare-symbol", |s| {
-        s.set_view(View::Schematic);
-        s.selected = std::sync::Arc::new(s.doc.components.iter().flat_map(|c| c.symbols.iter()).map(|symbol| symbol.id).take(1).collect());
-        s.diff_selected_symbol();
-        if let Some(report) = s.checks.inspection.as_mut() {
-            report.page = report.pages.len().saturating_sub(1);
-        }
-    }),
-    ("compare-footprint", |s| {
-        s.set_view(View::Board);
-        let Some(engine) = s.engine.as_ref() else { return };
-        let Some(id) = engine.design().pcb().footprints.iter().map(|footprint| footprint.uuid).find(|&id| engine.footprint_diff_pair(id).is_some()) else { return };
-        s.selected = std::sync::Arc::new(std::iter::once(id).collect());
-        s.diff_selected_footprint();
-        if let Some(report) = s.checks.inspection.as_mut() {
-            report.page = report.pages.len().saturating_sub(1);
-        }
-    }),
+    ("compare-symbol", stage::compare_symbol),
+    ("compare-footprint", stage::compare_footprint),
     ("compare-footprint-blend", |s| {
         SCENES.iter().find(|(name, _)| *name == "compare-footprint").map(|(_, build)| build(s));
         s.set_visual_blend(25);

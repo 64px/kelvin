@@ -543,3 +543,45 @@ pub fn position_relative(s: &mut State) {
     }
     palette::form::check(s);
 }
+
+pub(super) fn panel_disclosures(s: &mut State, tab: layers_panel::appearance::Tab, all: bool) {
+    s.set_view(View::Board);
+    s.appearance.tab = tab;
+    s.appearance.presets_open = true;
+    s.appearance.viewports.open = all;
+    s.appearance.options_open = all;
+    s.appearance.net_display_open = all;
+}
+
+pub(super) fn compare_symbol(s: &mut State) {
+    s.set_view(View::Schematic);
+    s.selected = std::sync::Arc::new(s.doc.components.iter().flat_map(|c| c.symbols.iter()).map(|symbol| symbol.id).take(1).collect());
+    s.diff_selected_symbol();
+    if let Some(report) = s.checks.inspection.as_mut() {
+        report.page = report.pages.len().saturating_sub(1);
+    }
+}
+
+pub(super) fn compare_footprint(s: &mut State) {
+    s.set_view(View::Board);
+    let Some(engine) = s.engine.as_ref() else { return };
+    let Some(id) = engine.design().pcb().footprints.iter().map(|footprint| footprint.uuid).find(|&id| engine.footprint_diff_pair(id).is_some()) else { return };
+    s.selected = std::sync::Arc::new(std::iter::once(id).collect());
+    s.diff_selected_footprint();
+    if let Some(report) = s.checks.inspection.as_mut() {
+        report.page = report.pages.len().saturating_sub(1);
+    }
+}
+
+pub(super) fn technical(s: &mut State) {
+    s.ui.view = View::Board;
+    s.ui.technical_open = true;
+}
+
+pub(super) fn zone_corner(s: &mut State) {
+    s.set_view(View::Board);
+    let at = |x: i32, y: i32| json!([120_000_000 + x * 4_000_000, 90_000_000 + y * 4_000_000]);
+    s.engine_apply(Call { command: "board.add_zone".into(), args: json!({ "layer": "F.Cu", "points": [at(0, 0), at(4, 0), at(4, 4), at(0, 4)] }) }).expect("scene point-editor-zone: board.add_zone");
+    s.set_selection(std::collections::HashSet::from([s.last_added[0]]));
+    s.canvases[crate::shell::BOARD].jump_to(([128_000_000.0, 98_000_000.0], 2e-5));
+}

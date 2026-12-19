@@ -18,6 +18,9 @@ use crate::shell::feedback::Kind;
 
 mod polygon;
 
+#[cfg(test)]
+mod drag_tests;
+
 const HANDLE_MARGIN: f64 = 12.0;
 const HANDLE_HALF: f32 = 5.0;
 const HANDLE_HOVER_HALF: f32 = 7.0;
@@ -70,6 +73,14 @@ impl PointEdit {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+struct Seen {
+    point: [f32; 2],
+    mods: Mods,
+    center: [f64; 2],
+    scale: f64,
+}
+
 pub struct PointEdit {
     id: Kiid,
     source: Source,
@@ -78,6 +89,8 @@ pub struct PointEdit {
     pub(super) snapper: Snapper,
     cursor: Option<grid::Anchor>,
     constrainer: V2,
+    grab: V2,
+    last: Option<Seen>,
     polygon: Option<Box<polygon::PolygonLine>>,
 }
 
@@ -145,6 +158,10 @@ fn hit(s: &State, point: [f32; 2]) -> Option<(Kiid, Source, Target)> {
         .map(|(target, _)| (id, source, target))
 }
 
+pub fn on_handle(s: &State, point: [f32; 2]) -> bool {
+    hit(s, point).is_some()
+}
+
 pub fn corner_under_pointer(s: &State) -> Option<V2> {
     let (id, source, target) = hit(s, s.ui.pointer?)?;
     handles_of(s, id, &source).into_iter().find_map(|(found, at)| (found == target && matches!(target, Target::Point(_))).then_some(at))
@@ -169,6 +186,7 @@ pub fn begin(s: &mut State, press: [f32; 2]) -> bool {
     let Some((id, source, target)) = hit(s, press) else { return false };
     let original = handles_of(s, id, &source).into_iter().find(|(handle, _)| *handle == target).map_or(V2::ZERO, |(_, at)| at);
     let constrainer = get_45_degree_constrainer(s, id, &source, target).unwrap_or(original);
+    let grab = world(s, press) - original;
     let mut snapper = Snapper::default();
     if source == Source::Board {
         crate::shell::tools::construction::propose_clone(s, id, &mut snapper);
@@ -177,16 +195,23 @@ pub fn begin(s: &mut State, press: [f32; 2]) -> bool {
         Target::Line(line) if source == Source::Board => polygon::start(s, id, line),
         _ => None,
     };
-    s.tools.active = Some(Active::PointEdit(PointEdit { id, source, target, held: None, snapper, cursor: None, constrainer, polygon }));
+    s.tools.active = Some(Active::PointEdit(PointEdit { id, source, target, held: None, snapper, cursor: None, constrainer, grab, last: None, polygon }));
     true
 }
 
+fn seen(s: &State, point: [f32; 2], mods: Mods) -> Seen {
+    let canvas = &s.canvases[super::editor(s).canvas()];
+    Seen { point, mods, center: canvas.center, scale: canvas.points_per_nm }
+}
+
 pub fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
-    let Some(Active::PointEdit(edit)) = &s.tools.active else { return false };
+    let seen = seen(s, point, mods);
+    let Some(Active::PointEdit(edit)) = &mut s.tools.active else { return false };
+    edit.last = Some(seen);
     if edit.polygon.is_some() {
         return polygon::moved(s, point, mods);
     }
-    let (id, source, target, held, constrainer) = (edit.id, edit.source.clone(), edit.target, edit.held, edit.constrainer);
+    let (id, source, target, held, constrainer, grab) = (edit.id, edit.source.clone(), edit.target, edit.held, edit.constrainer, edit.grab);
     let mut snapper = edit.snapper.clone();
     let kind = if source == Source::Board { grid::selection_grid(s, &[id]) } else { GridHelperGrids::Graphics };
     let constraint = angle_constraint(s, &source, constrainer, mods);
@@ -200,7 +225,7 @@ pub fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
             snapper.lines.set_snap_line_end(None);
         }
     }
-    let (mut to, cursor) = grid::best_snap_on(s, world(s, point), mods, &mut snapper, &|other| other != id, kind);
+    let (mut to, cursor) = grid::best_snap_on(s, world(s, point) - grab, mods, &mut snapper, &|other| other != id, kind);
     if let Some(constraint) = constraint {
         to = constrained(s, constraint, to, kind, mods);
         snapper.lines.set_snap_line_end(Some(to));
@@ -269,7 +294,10 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
     match d.phase {
         Phase::Down => {}
         Phase::Move => {
-            moved(s, [d.x, d.y], mods);
+            let handled = matches!(&s.tools.active, Some(Active::PointEdit(edit)) if edit.last == Some(seen(s, [d.x, d.y], mods)));
+            if !handled {
+                moved(s, [d.x, d.y], mods);
+            }
         }
         Phase::Up if d.cancelled() => cancel(s),
         Phase::Up => s.tools.active = None,
