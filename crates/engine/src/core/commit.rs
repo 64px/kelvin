@@ -181,11 +181,8 @@ pub struct Commit<'a> {
     outputs: Vec<serde_json::Value>,
     files: Vec<FileOp>,
     typed: Option<super::typed_items::Typed>,
-    teardrop_anchors: Option<std::collections::BTreeMap<Kiid, crate::pcb::teardrop::ZoneAnchors>>,
-    track_links: std::collections::BTreeMap<Kiid, std::collections::BTreeSet<Kiid>>,
     skip_teardrops: bool,
-    fill_pending: bool,
-    covered: usize,
+    fill_merges: Vec<std::ops::Range<usize>>,
     records_changes_only: bool,
     autoplace_hooks: super::ar_autoplacer::AutoplaceHooks,
     current_track_width: Option<i32>,
@@ -210,7 +207,7 @@ pub(super) struct Finished {
 impl<'a> Commit<'a> {
     pub(super) fn new(design: &'a mut Design, project: Option<&'a Project>) -> Commit<'a> {
         let skip_teardrops = design.keep_nets_on_commit;
-        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_anchors: None, track_links: Default::default(), skip_teardrops, fill_pending: false, covered: 0, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_stamp: None, resume_at: None, route_resumes: Default::default(), route_tool: None, run_job: Arc::new(Job::default()), current_call: 0 }
+        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, skip_teardrops, fill_merges: Vec::new(), records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_stamp: None, resume_at: None, route_resumes: Default::default(), route_tool: None, run_job: Arc::new(Job::default()), current_call: 0 }
     }
 
     pub(super) fn with_autoplace_hooks(mut self, hooks: super::ar_autoplacer::AutoplaceHooks) -> Commit<'a> {
@@ -280,43 +277,20 @@ impl<'a> Commit<'a> {
         self
     }
 
-    pub(super) fn skip_teardrops(&mut self) {
-        self.fill_pending = true;
-    }
-
-    pub(super) fn cover_filled_teardrops(&mut self) {
-        if std::mem::take(&mut self.fill_pending) {
-            self.covered = self.pickers.len();
-            self.teardrop_anchors = None;
-            self.track_links.clear();
-        }
-    }
-
     pub(super) fn record_changes_only(&mut self) {
         self.records_changes_only = true;
     }
 
+    pub(super) fn picker_count(&self) -> usize {
+        self.pickers.len()
+    }
+
+    pub(super) fn fill_merged_from(&mut self, from: usize) {
+        self.fill_merges.push(from..self.pickers.len());
+    }
+
     pub(super) fn skips_teardrops(&self) -> bool {
         self.skip_teardrops
-    }
-
-    pub(super) fn track_links(&self, track: &Kiid) -> impl Iterator<Item = &Kiid> {
-        self.track_links.get(track).into_iter().flatten()
-    }
-
-    pub(super) fn teardrop_anchors(&self) -> Option<&std::collections::BTreeMap<Kiid, crate::pcb::teardrop::ZoneAnchors>> {
-        self.teardrop_anchors.as_ref()
-    }
-
-    fn watch_board(&mut self, doc: DocId) {
-        if doc != DocId::Board || self.teardrop_anchors.is_some() {
-            return;
-        }
-        let Some((_, board)) = &self.design.board else { return };
-        let anchors = crate::pcb::teardrop::teardrop_anchors(board);
-        let links = self.design.connectivity().map(|connectivity| crate::pcb::teardrop::track_links(board, connectivity)).unwrap_or_default();
-        self.teardrop_anchors = Some(anchors);
-        self.track_links = links;
     }
 
     pub(super) fn typed(&self) -> Option<&super::typed_items::Typed> {
@@ -418,7 +392,6 @@ impl<'a> Commit<'a> {
     }
 
     pub fn add(&mut self, doc: DocId, item: Item) -> Result<(), CommandError> {
-        self.watch_board(doc);
         let id = item.uuid();
         let new_ids = item.ids();
         let taken = self.design.reader_ids_among(doc, &new_ids);
@@ -434,7 +407,6 @@ impl<'a> Commit<'a> {
     }
 
     pub(super) fn append(&mut self, doc: DocId, item: Item) -> Result<(), CommandError> {
-        self.watch_board(doc);
         let id = item.uuid();
         self.check_links(doc, &item)?;
         let slot = self.design.end_slot(doc, item.list());
@@ -449,7 +421,6 @@ impl<'a> Commit<'a> {
     }
 
     pub fn remove(&mut self, doc: DocId, id: Kiid) -> Result<(), CommandError> {
-        self.watch_board(doc);
         if let Some(group) = self.design.parent_group(doc, id) {
             self.modify(doc, group, |item| {
                 if let Some(members) = item.members_mut() {
@@ -462,7 +433,6 @@ impl<'a> Commit<'a> {
     }
 
     pub(super) fn remove_slot(&mut self, doc: DocId, slot: Slot) -> Result<(), CommandError> {
-        self.watch_board(doc);
         let item = self.design.take(doc, slot);
         let old_lib = match &item {
             Held::Item(item) => lib_name(item),
@@ -480,7 +450,6 @@ impl<'a> Commit<'a> {
     }
 
     pub(super) fn replace_slot(&mut self, doc: DocId, slot: Slot, item: Item) {
-        self.watch_board(doc);
         let old = self.design.swap(doc, slot, Held::Item(item));
         self.pickers.push(Picker::Changed { doc, slot, item: old });
     }
@@ -497,14 +466,12 @@ impl<'a> Commit<'a> {
         if self.records_changes_only {
             return self.modify_with(doc, id, true, |slot| *slot = item);
         }
-        self.watch_board(doc);
         let slot = self.design.locate(doc, id).ok_or(CommandError::UnknownItem(id))?;
         let before = Before::of(self.design.seen(doc, slot));
         self.put(doc, id, slot, before, item)
     }
 
     fn modify_with(&mut self, doc: DocId, id: Kiid, only_if_changed: bool, change: impl FnOnce(&mut Item)) -> Result<(), CommandError> {
-        self.watch_board(doc);
         let slot = self.design.locate(doc, id).ok_or(CommandError::UnknownItem(id))?;
         let mut item = self.design.get(doc, slot);
         let before = Before::of(self.design.seen(doc, slot));
@@ -689,20 +656,12 @@ impl<'a> Commit<'a> {
     }
 
     pub(super) fn touched(&self, wanted: impl Fn(DocId) -> bool) -> Vec<(DocId, Option<Seen<'_>>, Option<Seen<'_>>)> {
-        self.touched_from(0, wanted)
-    }
-
-    pub(super) fn touched_after_fills(&self, wanted: impl Fn(DocId) -> bool) -> Vec<(DocId, Option<Seen<'_>>, Option<Seen<'_>>)> {
-        self.touched_from(self.covered, wanted)
-    }
-
-    fn touched_from(&self, start: usize, wanted: impl Fn(DocId) -> bool) -> Vec<(DocId, Option<Seen<'_>>, Option<Seen<'_>>)> {
         let now = |doc: DocId, id: Kiid, at: Slot| self.design.locate_near(doc, id, at).map(|slot| self.design.seen(doc, slot));
         self.pickers
             .iter()
-            .skip(start)
-            .filter(|picker| picker.doc().is_some_and(&wanted))
-            .filter_map(|picker| match picker {
+            .enumerate()
+            .filter(|(index, picker)| picker.doc().is_some_and(&wanted) && !self.fill_merges.iter().any(|span| span.contains(index)))
+            .filter_map(|(_, picker)| match picker {
                 Picker::New { doc, id, slot, .. } => Some((*doc, None, now(*doc, *id, *slot))),
                 Picker::Deleted { doc, item, .. } => Some((*doc, Some(Seen::of(item)), None)),
                 Picker::Changed { doc, item, slot } => Some((*doc, Some(Seen::of(item)), now(*doc, item.uuid(), *slot))),

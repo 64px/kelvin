@@ -52,6 +52,8 @@ mod pcb_increment;
 mod pcb_global_teardrops;
 mod pcb_teardrops;
 #[cfg(test)]
+mod pcb_teardrops_property_tests;
+#[cfg(test)]
 mod pcb_teardrops_scale_tests;
 mod pcb_group;
 mod pcb_pad_primitives;
@@ -535,7 +537,7 @@ pub use runs::{Checkpoint, RunUndoError, RunUndone};
 use runs::Entry;
 pub use sch_project::CREATE_PROJECT_CALL;
 pub use pcb_property::completed as board_property_completed;
-pub use pcb_teardrops::{free_teardrop_ids, teardrop_edit, teardrops_possible};
+pub use pcb_teardrops::{foreign_ids, teardrop_edit, teardrops_possible};
 pub use pcb_text::{GraphicsDefault, graphics_defaults};
 pub use project::{PROJECT_OPS, ProjectOpDef, project_op};
 pub use queries::{QUERIES, QueryDef, find_query, instead_of};

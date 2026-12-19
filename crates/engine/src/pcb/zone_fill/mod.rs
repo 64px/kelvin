@@ -134,12 +134,11 @@ pub fn update_board_teardrops_after_edit(
     project: Option<&ProjectFile>,
     rules_text: Option<&str>,
     rules_name: &str,
-    anchors: &std::collections::BTreeMap<crate::kiid::Kiid, super::teardrop::ZoneAnchors>,
     edit: super::teardrop::TeardropEdit,
 ) -> Result<(), RulesError> {
     let mut outcome = Ok(());
     with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| {
-        outcome = super::teardrop::update_teardrops_after_edit(board, rules, anchors, edit);
+        outcome = super::teardrop::update_teardrops_after_edit(board, rules, edit);
         FillReport::done(true, Vec::new())
     });
     outcome

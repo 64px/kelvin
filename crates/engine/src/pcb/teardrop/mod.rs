@@ -7,7 +7,8 @@ mod tests;
 mod tjunction;
 mod utils;
 
-pub use edit::{teardrop_anchors, track_links, update_teardrops_after_edit, Contact, DirtyCopper, TeardropEdit, ZoneAnchors};
+pub use edit::{update_teardrops_after_edit, TeardropEdit};
+use edit::Dirty;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -71,7 +72,7 @@ struct TeardropManager<'r> {
     tracks_rtree: DrcRtree,
     track_lookup_list: BTreeMap<i32, Vec<u32>>,
     created_td_list: Vec<u32>,
-    taken_ids: HashSet<Kiid>,
+    foreign_ids: HashSet<Kiid>,
     copper_rtree: Option<DrcRtree>,
     zone_connection_cache: HashMap<(u32, PcbLayerId), Vec<BTreeSet<ItemRef>>>,
     pair_clearance_cache: HashMap<(u32, ItemId, PcbLayerId), i32>,
@@ -94,7 +95,7 @@ pub fn update_teardrops(board: &mut Board, rules: &FillRules) -> Result<Option<C
     Ok(rebuild(board, rules, None).filter(|_| unchanged))
 }
 
-pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&TeardropEdit>) -> Option<ConnectivityData> {
+fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&Dirty>) -> Option<ConnectivityData> {
     let connectivity = ConnectivityData::build(board);
     let (engine, max_clearance, caches) = {
         let expr = expr_board(board, rules, &connectivity);
@@ -112,7 +113,7 @@ pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&Teard
         tracks_rtree: DrcRtree::new(),
         track_lookup_list: BTreeMap::new(),
         created_td_list: Vec::new(),
-        taken_ids: board_item_ids(board),
+        foreign_ids: board_item_ids(board),
         copper_rtree: None,
         zone_connection_cache: HashMap::new(),
         pair_clearance_cache: HashMap::new(),
@@ -157,13 +158,18 @@ pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&Teard
     (!created).then_some(connectivity)
 }
 
+fn is_generated(zone: &Zone) -> bool {
+    zone.is_teardrop_area() && zone.is_on_copper_layer() && zone.teardrop_key != Kiid::NIL
+}
+
 fn board_item_ids(board: &Board) -> HashSet<Kiid> {
+    let masks: HashSet<Kiid> = board.zones.iter().filter(|zone| is_generated(zone)).map(|zone| mask_uuid_for(zone.uuid)).collect();
     let mut ids: HashSet<Kiid> = HashSet::new();
     ids.extend(board.tracks.iter().map(|track| match track {
         BoardTrack::Track(track) => track.uuid,
         BoardTrack::Via(via) => via.uuid,
     }));
-    ids.extend(board.zones.iter().map(|zone| zone.uuid));
+    ids.extend(board.zones.iter().filter(|zone| !is_generated(zone) && !(zone.is_teardrop_area() && masks.contains(&zone.uuid))).map(|zone| zone.uuid));
     ids.extend(board.drawings.iter().map(|drawing| drawing.uuid()));
     ids.extend(board.groups.iter().map(|group| group.uuid));
     ids.extend(board.points.iter().map(|point| point.uuid));
@@ -187,24 +193,46 @@ fn board_item_ids(board: &Board) -> HashSet<Kiid> {
     ids
 }
 
-fn free_ids(taken: &mut HashSet<Kiid>, mut uuid: Kiid, with_mask: bool) -> Kiid {
-    // Forced by the item ids of Kelvin's boards: every id is unique, and the combined ids of a track and a candidate can repeat for two corners (the exclusive or of two pairs) or equal another item's id, so a teardrop and its mask take the next free ids.
-    while taken.contains(&uuid) || (with_mask && taken.contains(&mask_uuid_for(uuid))) {
-        uuid.increment();
+pub(super) fn canonical_id(foreign: &HashSet<Kiid>, key: Kiid, with_mask: bool) -> Kiid {
+    // Forced by the item ids of Kelvin's boards: every id is unique, and the id of a teardrop (a name hash of its corner) can equal the id of another item, so it takes the next id of its own chain that is free, and it goes back to its own id when the other item is gone.
+    let mut id = key;
+    let mut step = 0u32;
+    while foreign.contains(&id) || (with_mask && foreign.contains(&mask_uuid_for(id))) {
+        step += 1;
+        id = Kiid::from_name(&format!("{key}.{step}"));
     }
-    taken.insert(uuid);
-    if with_mask {
-        taken.insert(mask_uuid_for(uuid));
-    }
-    uuid
+    id
 }
 
-fn teardrop_uuid(track: &Track, candidate: Kiid, slot: i32) -> Kiid {
-    let mut uuid = Kiid::combine(&track.uuid, &candidate);
-    for _ in 0..2 * slot {
-        uuid.increment();
+#[cfg(test)]
+pub(crate) fn mask_id_of(key: Kiid) -> Kiid {
+    mask_uuid_for(key)
+}
+
+pub fn settle_ids(board: &mut Board, extra: &BTreeSet<Kiid>) {
+    let mut foreign = board_item_ids(board);
+    foreign.extend(extra.iter().copied());
+    let masks: HashMap<Kiid, usize> = board.zones.iter().enumerate().filter(|(_, zone)| zone.is_teardrop_area() && !zone.is_on_copper_layer()).map(|(index, zone)| (zone.uuid, index)).collect();
+    let moves: Vec<(usize, Option<usize>, Kiid)> = board
+        .zones
+        .iter()
+        .enumerate()
+        .filter(|(_, zone)| is_generated(zone))
+        .map(|(index, zone)| {
+            let mask = masks.get(&mask_uuid_for(zone.uuid)).copied();
+            (index, mask, canonical_id(&foreign, zone.teardrop_key, mask.is_some()))
+        })
+        .collect();
+    for (index, mask, id) in moves {
+        board.zones[index].uuid = id;
+        if let Some(mask) = mask {
+            board.zones[mask].uuid = mask_uuid_for(id);
+        }
     }
-    uuid
+}
+
+fn teardrop_key(kind: &str, track: &Track, candidate: Kiid, slot: i32) -> Kiid {
+    Kiid::from_name(&format!("kelvin.teardrop.{kind}.{}.{candidate}.{slot}", track.uuid))
 }
 
 pub(super) fn mask_uuid_for(copper_uuid: Kiid) -> Kiid {
@@ -353,14 +381,14 @@ impl<'r> TeardropManager<'r> {
         if crossing {
             let mut stub = build_crossing_stub(track, position);
             stub.track.start = track.end;
-            let uuid = teardrop_uuid(track, candidate, 0);
+            let uuid = teardrop_key("anchor", track, candidate, 0);
             self.try_create_track_teardrop(board, params, TeardropType::ViaPad, &stub, index, other, position, uuid);
             stub.track.start = track.start;
-            let uuid = teardrop_uuid(track, candidate, 1);
+            let uuid = teardrop_key("anchor", track, candidate, 1);
             self.try_create_track_teardrop(board, params, TeardropType::ViaPad, &stub, index, other, position, uuid);
         } else {
             let source = TdTrack { index: Some(index), track: track.clone() };
-            let uuid = teardrop_uuid(track, candidate, 0);
+            let uuid = teardrop_key("anchor", track, candidate, 0);
             self.try_create_track_teardrop(board, params, TeardropType::ViaPad, &source, index, other, position, uuid);
         }
     }
@@ -389,8 +417,11 @@ impl<'r> TeardropManager<'r> {
         let BoardTrack::Track(source_track) = &board.tracks[source as usize] else { unreachable!("a teardrop source is a track") };
         let source_track = source_track.clone();
         let with_mask = source_track.has_solder_mask && source_track.layer.is_external_copper();
-        let uuid = free_ids(&mut self.taken_ids, uuid, with_mask);
-        board.zones.push(create_teardrop(variant, points, &source_track, uuid));
+        let key = uuid;
+        let uuid = canonical_id(&self.foreign_ids, key, with_mask);
+        let mut teardrop = create_teardrop(variant, points, &source_track, uuid);
+        teardrop.teardrop_key = key;
+        board.zones.push(teardrop);
         let zone = board.zones.len() as u32 - 1;
         self.created_td_list.push(zone);
         let expr = self.expr(board);
@@ -518,7 +549,7 @@ impl<'r> TeardropManager<'r> {
                     if self.pad_or_via_at(board, index, position) {
                         continue;
                     }
-                    let uuid = teardrop_uuid(&track, candidate_track.uuid, 0);
+                    let uuid = teardrop_key("track", &track, candidate_track.uuid, 0);
                     let source = TdTrack { index: Some(index), track: track.clone() };
                     self.try_create_track_teardrop(board, &params, TeardropType::TrackEnd, &source, index, ItemId::Track(candidate), position, uuid);
                 }

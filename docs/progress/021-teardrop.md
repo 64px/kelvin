@@ -133,3 +133,28 @@ KiCad 10.0.8 DRC (`kcli pcb drc --severity-all`) on seven boards with teardrops 
 | (d) `xtask` gate | `xtask/src/zones.rs` (`fill_checked`, `gate_fill`, `filled_digest`) fails a refused fill before it compares or hashes. |
 
 Decision of the orchestrator: the T fillets stay teardrop zones (deviation entry "T-junction teardrops").
+
+## Review round 5 (Astra round 4 on 66f9afb0b: six failing cases, 2026-12-19)
+
+The orchestrator's decision: stop patching cases; replace the mechanism. The commit, the regions and the ids are described in the deviation entry "Which teardrops an edit rebuilds, and the ids they get".
+
+| Case | What fixed it | Test |
+| --- | --- | --- |
+| 1 Second change to the same item escapes | The dirty set is the net difference of the batch (every picker's old and new item), not undo coalescing or anchors. | `a_stem_that_moves_after_its_fillets_were_made_in_the_same_batch_has_the_fillets_of_its_new_place` |
+| 2 A lock or fill marks earlier edits as covered | `covered`, `cover_filled_teardrops`, `skip_teardrops()` and the anchors are gone; the hook always runs, and a fill's own pickers are left out of the difference (`fill_merged_from`). | `a_command_that_does_not_regenerate_teardrops_does_not_hide_the_edits_before_it` |
+| 3 Ambiguous anchor ownership | No ownership: a region finds the teardrop zones that it meets and every owner within the reach. | `deleting_a_pad_that_sits_beside_a_t_regenerates_the_fillets_of_the_t` |
+| 4 Named ordinary zones | Every changed zone is a region. | `an_ordinary_zone_that_a_rule_names_regenerates_the_teardrop_it_encloses` |
+| 5 Rectangular pad corners | Pad bounds are regions. | `deleting_a_square_pad_under_the_corner_of_a_diagonal_t_gives_the_fillets_of_a_board_that_never_had_it` |
+| 6 Reserved id not released | `settle_ids` recomputes every generated id against the board after each edit. | `a_fillet_that_was_moved_off_the_id_of_a_deleted_table_cell_gets_its_own_id_back` |
+
+| Test note | Result |
+| --- | --- |
+| (b) Refusal tests start from a filled zone | Both tests fill the plain zone with valid rules first, assert copper, then check that broken rules leave the bytes. |
+| (d) `xtask/src/zones.rs` | The seed fills and both subset fills are checked (`fill_checked`, `fill_subset_checked`); a refusal prints and fails the gate. |
+| `core/pcb_teardrops.rs` unfill asserts | Positive starting counts (2, then 4, 4); no empty collection passes. |
+
+Gate numbers (PC seat-eng2, debug, 2026-12-19): `cargo te teardrop` 73 passed; `setup::` 60; `project_file` 20; `core::` 1,319 (58 ignored); `pcb::` 285 (8 ignored); `fab::` 58 (1 ignored); `kelvin-app zone_fill` 9; `cargo check --workspace --all-targets`, `swallow`, `comments`, `dead-pub`, `dup-fn`, `file-size` (the entry of `pcb_tests.rs` lowered to 2304 after the group test moved) and `test-bar` at 0 problems.
+
+Property test: seed `0x5eed_2026_1219`, 16 runs of 80 steps = 1,280 steps (seed of run n is the seed plus n times 0x9e3779b9). With the growth of the regions set to 0 it fails (run 0). Mutants that the property test and the named tests kill: growth 0, no reach in the regeneration region, no slack in the removal region, zones not regions, only the old items, only the new items, no loaded-zone closure, no fill-only skip, the merge pickers counted as regions, no table cell ids, a quadratic arm search. `drop_replaced` and the pad regions of a footprint survived every test, so both were deleted (the box of the footprint covers its pads). The scale test visits 4 stems and 1 arm for one edit of 2,500 tracks.
+
+Not proved: `xtask` API gate (needs the corpus; it now compares with a full update); the order of teardrops of other nets that overlap each other; net propagation after the hook.

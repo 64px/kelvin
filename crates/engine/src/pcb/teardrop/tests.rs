@@ -242,21 +242,28 @@ fn plain_zone_index(board: &crate::pcb::board::Board) -> u32 {
     board.zones.iter().position(|zone| !zone.is_teardrop_area()).expect("the plain zone") as u32
 }
 
+fn filled_plain_zone(board: &mut crate::pcb::board::Board, project: &ProjectFile, progress: &crate::progress_reporter::ProgressReporter) {
+    let path = std::path::Path::new("none.kicad_pcb");
+    let zone = plain_zone_index(board);
+    assert!(!board.zones[zone as usize].is_filled, "the zone starts unfilled");
+    let report = crate::pcb::zone_fill::fill_board_zones_with_progress(board, path, Some(project), progress, Some("(version 1)\n"), "");
+    assert!(report.rules_error.is_none(), "with rules that compile the fill goes through");
+    let filled = &board.zones[plain_zone_index(board) as usize];
+    assert!(filled.is_filled && filled.fills.values().any(|fill| !fill.outlines.is_empty()), "the zone holds copper now");
+}
+
 #[test]
 fn a_fill_with_rules_that_do_not_compile_refuses_and_leaves_the_board_as_it_was() {
     let project = ProjectFile::parse("{}").unwrap();
     let progress = crate::progress_reporter::ProgressReporter::new(0);
     let path = std::path::Path::new("none.kicad_pcb");
     let mut board = via_and_track_board(PLAIN_ZONE);
+    filled_plain_zone(&mut board, &project, &progress);
     let zone = plain_zone_index(&board);
-    assert!(!board.zones[zone as usize].is_filled, "the zone starts unfilled");
-    let mut filled = board.clone();
-    let report = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut filled, path, Some(&project), &[zone], &progress, Some("(version 1)\n"), "");
-    assert!(report.rules_error.is_none() && filled.zones[zone as usize].is_filled, "with rules that compile the fill changes the zone");
     let before = crate::pcb::write_board(&board);
     let report = crate::pcb::zone_fill::fill_board_zones_with_progress(&mut board, path, Some(&project), &progress, Some(BROKEN_RULES), "");
     assert!(report.rules_error.is_some());
-    assert_eq!(crate::pcb::write_board(&board), before);
+    assert_eq!(crate::pcb::write_board(&board), before, "the copper of the filled zone is still there");
     let subset = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut board, path, Some(&project), &[zone], &progress, Some(BROKEN_RULES), "");
     assert!(subset.rules_error.is_some(), "a fill of some zones refuses too");
     assert_eq!(crate::pcb::write_board(&board), before);
@@ -267,15 +274,13 @@ fn a_legacy_board_with_rules_that_do_not_compile_keeps_its_bytes_in_a_full_fill(
     let text = format!("{}\n{PLAIN_ZONE})", BOARD_HEAD.replace("(general (thickness 1.6))", "(general (thickness 1.6) (legacy_teardrops yes))"));
     let mut board = crate::pcb::parse_board(&text).expect("the board parses");
     assert!(board.legacy_teardrops);
-    let before = crate::pcb::write_board(&board);
     let project = ProjectFile::parse("{}").unwrap();
     let progress = crate::progress_reporter::ProgressReporter::new(0);
+    filled_plain_zone(&mut board, &project, &progress);
+    let before = crate::pcb::write_board(&board);
     let report = crate::pcb::zone_fill::fill_board_zones_with_progress(&mut board, std::path::Path::new("none.kicad_pcb"), Some(&project), &progress, Some(BROKEN_RULES), "");
     assert!(report.rules_error.is_some());
     assert_eq!(crate::pcb::write_board(&board), before);
-    let report = crate::pcb::zone_fill::fill_board_zones_with_progress(&mut board, std::path::Path::new("none.kicad_pcb"), Some(&project), &progress, Some("(version 1)\n"), "");
-    assert!(report.rules_error.is_none());
-    assert_ne!(crate::pcb::write_board(&board), before, "with rules that compile the fill changes the zone");
 }
 
 fn t_junction_board(project: &str, extra: &str) -> crate::pcb::board::Board {
@@ -409,10 +414,13 @@ fn an_id_whose_mask_id_is_taken_moves_on_and_reserves_both_ids() {
         bytes[15] = low;
         Kiid(bytes)
     };
-    let mut taken: std::collections::HashSet<Kiid> = [id(8)].into_iter().collect();
-    assert_eq!(super::free_ids(&mut taken, id(7), true), id(9), "7 would give the mask 8, which is taken");
-    assert!(taken.contains(&id(9)) && taken.contains(&id(10)));
-    assert_eq!(super::free_ids(&mut taken, id(7), false), id(7), "a teardrop without a mask needs one id");
+    let foreign: std::collections::HashSet<Kiid> = [id(8)].into_iter().collect();
+    let moved = super::canonical_id(&foreign, id(7), true);
+    assert_ne!(moved, id(7), "7 would give the mask 8, which is taken");
+    assert!(!foreign.contains(&moved) && !foreign.contains(&super::mask_uuid_for(moved)));
+    assert_eq!(moved, super::canonical_id(&foreign, id(7), true), "the same corner always moves to the same id");
+    assert_eq!(super::canonical_id(&foreign, id(7), false), id(7), "a teardrop without a mask needs one id");
+    assert_eq!(super::canonical_id(&std::collections::HashSet::new(), id(7), true), id(7), "with nothing taken the id is the key");
 }
 
 #[test]
@@ -470,21 +478,4 @@ fn the_reach_of_a_teardrop_is_the_length_ratio_times_the_size_where_the_length_h
     assert!(near(reach(&reach_board(&via_parameters("4", "0"))), 4.0), "a via of 1 mm, length ratio 4, no cap");
     assert!(near(reach(&reach_board(&via_parameters("4", "1.5"))), 1.5), "the cap of 1.5 mm");
     assert_eq!(reach(&reach_board(&via_parameters("1000000000", "0"))), None, "a reach beyond the board has no bound");
-}
-
-#[test]
-fn an_obstacle_invalidates_the_tracks_within_the_reach_and_all_of_them_when_the_reach_has_no_bound() {
-    let mut obstacle = crate::geom::box2::Box2I::default();
-    obstacle.merge_point(V2::new(mm_to_iu(13.0), mm_to_iu(12.0)));
-    obstacle.merge_point(V2::new(mm_to_iu(14.0), mm_to_iu(13.0)));
-    let invalidated = |parameters: &str| {
-        let board = reach_board(parameters);
-        let design = BoardDesignSettings::load(None, &board);
-        let mut edit = super::TeardropEdit { obstacles: vec![obstacle], ..Default::default() };
-        super::edit::invalidate_near_obstacles(&board, &super::edit::TrackIndex::build(&board), &design, &mut edit, 0);
-        edit.tracks.len()
-    };
-    assert_eq!(invalidated(&via_parameters("0.5", "1")), 0, "the obstacle is 1.8 mm off the track and the reach is 1.2 mm at most");
-    assert_eq!(invalidated(&via_parameters("4", "0")), 1, "with the reach of 4 mm the near track goes and the far one stays");
-    assert_eq!(invalidated(&via_parameters("1000000000", "0")), 2, "without a bound every track goes");
 }

@@ -2,18 +2,14 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::Arc;
 
 use kelvin_engine::core::pcb_item::{ids, BoardItem, BoardRef};
-use kelvin_engine::core::{free_teardrop_ids, teardrop_edit, teardrops_possible};
+use kelvin_engine::core::{foreign_ids, teardrop_edit, teardrops_possible};
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
-use kelvin_engine::pcb::connectivity::ConnectivityData;
 use kelvin_engine::pcb::design_settings::BoardDesignSettings;
-use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::pcb::item::Drawing;
-use kelvin_engine::pcb::item_bbox::pad_bbox;
-use kelvin_engine::pcb::teardrop::{teardrop_anchors, track_links};
+use kelvin_engine::pcb::teardrop::settle_ids;
 use kelvin_engine::core::design::RulesText;
 use kelvin_engine::pcb::zone_fill::update_board_teardrops_after_edit;
 use kelvin_engine::project::project_file::ProjectFile;
@@ -61,9 +57,6 @@ fn add(board: &mut Board, item: BoardItem) {
 }
 
 pub fn push(board: &mut Board, path: &Path, project: &ProjectFile, rules: &RulesText, removed: &[Kiid], created: Vec<BoardItem>) -> Result<(), String> {
-    let connectivity = ConnectivityData::build(board);
-    let anchors = teardrop_anchors(board);
-    let links = track_links(board, &connectivity);
     let mut touched: Vec<BoardItem> = removed.iter().filter_map(|id| top_level_item(board, *id)).collect();
     for id in removed {
         remove(board, *id);
@@ -76,21 +69,14 @@ pub fn push(board: &mut Board, path: &Path, project: &ProjectFile, rules: &Rules
         return Ok(());
     }
     let settings = BoardDesignSettings::load(Some(project), board);
-    if !teardrops_possible(board, !anchors.is_empty(), settings.track_teardrops_enabled()) {
+    if !teardrops_possible(board, &settings) {
         return Ok(());
     }
     let touched: Vec<BoardRef> = touched.iter().map(BoardItem::as_ref).collect();
-    let pad_boxes = |footprint: &Footprint| Arc::new(footprint.pads.iter().map(|pad| pad_bbox(pad, settings.max_error)).collect());
-    let edit = teardrop_edit(board, &touched, |track| links.get(track).map_or_else(Vec::new, |linked| linked.iter().copied().collect()), pad_boxes);
-    if edit.is_empty() {
-        return Ok(());
-    }
-    let mut taken = reader_ids(board);
-    for zone in board.zones.iter().filter(|zone| zone.is_teardrop_area()) {
-        taken.remove(&zone.uuid);
-    }
-    update_board_teardrops_after_edit(board, path, Some(project), rules.text.as_deref(), &rules.name, &anchors, edit)
+    let edit = teardrop_edit(board, &touched);
+    let taken = foreign_ids(reader_ids(board), board);
+    update_board_teardrops_after_edit(board, path, Some(project), rules.text.as_deref(), &rules.name, edit)
         .map_err(|error| format!("{}: the custom rules do not compile: {error}", path.display()))?;
-    free_teardrop_ids(board, taken);
+    settle_ids(board, &taken);
     Ok(())
 }

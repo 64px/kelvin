@@ -466,7 +466,6 @@ pub(super) fn run_calls(commit: &mut Commit, calls: &[Call], stop: &dyn Fn() -> 
             },
         };
         result.map_err(|error| BatchError { index, command: call.command.clone(), error })?;
-        commit.cover_filled_teardrops();
     }
     sch_wire::push_hook(commit).and_then(|()| pcb_teardrops::push_hook(commit)).map_err(|error| {
         let index = calls.len().saturating_sub(1);

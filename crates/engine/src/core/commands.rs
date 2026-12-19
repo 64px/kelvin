@@ -949,10 +949,10 @@ fn filled_alike(old: &crate::pcb::footprint::Footprint, new: &crate::pcb::footpr
 }
 
 pub(super) fn merge_filled(commit: &mut Commit, filled: &crate::pcb::board::Board) -> Result<(), CommandError> {
-    commit.skip_teardrops();
     let Some((_, board)) = &commit.design().board else {
         return Err(CommandError::Refused("the project has no board".to_string()));
     };
+    let first_picker = commit.picker_count();
     let mut changes: Vec<(Slot, BoardItem)> = Vec::new();
     let old_pours = board.zones.iter().enumerate().filter(|(_, zone)| !zone.is_teardrop_area());
     let new_pours = filled.zones.iter().filter(|zone| !zone.is_teardrop_area());
@@ -993,5 +993,6 @@ pub(super) fn merge_filled(commit: &mut Commit, filled: &crate::pcb::board::Boar
     for item in new_teardrops {
         commit.append(DocId::Board, Item::Board(item))?;
     }
+    commit.fill_merged_from(first_picker);
     Ok(())
 }
