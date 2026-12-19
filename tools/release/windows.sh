@@ -31,7 +31,7 @@ ack() {
   env APPDATA="$own" LOCALAPPDATA="$own" USERPROFILE="$own" HOME="$own" KELVIN_CACHE_DIR="$own/cache" KELVIN_UPDATE_LAUNCH="$version" "$unit/bin/kelvin-app.exe" > "$scratch/ack.log" 2>&1 &
   local pid=$! seen=0
   for _ in $(seq 1 90); do [ -f "$marks/$version.ok" ] && { seen=1; break; }; sleep 1; done
-  kill "$pid" 2>/dev/null || true
+  /usr/bin/kill -f "$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   [ "$seen" = 1 ] && [ -f "$marks/$version.window" ] || { tail -20 "$scratch/ack.log"; return 1; }
 }

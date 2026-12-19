@@ -181,13 +181,10 @@ pub(super) fn begin_launch(install: &Install, work: &Work) {
 
 pub(super) fn tidy(work: &Work, running: &str) {
     let Ok(Some(guard)) = journal::lock(work) else { return };
-    let txn = match journal::read(&guard) {
-        Ok(txn) => txn,
-        Err(error) => {
-            swap::note(&work.log(), &error);
-            return;
-        }
-    };
+    if let Err(error) = journal::read(&guard) {
+        swap::note(&work.log(), &error);
+        return;
+    }
     let refused = super::refused_versions(work);
     for entry in std::fs::read_dir(&work.0).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -197,11 +194,8 @@ pub(super) fn tidy(work: &Work, running: &str) {
             let _ = std::fs::remove_dir(&path);
         } else if name.starts_with("helper-") && is_folder {
             let _ = std::fs::remove_dir_all(&path);
-        } else if kelvin_launcher::version::valid_version(&name) && is_folder {
-            let in_use = txn.as_ref().is_some_and(|txn| txn.version == name);
-            if !in_use && (!update_check::version_is_newer(&name, running) || refused.contains(&name)) {
-                super::forget(&path);
-            }
+        } else if kelvin_launcher::version::valid_version(&name) && is_folder && (!update_check::version_is_newer(&name, running) || refused.contains(&name)) {
+            super::forget(&path);
         }
     }
 }
