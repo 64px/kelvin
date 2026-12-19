@@ -217,6 +217,7 @@ fn a_quit_refused_because_this_tab_is_busy_says_why() {
     park_and_add(&mut s);
     open_here(&mut s, &copy_demo("video", "quitwhy"));
     s.workspace.tabs[1].asked = true;
+    s.workspace.tabs[1].resolved = true;
     confirm::show(&mut s, confirm::Dialog::new("Busy", "A question", |_: &mut State, _| {}));
     ask_next(&mut s, Box::new(|_: &mut State| panic!("Kelvin quit with an unsaved tab")));
     let last = toasts(&s).last().cloned().unwrap_or_default();
@@ -249,4 +250,42 @@ fn recheck_i2_bom_of_two_projects_in_one_folder_placed_value() {
     let back: Vec<String> = s.workspace.bom.lines().iter().map(|line| format!("{line:?}")).collect();
     eprintln!("CRITIC i2 back: critic {}", back.iter().any(|l| l.contains("critic-")));
     assert!(!back.iter().any(|l| l.contains("critic-")), "back on the first tab, its own BOM again");
+}
+
+#[test]
+fn a_forced_shutdown_installs_nothing_while_a_parked_tab_has_unsaved_work_that_was_only_asked_about() {
+    let dirty_beside_a_clean_tab = |tag: &str| {
+        let mut s = State::blank();
+        open_here(&mut s, &copy_demo("pic_programmer", tag));
+        set_field(&mut s, "R1", "Value", "unsaved");
+        park_and_add(&mut s);
+        open_here(&mut s, &copy_demo("video", tag));
+        s.updates.ready = Some(crate::update_notice::ready_for_tests("99.0.0"));
+        s
+    };
+    let mut s = dirty_beside_a_clean_tab("parked-forced");
+    s.workspace.tabs[0].asked = true;
+    assert!(unresolved(&s), "a prompt that was shown and never answered does not settle the tab");
+    crate::shell::leaving::left(&mut s, &mut rune::Tx::default());
+    assert_eq!(crate::update_notice::installed(), Vec::new(), "the dirty parked tab keeps the update from installing");
+    assert!(s.updates.ready.is_none(), "the update is spent, as with any forced shutdown");
+
+    let mut s = dirty_beside_a_clean_tab("parked-answered");
+    s.workspace.tabs[0].asked = true;
+    s.workspace.tabs[0].resolved = true;
+    assert!(!unresolved(&s));
+    crate::shell::leaving::left(&mut s, &mut rune::Tx::default());
+    assert_eq!(crate::update_notice::installed().len(), 1, "once the user answered for every tab the update installs");
+}
+
+#[test]
+fn a_cancelled_quit_forgets_what_it_asked_and_what_the_user_answered() {
+    let mut s = State::blank();
+    open_here(&mut s, &copy_demo("pic_programmer", "forget-quit"));
+    park_and_add(&mut s);
+    s.workspace.tabs[0].asked = true;
+    s.workspace.tabs[0].resolved = true;
+    s.workspace.tabs[1].asked = true;
+    crate::shell::leaving::cancel(&mut s);
+    assert!(s.workspace.tabs.iter().all(|tab| !tab.asked && !tab.resolved), "a later quit starts again and an earlier discard does not count");
 }

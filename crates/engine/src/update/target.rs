@@ -5,6 +5,7 @@ use super::version::valid_version;
 
 pub const BUNDLE_ID: &str = "dev.kelvin.Kelvin";
 pub const MARKER: &str = "KELVIN-PACKAGE";
+pub const INVENTORY: &str = "KELVIN-FILES";
 const SHARED: [&str; 19] = [".local", "usr", "local", "opt", "bin", "sbin", "lib", "etc", "var", "home", "Users", "Applications", "Library", "AppData", "Program Files", "Program Files (x86)", "ProgramData", "Windows", "System32"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,7 +78,7 @@ pub(super) fn validate_root(root: &Path) -> Result<(), String> {
         }
     } else {
         let marker = std::fs::read_to_string(root.join(MARKER)).map_err(|_| not_a_package())?;
-        if marker.trim() != BUNDLE_ID || !is_regular(&root.join("VERSION")) {
+        if marker.trim() != BUNDLE_ID || !is_regular(&root.join("VERSION")) || !is_regular(&root.join(INVENTORY)) {
             return Err(not_a_package());
         }
     }
@@ -113,10 +114,50 @@ pub(super) fn sibling(root: &Path, prefix: &str, suffix: &str) -> Result<PathBuf
 
 pub(super) fn writable(root: &Path) -> Result<(), String> {
     let parent = root.parent().ok_or("the install folder has no parent")?;
-    let probe = parent.join(format!(".kelvin-write-test-{}", std::process::id()));
     let unwritable = |_| format!("the folder {} is not writable", parent.display());
-    std::fs::write(&probe, b"").map_err(unwritable)?;
+    let probe = parent.join(format!(".kelvin-write-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_nanos())));
+    std::fs::OpenOptions::new().write(true).create_new(true).open(&probe).map_err(unwritable)?;
     std::fs::remove_file(&probe).map_err(unwritable)
+}
+
+fn entries(root: &Path) -> std::io::Result<Vec<String>> {
+    let (mut found, mut stack) = (Vec::new(), vec![root.to_path_buf()]);
+    while let Some(directory) = stack.pop() {
+        for entry in std::fs::read_dir(&directory)? {
+            let entry = entry?;
+            if entry.file_name() == "__pycache__" {
+                continue;
+            }
+            let relative: Vec<String> = entry.path().strip_prefix(root).unwrap_or(&entry.path()).components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect();
+            let is_dir = entry.file_type()?.is_dir();
+            found.push(format!("{}{}", relative.join("/"), if is_dir { "/" } else { "" }));
+            if is_dir {
+                stack.push(entry.path());
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+pub fn write_inventory(root: &Path) -> std::io::Result<()> {
+    let mut listed = entries(root)?;
+    if !listed.iter().any(|name| name == INVENTORY) {
+        listed.push(INVENTORY.to_owned());
+        listed.sort();
+    }
+    std::fs::write(root.join(INVENTORY), listed.join("\n") + "\n")
+}
+
+pub fn foreign(root: &Path) -> Result<Vec<String>, String> {
+    if cfg!(target_os = "macos") {
+        return Ok(Vec::new());
+    }
+    let path = root.join(INVENTORY);
+    let text = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let listed: std::collections::HashSet<&str> = text.lines().collect();
+    let found = entries(root).map_err(|error| format!("{}: {error}", root.display()))?;
+    Ok(found.into_iter().filter(|name| !listed.contains(name.as_str())).collect())
 }
 
 #[cfg(test)]
@@ -134,6 +175,7 @@ fn fake_package_of(root: &Path, version: &str, identifier: &str) {
     } else {
         std::fs::write(root.join(MARKER), format!("{identifier}\n")).unwrap();
         std::fs::write(root.join("VERSION"), format!("{version}\n")).unwrap();
+        write_inventory(root).unwrap();
     }
 }
 

@@ -32,6 +32,7 @@ struct Tab {
     parked: Option<Box<State>>,
     memory: Memory,
     asked: bool,
+    resolved: bool,
     changed: Vec<shared::ChangedElsewhere>,
     quiet: bool,
     announced: bool,
@@ -388,11 +389,20 @@ pub fn holds(s: &State) -> bool {
     s.workspace.parked().any(|state| state.saving.is_some() || state.unsaved_work())
 }
 
-pub fn ask_before_quit(s: &mut State, quit: impl FnOnce(&mut State) + 'static) {
-    s.workspace.ensure_first();
+pub fn forget_quit(s: &mut State) {
     for tab in &mut s.workspace.tabs {
         tab.asked = false;
+        tab.resolved = false;
     }
+}
+
+pub fn unresolved(s: &State) -> bool {
+    s.workspace.tabs.iter().any(|tab| !tab.resolved && tab.parked.as_deref().is_some_and(State::unsaved_work))
+}
+
+pub fn ask_before_quit(s: &mut State, quit: impl FnOnce(&mut State) + 'static) {
+    s.workspace.ensure_first();
+    forget_quit(s);
     ask_next(s, Box::new(quit));
 }
 
@@ -400,7 +410,12 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
     let active = s.workspace.active;
     if !s.workspace.tabs[active].asked {
         s.workspace.tabs[active].asked = true;
-        return s.before_quitting_the_tab(move |s| ask_next(s, quit));
+        return s.before_quitting_the_tab(move |s| {
+            if let Some(tab) = s.workspace.tabs.get_mut(active) {
+                tab.resolved = true;
+            }
+            ask_next(s, quit)
+        });
     }
     let waiting = s.workspace.tabs.iter().position(|tab| !tab.asked && tab.parked.as_deref().is_some_and(State::unsaved_work));
     match waiting {
@@ -422,7 +437,7 @@ pub fn left(s: &mut State) {
         parked.shutdown_plugin_processes();
         parked.finish_saving();
         parked.write_view_settings();
-        let keep = parked.unsaved_work() && !tab.asked;
+        let keep = parked.unsaved_work() && !tab.resolved;
         parked.close_autosave(keep);
         crate::project_manager::release(parked, keep);
     }

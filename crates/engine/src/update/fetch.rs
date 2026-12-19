@@ -12,7 +12,7 @@ const SMALL_LIMIT: usize = 1 << 20;
 const MAX_HOPS: usize = 5;
 const MAX_RESTARTS: u32 = 2;
 pub(super) const PAUSES: [Duration; 3] = [Duration::from_secs(2), Duration::from_secs(8), Duration::from_secs(30)];
-const HOSTS: [&str; 3] = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
+const HOSTS: [&str; 4] = ["github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
 
 fn local_path(url: &str) -> Option<PathBuf> {
     url.strip_prefix("file:").map(PathBuf::from)
@@ -62,6 +62,15 @@ fn get(url: &str, headers: &[(String, String)], limit: u64) -> Result<Answer, St
         }
     }
     Err("the download was passed on too many times".to_owned())
+}
+
+pub(super) fn api_reply(url: &str) -> Result<(u16, Vec<u8>), String> {
+    let accept = [("Accept".to_owned(), "application/vnd.github+json".to_owned())];
+    match get(url, &accept, SMALL_LIMIT as u64 + 1)? {
+        (status, _, Some(body)) if body.len() <= SMALL_LIMIT => Ok((status, body)),
+        (_, _, Some(_)) | (200, _, None) => Err("the release information is larger than it can be".to_owned()),
+        (status, ..) => Ok((status, Vec::new())),
+    }
 }
 
 pub(super) fn small(asset: &Asset) -> Result<Vec<u8>, String> {
@@ -174,7 +183,8 @@ fn download_up_to(asset: &Asset, target: &Path, stop: &AtomicBool, chunk: u64, p
         match ask_again(&asset.url, have, chunk, pauses, stop)? {
             Reply::Part { from, to, total: size, body } => {
                 let held = total.is_none_or(|known| known == size);
-                if from != have || body.is_empty() || to != from + body.len() as u64 - 1 || to >= size || size > max || !held {
+                let wanted_end = (have + chunk - 1).min(size.saturating_sub(1));
+                if from != have || body.is_empty() || to != from + body.len() as u64 - 1 || to != wanted_end || size > max || !held {
                     return Err("the server's answer does not fit the file that was asked for".to_owned());
                 }
                 write_at(&part, have, &body)?;
@@ -189,6 +199,7 @@ fn download_up_to(asset: &Asset, target: &Path, stop: &AtomicBool, chunk: u64, p
                 have = body.len() as u64;
                 total = Some(have);
             }
+            Reply::Beyond { total: size } if total.is_some_and(|known| known != size) => return Err("the server's answers disagree about the size of the file".to_owned()),
             Reply::Beyond { total: size } if size == have && size <= max => total = Some(size),
             Reply::Beyond { .. } => {
                 restarts += 1;
@@ -392,6 +403,25 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_that_runs_past_the_range_that_was_asked_for_and_a_refusal_that_contradicts_the_size_are_both_refused() {
+        let directory = folder("past");
+        let file = bytes(3_000);
+        let more = file.clone();
+        let generous = serve_with(Box::new(move |_, range, _| answer(&more, range.map(|(from, _)| (from, from + 1_999)))));
+        let error = fetch(&generous, &directory, &AtomicBool::new(false), MAX_ARCHIVE).unwrap_err();
+        assert!(error.contains("does not fit"), "a self-consistent answer for more than was asked is not accepted: {error}");
+        assert!(!directory.join("Kelvin-test.bin").exists());
+
+        let contradicting = serve_with(Box::new(move |_, range, count| {
+            if count == 0 { answer(&file, range) } else { b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */1000\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec() }
+        }));
+        let error = fetch(&contradicting, &directory, &AtomicBool::new(false), MAX_ARCHIVE).unwrap_err();
+        assert!(error.contains("disagree"), "{error}");
+        assert!(!directory.join("Kelvin-test.bin").exists(), "a partial file is never finished on the word of a contradicting server");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
     fn a_server_that_keeps_saying_the_file_changed_is_asked_a_bounded_number_of_times() {
         let directory = folder("loop");
         let server = serve_with(Box::new(|_, _, _| b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */5000\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()));
@@ -422,7 +452,7 @@ mod tests {
 
     #[test]
     fn only_https_addresses_on_githubs_download_hosts_are_allowed() {
-        for allowed_url in ["https://github.com/hridaya423/kelvin/releases/download/v1/x", "https://release-assets.githubusercontent.com/a?b=c", "https://objects.githubusercontent.com/x"] {
+        for allowed_url in ["https://github.com/hridaya423/kelvin/releases/download/v1/x", "https://api.github.com/repos/hridaya423/kelvin/releases/latest", "https://release-assets.githubusercontent.com/a?b=c", "https://objects.githubusercontent.com/x"] {
             assert!(allowed(allowed_url), "{allowed_url}");
         }
         for refused in ["http://github.com/x", "https://github.com.evil.example/x", "https://evil.example/github.com", "https://user@github.com/x", "https://github.com:8443/x", "https://github.com@evil.example/x", "ftp://github.com/x", "file:/etc/passwd", "https://github.com\\@evil.example/", "https://"] {

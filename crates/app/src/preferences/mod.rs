@@ -912,6 +912,7 @@ impl State {
                 self.say(Kind::Info, "Preferences", "The graphics adapter could not be saved to kelvin.json.");
             }
             crate::update_notice::save_choices(dir, (preferences.updates, preferences.updates_before), (preferences.installs, preferences.installs_before));
+            crate::update_notice::stop_if_switched_off(&mut self.updates, dir);
             if self.appearance_choice() != preferences.appearance_before && appearance::save_choice(dir, self.appearance_choice()).is_err() {
                 self.say(Kind::Info, "Preferences", "The appearance could not be saved to kelvin.json.");
             }

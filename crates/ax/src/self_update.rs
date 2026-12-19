@@ -62,10 +62,14 @@ pub fn run(args: &[String]) -> Outcome {
     };
     let mut out = format!("Kelvin {} is downloaded and checked.\n", ready.version);
     if install {
-        if let Err(error) = update::install(&ready, relaunch.then_some(launch)) {
-            return said(1, out, format!("kelvin update: {error}\n"));
+        if update::open_elsewhere() {
+            return said(1, out, "kelvin update: Kelvin is open in another window. Close it, then run this command again.\n".to_owned());
         }
-        out.push_str("Installing now. This command ends, and the new version replaces this one.\n");
+        match update::install(&ready, relaunch.then_some(launch)) {
+            Ok(()) => out.push_str("Installing now. This command ends, and the new version replaces this one.\n"),
+            Err(Failure::Manual(reason)) => return said(3, out, format!("Kelvin cannot update this copy by itself: {reason}.\nThe release page is {}\n", release.page)),
+            Err(failure) => return said(1, out, format!("kelvin update: {failure}\n")),
+        }
     }
     said(0, out, String::new())
 }

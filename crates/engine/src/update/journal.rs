@@ -1,8 +1,8 @@
+use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use super::swap::{alive, remove, rename};
-use super::target::{installed_version, shape, sibling};
+use super::target::{shape, sibling};
 use super::version::valid_version;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,10 +34,11 @@ impl Phase {
 pub(super) struct Txn {
     pub id: String,
     pub version: String,
+    pub old_version: String,
     pub root: PathBuf,
     pub phase: Phase,
-    pub pid: Option<u32>,
     pub relaunch: Option<Vec<String>>,
+    pub cwd: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +53,10 @@ impl Work {
         self.0.join("lock")
     }
 
+    pub fn presence(&self) -> PathBuf {
+        self.0.join("running")
+    }
+
     pub fn log(&self) -> PathBuf {
         self.0.join("helper.log")
     }
@@ -60,12 +65,12 @@ impl Work {
         self.0.join("refused.txt")
     }
 
-    pub fn ack(&self, txn: &Txn) -> PathBuf {
-        self.0.join(format!("ack-{}", txn.id))
+    pub fn ack(&self, id: &str) -> PathBuf {
+        self.0.join(format!("ack-{id}"))
     }
 
-    pub fn launches(&self, txn: &Txn) -> PathBuf {
-        self.0.join(format!("launches-{}", txn.id))
+    pub fn launch(&self, id: &str) -> PathBuf {
+        self.0.join(format!("launch-{id}"))
     }
 }
 
@@ -77,13 +82,17 @@ fn fresh_id() -> String {
     format!("{:016x}", hasher.finish())
 }
 
+pub(super) fn valid_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 fn plain(text: &str) -> bool {
     !text.contains(['\n', '\r', '\t', '\0'])
 }
 
 impl Txn {
-    pub fn new(version: &str, root: &Path, pid: Option<u32>, relaunch: Option<Vec<String>>) -> Txn {
-        Txn { id: fresh_id(), version: version.to_owned(), root: root.to_path_buf(), phase: Phase::Pending, pid, relaunch }
+    pub fn new(version: &str, old_version: &str, root: &Path, relaunch: Option<Vec<String>>) -> Txn {
+        Txn { id: fresh_id(), version: version.to_owned(), old_version: old_version.to_owned(), root: root.to_path_buf(), phase: Phase::Pending, relaunch, cwd: std::env::current_dir().ok() }
     }
 
     pub fn stage(&self) -> PathBuf {
@@ -94,19 +103,20 @@ impl Txn {
         self.stage().join(self.root.file_name().unwrap_or_default())
     }
 
-    pub fn previous(&self) -> PathBuf {
-        sibling(&self.root, ".", &format!("-previous-{}", self.id)).unwrap_or_default()
+    pub fn old(&self) -> PathBuf {
+        self.stage().join("old")
     }
 
     pub fn failed(&self) -> PathBuf {
-        sibling(&self.root, ".", &format!("-failed-{}", self.id)).unwrap_or_default()
+        self.stage().join("failed")
     }
 
     fn text(&self) -> Result<String, String> {
         let root = self.root.to_str().filter(|root| plain(root)).ok_or("the install folder name cannot be recorded")?;
-        let mut text = format!("kelvin-update-transaction 1\nid\t{}\nversion\t{}\nroot\t{root}\nphase\t{}\n", self.id, self.version, self.phase.name());
-        if let Some(pid) = self.pid {
-            text.push_str(&format!("pid\t{pid}\n"));
+        let mut text = format!("kelvin-update-transaction 2\nid\t{}\nversion\t{}\nold\t{}\nroot\t{root}\nphase\t{}\n", self.id, self.version, self.old_version, self.phase.name());
+        if let Some(cwd) = &self.cwd {
+            let cwd = cwd.to_str().filter(|cwd| plain(cwd)).ok_or("the working folder name cannot be recorded")?;
+            text.push_str(&format!("cwd\t{cwd}\n"));
         }
         if let Some(arguments) = &self.relaunch {
             text.push_str("relaunch\t1\n");
@@ -122,167 +132,169 @@ impl Txn {
 
     fn parse(text: &str) -> Result<Txn, String> {
         let mut lines = text.lines();
-        if lines.next() != Some("kelvin-update-transaction 1") {
+        if lines.next() != Some("kelvin-update-transaction 2") {
             return Err("the update record is not one of Kelvin's".to_owned());
         }
-        let (mut id, mut version, mut root, mut phase, mut pid, mut relaunch, mut arguments) = (None, None, None, None, None, false, Vec::new());
+        let (mut id, mut version, mut old, mut root, mut phase, mut relaunch, mut arguments, mut cwd) = (None, None, None, None, None, false, Vec::new(), None);
         for line in lines {
             let (key, value) = line.split_once('\t').ok_or("the update record is damaged")?;
             match key {
                 "id" => id = Some(value.to_owned()),
                 "version" => version = Some(value.to_owned()),
+                "old" => old = Some(value.to_owned()),
                 "root" => root = Some(PathBuf::from(value)),
                 "phase" => phase = Phase::named(value),
-                "pid" => pid = value.parse().ok(),
+                "cwd" => cwd = Some(PathBuf::from(value)),
                 "relaunch" => relaunch = value == "1",
                 "arg" => arguments.push(value.to_owned()),
                 _ => return Err("the update record is damaged".to_owned()),
             }
         }
-        let (Some(id), Some(version), Some(root), Some(phase)) = (id, version, root, phase) else { return Err("the update record is incomplete".to_owned()) };
-        if id.len() != 16 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) || !valid_version(&version) {
+        let (Some(id), Some(version), Some(old_version), Some(root), Some(phase)) = (id, version, old, root, phase) else { return Err("the update record is incomplete".to_owned()) };
+        if !valid_id(&id) || !valid_version(&version) || !valid_version(&old_version) {
             return Err("the update record names something that is not an update".to_owned());
         }
         shape(&root, None)?;
-        Ok(Txn { id, version, root, phase, pid, relaunch: relaunch.then_some(arguments) })
+        Ok(Txn { id, version, old_version, root, phase, relaunch: relaunch.then_some(arguments), cwd })
     }
 }
 
-pub(super) fn write(work: &Work, txn: &Txn) -> Result<(), String> {
+fn open(path: &Path) -> std::io::Result<File> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    OpenOptions::new().create(true).read(true).write(true).open(path)
+}
+
+fn named(path: &Path, error: impl std::fmt::Display) -> String {
+    format!("{}: {error}", path.display())
+}
+
+pub(super) struct Guard {
+    _file: File,
+    pub work: Work,
+}
+
+pub(super) fn lock(work: &Work) -> Result<Option<Guard>, String> {
+    let file = open(&work.lock()).map_err(|error| named(&work.lock(), error))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(Guard { _file: file, work: work.clone() })),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(named(&work.lock(), error)),
+    }
+}
+
+pub(super) fn lock_within(work: &Work, limit: Duration) -> Result<Option<Guard>, String> {
+    let started = Instant::now();
+    loop {
+        if let Some(guard) = lock(work)? {
+            return Ok(Some(guard));
+        }
+        if started.elapsed() >= limit {
+            return Ok(None);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+pub(super) fn download_slot(work: &Work) -> Result<Option<File>, String> {
+    let path = work.0.join("download.lock");
+    let file = open(&path).map_err(|error| named(&path, error))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(named(&path, error)),
+    }
+}
+
+pub(super) fn others_running(work: &Work) -> bool {
+    let Ok(file) = open(&work.presence()) else { return false };
+    match file.try_lock() {
+        Ok(()) => {
+            let _ = file.unlock();
+            false
+        }
+        Err(TryLockError::WouldBlock) => true,
+        Err(TryLockError::Error(_)) => false,
+    }
+}
+
+pub(super) fn wait_alone(work: &Work, limit: Duration) -> Option<File> {
+    let file = open(&work.presence()).ok()?;
+    let started = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Some(file),
+            Err(TryLockError::WouldBlock) if started.elapsed() < limit => std::thread::sleep(Duration::from_millis(100)),
+            Err(_) => return None,
+        }
+    }
+}
+
+pub(super) fn join(work: &Work, limit: Duration) -> Result<File, String> {
+    let file = open(&work.presence()).map_err(|error| named(&work.presence(), error))?;
+    let started = Instant::now();
+    loop {
+        match file.try_lock_shared() {
+            Ok(()) => return Ok(file),
+            Err(TryLockError::WouldBlock) if started.elapsed() < limit => std::thread::sleep(Duration::from_millis(100)),
+            Err(TryLockError::WouldBlock) => return Err("an update is being installed".to_owned()),
+            Err(TryLockError::Error(error)) => return Err(named(&work.presence(), error)),
+        }
+    }
+}
+
+#[cfg(unix)]
+pub(super) fn sync_dir(path: &Path) {
+    if let Ok(directory) = File::open(path) {
+        let _ = directory.sync_all();
+    }
+}
+
+#[cfg(not(unix))]
+pub(super) fn sync_dir(_path: &Path) {}
+
+pub(super) fn write(guard: &Guard, txn: &Txn) -> Result<(), String> {
     use std::io::Write;
     let text = txn.text()?;
-    std::fs::create_dir_all(&work.0).map_err(|error| format!("{}: {error}", work.0.display()))?;
+    let work = &guard.work;
     let temporary = work.0.join("transaction.new");
-    let mut file = std::fs::File::create(&temporary).map_err(|error| format!("{}: {error}", temporary.display()))?;
-    file.write_all(text.as_bytes()).and_then(|()| file.sync_all()).map_err(|error| format!("{}: {error}", temporary.display()))?;
+    let mut file = File::create(&temporary).map_err(|error| named(&temporary, error))?;
+    file.write_all(text.as_bytes()).and_then(|()| file.sync_all()).map_err(|error| named(&temporary, error))?;
     drop(file);
-    std::fs::rename(&temporary, work.journal()).map_err(|error| format!("{}: {error}", work.journal().display()))
-}
-
-pub(super) fn read(work: &Work) -> Result<Option<Txn>, String> {
-    match std::fs::read_to_string(work.journal()) {
-        Ok(text) => Txn::parse(&text).map(Some),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("{}: {error}", work.journal().display())),
-    }
-}
-
-pub(super) fn clear(work: &Work, txn: &Txn) {
-    let _ = std::fs::remove_file(work.journal());
-    let _ = std::fs::remove_file(work.ack(txn));
-    let _ = std::fs::remove_file(work.launches(txn));
-}
-
-pub(super) struct Lock(PathBuf);
-
-impl Lock {
-    pub fn take(path: &Path) -> Option<Lock> {
-        use std::io::Write;
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        for _ in 0..2 {
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(path) {
-                Ok(mut file) => {
-                    let _ = write!(file, "{}", std::process::id());
-                    return Some(Lock(path.to_path_buf()));
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if held(path) {
-                        return None;
-                    }
-                    let _ = std::fs::remove_file(path);
-                }
-                Err(_) => return None,
-            }
-        }
-        None
-    }
-}
-
-impl Drop for Lock {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
-
-pub(super) fn held(path: &Path) -> bool {
-    std::fs::read_to_string(path).ok().and_then(|text| text.trim().parse::<u32>().ok()).is_some_and(|pid| pid != std::process::id() && alive(pid))
-}
-
-fn is_there(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok()
-}
-
-pub(super) fn revert(work: &Work, txn: &Txn) -> Result<(), String> {
-    let (root, stage, staged, previous, failed) = (&txn.root, txn.stage(), txn.staged(), txn.previous(), txn.failed());
-    let new_in_place = installed_version(root).is_ok_and(|version| version == txn.version);
-    if new_in_place {
-        let Some(old) = [&previous, &staged].into_iter().find(|path| is_there(path)) else {
-            return Err("the old version is gone, the new one stays".to_owned());
-        };
-        rename(root, &failed)?;
-        rename(old, root)?;
-    } else if !is_there(root) {
-        let Some(old) = [&previous, &staged].into_iter().find(|path| is_there(path)) else {
-            return Err("there is no version to put back".to_owned());
-        };
-        rename(old, root)?;
-    }
-    remove(&failed)?;
-    remove(&stage)?;
-    remove(&previous)?;
-    clear(work, txn);
+    std::fs::rename(&temporary, work.journal()).map_err(|error| named(&work.journal(), error))?;
+    sync_dir(&work.0);
     Ok(())
 }
 
-pub(super) fn recover(work: &Work) -> Result<Option<Txn>, String> {
-    let txn = match read(work) {
-        Ok(Some(txn)) => txn,
-        Ok(None) => return Ok(None),
-        Err(error) => {
-            let _ = std::fs::remove_file(work.journal());
-            return Err(format!("{error}; the record was removed and nothing else was touched"));
-        }
+pub(super) fn read(guard: &Guard) -> Result<Option<Txn>, String> {
+    let work = &guard.work;
+    let text = match std::fs::read_to_string(work.journal()) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(named(&work.journal(), error)),
     };
-    if held(&work.lock()) {
-        return Ok(Some(txn));
-    }
-    match txn.phase {
-        Phase::Pending if txn.pid.is_some_and(alive) => Ok(Some(txn)),
-        Phase::Pending => {
-            clear(work, &txn);
-            Ok(None)
+    match Txn::parse(&text) {
+        Ok(txn) => Ok(Some(txn)),
+        Err(error) => {
+            let aside = work.0.join("transaction.damaged");
+            std::fs::rename(work.journal(), &aside).map_err(|rename| named(&work.journal(), rename))?;
+            Err(format!("{error}; the record was set aside as {} and nothing else was touched", aside.display()))
         }
-        Phase::Staging | Phase::Swapping | Phase::RollingBack => revert(work, &txn).map(|()| None),
-        Phase::Swapped => Ok(Some(txn)),
     }
 }
 
-pub(super) enum Start {
-    Fine,
-    Rollback,
-}
-
-pub(super) fn judge_start(earlier_launches: &[u32], acknowledged: bool, helper_running: bool, running: impl Fn(u32) -> bool) -> Start {
-    if acknowledged || helper_running || !earlier_launches.iter().any(|pid| !running(*pid)) { Start::Fine } else { Start::Rollback }
-}
-
-pub(super) fn launches(work: &Work, txn: &Txn) -> Vec<u32> {
-    std::fs::read_to_string(work.launches(txn)).map(|text| text.lines().filter_map(|line| line.trim().parse().ok()).collect()).unwrap_or_default()
-}
-
-pub(super) fn record_launch(work: &Work, txn: &Txn) -> Result<(), String> {
-    use std::io::Write;
-    let path = work.launches(txn);
-    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&path).map_err(|error| format!("{}: {error}", path.display()))?;
-    writeln!(file, "{}", std::process::id()).map_err(|error| format!("{}: {error}", path.display()))
+pub(super) fn clear(guard: &Guard, txn: &Txn) {
+    let work = &guard.work;
+    let _ = std::fs::remove_file(work.journal());
+    sync_dir(&work.0);
+    let _ = std::fs::remove_file(work.ack(&txn.id));
+    let _ = std::fs::remove_file(work.launch(&txn.id));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::update::target::fake_package;
 
     fn folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("kelvin-journal-{name}-{}", std::process::id()));
@@ -295,170 +307,121 @@ mod tests {
         parent.join("apps").join(if cfg!(target_os = "macos") { "Kelvin.app" } else { "Kelvin" })
     }
 
-    fn seen(root: &Path) -> String {
-        installed_version(root).unwrap_or_else(|_| "nothing".to_owned())
+    fn held(work: &Work) -> Guard {
+        lock(work).unwrap().unwrap()
     }
 
     #[test]
-    fn a_record_reads_back_as_written_and_a_record_that_names_something_else_is_refused() {
+    fn a_record_reads_back_as_written_and_a_record_that_names_something_else_is_set_aside_with_everything_kept() {
         let parent = folder("record");
         let work = Work(parent.join("cache"));
         let root = root_of(&parent);
-        let mut txn = Txn::new("0.3.0", &root, Some(4242), Some(vec!["--flag".to_owned(), "/my projects/board.kicad_pro".to_owned()]));
-        write(&work, &txn).unwrap();
-        assert_eq!(read(&work).unwrap().unwrap(), txn);
+        let guard = held(&work);
+        let mut txn = Txn::new("0.3.0", "0.2.1", &root, Some(vec!["--flag".to_owned(), "relative/board.kicad_pro".to_owned()]));
+        txn.cwd = Some(parent.join("a folder with spaces"));
+        write(&guard, &txn).unwrap();
+        assert_eq!(read(&guard).unwrap().unwrap(), txn);
         txn.relaunch = None;
-        txn.pid = None;
         txn.phase = Phase::Swapped;
-        write(&work, &txn).unwrap();
-        assert_eq!(read(&work).unwrap().unwrap(), txn);
+        write(&guard, &txn).unwrap();
+        assert_eq!(read(&guard).unwrap().unwrap(), txn);
 
         let text = std::fs::read_to_string(work.journal()).unwrap();
-        for (from, to) in [("version\t0.3.0", "version\t../../x"), (&format!("id\t{}", txn.id), "id\t1234"), ("root\t", "root\trelative/path/")] {
+        for (from, to) in [("version\t0.3.0", "version\t../../x"), (&format!("id\t{}", txn.id), "id\t1234"), ("root\t", "root\trelative/path/"), ("old\t0.2.1", "old\t")] {
             std::fs::write(work.journal(), text.replacen(from, to, 1)).unwrap();
-            assert!(read(&work).is_err(), "{to}");
+            let error = read(&guard).unwrap_err();
+            assert!(error.contains("transaction.damaged") && error.contains("nothing else was touched"), "{to}: {error}");
+            assert!(work.0.join("transaction.damaged").exists() && !work.journal().exists(), "the record is kept, not deleted: {to}");
+            assert_eq!(read(&guard).unwrap(), None, "a record that was set aside does not block the next update");
         }
-        std::fs::write(work.journal(), "").unwrap();
-        assert!(read(&work).is_err());
-        assert!(Txn::new("0.3.0", &root, None, Some(vec!["a\nb".to_owned()])).text().is_err(), "an argument with a line break cannot be recorded");
+        assert!(Txn::new("0.3.0", "0.2.1", &root, Some(vec!["a\nb".to_owned()])).text().is_err(), "an argument with a line break cannot be recorded");
         let _ = std::fs::remove_dir_all(&parent);
     }
 
     #[test]
-    fn every_path_of_a_transaction_is_a_sibling_of_the_install_named_with_its_own_id() {
+    fn a_record_that_cannot_be_read_for_a_passing_reason_stays_where_it_is() {
+        let parent = folder("unreadable");
+        let work = Work(parent.join("cache"));
+        let guard = held(&work);
+        std::fs::create_dir_all(work.journal()).unwrap();
+        assert!(read(&guard).is_err());
+        assert!(work.journal().exists() && !work.0.join("transaction.damaged").exists(), "a read error is not a verdict on the record");
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    #[test]
+    fn every_path_of_a_transaction_is_inside_one_folder_beside_the_install_named_with_its_own_id() {
         let root = root_of(&std::env::temp_dir());
-        let (one, two) = (Txn::new("0.3.0", &root, None, None), Txn::new("0.3.0", &root, None, None));
+        let (one, two) = (Txn::new("0.3.0", "0.2.1", &root, None), Txn::new("0.3.0", "0.2.1", &root, None));
         assert_ne!(one.id, two.id);
-        for path in [one.stage(), one.previous(), one.failed()] {
-            assert_eq!(path.parent(), root.parent());
-            assert!(path.file_name().unwrap().to_string_lossy().ends_with(&one.id), "{}", path.display());
+        assert_eq!(one.stage().parent(), root.parent());
+        assert!(one.stage().file_name().unwrap().to_string_lossy().ends_with(&one.id));
+        for path in [one.staged(), one.old(), one.failed()] {
+            assert_eq!(path.parent(), Some(one.stage().as_path()), "{}", path.display());
         }
         assert_eq!(one.staged(), one.stage().join(root.file_name().unwrap()));
     }
 
     #[test]
-    fn a_lock_is_held_by_one_process_at_a_time_and_a_dead_holder_does_not_keep_it() {
+    fn the_install_lock_is_held_by_one_handle_at_a_time_and_is_free_again_when_the_handle_is_dropped() {
         let parent = folder("lock");
-        let path = parent.join("lock");
-        let first = Lock::take(&path).unwrap();
-        std::fs::write(&path, "4294967294").unwrap();
-        let stolen = Lock::take(&path);
-        assert!(stolen.is_some(), "a lock whose process is gone is taken over");
-        drop(stolen);
-        drop(first);
-        let holder = if cfg!(windows) { std::process::Command::new("cmd").args(["/c", "ping -n 20 127.0.0.1 >nul"]).spawn() } else { std::process::Command::new("sleep").arg("20").spawn() };
-        let mut holder = holder.unwrap();
-        std::fs::write(&path, holder.id().to_string()).unwrap();
-        assert!(Lock::take(&path).is_none(), "a lock held by a live process is not taken");
-        assert!(held(&path));
-        let _ = holder.kill();
-        let _ = holder.wait();
-        let _ = std::fs::remove_dir_all(&parent);
-    }
-
-    struct Crashed {
-        parent: PathBuf,
-        work: Work,
-        txn: Txn,
-    }
-
-    fn crashed(name: &str, phase: Phase) -> Crashed {
-        let parent = folder(name);
         let work = Work(parent.join("cache"));
-        let root = root_of(&parent);
-        std::fs::create_dir_all(root.parent().unwrap()).unwrap();
-        let mut txn = Txn::new("0.3.0", &root, Some(4294967294), None);
-        txn.phase = phase;
-        write(&work, &txn).unwrap();
-        Crashed { parent, work, txn }
-    }
-
-    #[test]
-    fn a_crash_while_staging_removes_the_half_stage_and_keeps_the_old_version() {
-        let Crashed { parent, work, txn } = crashed("staging", Phase::Staging);
-        fake_package(&txn.root, "0.2.1");
-        fake_package(&txn.staged(), "0.3.0");
-        assert!(recover(&work).unwrap().is_none());
-        assert_eq!((seen(&txn.root), txn.stage().exists(), work.journal().exists()), ("0.2.1".to_owned(), false, false));
-        let _ = std::fs::remove_dir_all(&parent);
-    }
-
-    #[test]
-    fn a_crash_between_the_two_renames_puts_the_old_version_back_where_nothing_is_installed() {
-        let Crashed { parent, work, txn } = crashed("between", Phase::Swapping);
-        fake_package(&txn.previous(), "0.2.1");
-        fake_package(&txn.staged(), "0.3.0");
-        assert!(!txn.root.exists());
-        assert!(recover(&work).unwrap().is_none());
-        assert_eq!((seen(&txn.root), txn.previous().exists(), txn.stage().exists(), work.journal().exists()), ("0.2.1".to_owned(), false, false, false));
-        let _ = std::fs::remove_dir_all(&parent);
-    }
-
-    #[test]
-    fn a_crash_after_the_exchange_but_before_the_record_says_swapped_puts_the_old_version_back() {
-        let Crashed { parent, work, txn } = crashed("exchanged", Phase::Swapping);
-        fake_package(&txn.root, "0.3.0");
-        fake_package(&txn.staged(), "0.2.1");
-        assert!(recover(&work).unwrap().is_none());
-        assert_eq!((seen(&txn.root), txn.stage().exists(), txn.failed().exists(), work.journal().exists()), ("0.2.1".to_owned(), false, false, false));
-        let _ = std::fs::remove_dir_all(&parent);
-    }
-
-    #[test]
-    fn an_interrupted_rollback_is_finished_by_the_next_start_and_a_failed_restore_keeps_the_record() {
-        let Crashed { parent, work, txn } = crashed("rollback", Phase::RollingBack);
-        fake_package(&txn.failed(), "0.3.0");
-        fake_package(&txn.previous(), "0.2.1");
-        assert!(recover(&work).unwrap().is_none());
-        assert_eq!((seen(&txn.root), txn.failed().exists(), txn.previous().exists()), ("0.2.1".to_owned(), false, false));
-
-        write(&work, &txn).unwrap();
-        fake_package(&txn.root, "0.3.0");
-        let error = revert(&work, &txn).unwrap_err();
-        assert!(error.contains("gone"), "{error}");
-        assert!(work.journal().exists(), "the record stays until the old version is back");
-        assert_eq!(seen(&txn.root), "0.3.0");
-        let _ = std::fs::remove_dir_all(&parent);
-    }
-
-    #[test]
-    fn nothing_but_what_a_record_names_is_ever_removed() {
-        let Crashed { parent, work, txn } = crashed("owned", Phase::Staging);
-        fake_package(&txn.root, "0.2.1");
-        let name = txn.root.file_name().unwrap().to_string_lossy().into_owned();
-        let others = [".previous", "-previous", "-failed", "-update", "-update-0000000000000000", "-previous-0000000000000000"].map(|suffix| parent.join("apps").join(format!(".{name}{suffix}")));
-        for other in &others {
-            std::fs::create_dir_all(other).unwrap();
-            std::fs::write(other.join("mine.txt"), "a user's file").unwrap();
+        let first = lock(&work).unwrap().expect("the first handle takes the lock");
+        assert!(lock(&work).unwrap().is_none(), "a second handle, here or in another process, does not");
+        assert!(lock_within(&work, Duration::from_millis(250)).unwrap().is_none(), "waiting for it ends at the limit");
+        let took = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let (work, took) = (work.clone(), took.clone());
+                std::thread::spawn(move || {
+                    if lock(&work).unwrap().is_some() {
+                        took.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap();
         }
-        recover(&work).unwrap();
-        for other in &others {
-            assert!(other.join("mine.txt").exists(), "{}", other.display());
+        assert_eq!(took.load(std::sync::atomic::Ordering::SeqCst), 0, "while one holds it, eight contenders at once get nothing");
+        drop(first);
+        assert!(lock_within(&work, Duration::from_secs(3)).unwrap().is_some(), "and it is free once the holder is done");
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    #[test]
+    fn a_running_copy_keeps_an_installer_waiting_and_several_running_copies_do_not_exclude_each_other() {
+        let parent = folder("presence");
+        let work = Work(parent.join("cache"));
+        assert!(!others_running(&work));
+        let one = join(&work, Duration::from_millis(100)).unwrap();
+        let two = join(&work, Duration::from_millis(100)).unwrap();
+        assert!(others_running(&work));
+        assert!(wait_alone(&work, Duration::from_millis(250)).is_none(), "the installer waits for every copy and gives up at its limit");
+        drop(one);
+        assert!(others_running(&work), "one copy is still running");
+        drop(two);
+        let alone = wait_alone(&work, Duration::from_millis(250)).expect("nobody runs");
+        assert!(join(&work, Duration::from_millis(250)).is_err(), "a copy that starts while the installer works waits and then gives way");
+        drop(alone);
+        assert!(join(&work, Duration::from_millis(250)).is_ok());
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    #[test]
+    fn clearing_a_transaction_removes_its_record_and_its_markers_and_nobody_else_s() {
+        let parent = folder("clear");
+        let work = Work(parent.join("cache"));
+        let guard = held(&work);
+        let (mine, other) = (Txn::new("0.3.0", "0.2.1", &root_of(&parent), None), Txn::new("0.3.0", "0.2.1", &root_of(&parent), None));
+        write(&guard, &mine).unwrap();
+        for id in [&mine.id, &other.id] {
+            std::fs::write(work.ack(id), "").unwrap();
+            std::fs::write(work.launch(id), "").unwrap();
         }
+        clear(&guard, &mine);
+        assert_eq!((work.journal().exists(), work.ack(&mine.id).exists(), work.launch(&mine.id).exists()), (false, false, false));
+        assert!(work.ack(&other.id).exists() && work.launch(&other.id).exists());
         let _ = std::fs::remove_dir_all(&parent);
-    }
-
-    #[test]
-    fn a_swapped_install_is_left_alone_and_a_pending_record_of_a_dead_process_is_dropped() {
-        let Crashed { parent, work, txn } = crashed("swapped", Phase::Swapped);
-        fake_package(&txn.root, "0.3.0");
-        fake_package(&txn.previous(), "0.2.1");
-        assert_eq!(recover(&work).unwrap().unwrap().phase, Phase::Swapped);
-        assert_eq!((seen(&txn.root), txn.previous().exists()), ("0.3.0".to_owned(), true));
-        let pending = Txn { phase: Phase::Pending, ..txn.clone() };
-        write(&work, &pending).unwrap();
-        assert!(recover(&work).unwrap().is_none());
-        assert!(!work.journal().exists());
-        let _ = std::fs::remove_dir_all(&parent);
-    }
-
-    #[test]
-    fn a_start_is_judged_a_failure_only_when_an_earlier_start_ended_without_the_acknowledgement() {
-        let gone = |pid: u32| pid != 1;
-        assert!(matches!(judge_start(&[], false, false, gone), Start::Fine), "the first start");
-        assert!(matches!(judge_start(&[1], false, false, gone), Start::Rollback), "an earlier start that ended without an acknowledgement");
-        assert!(matches!(judge_start(&[1], true, false, gone), Start::Fine), "it was acknowledged");
-        assert!(matches!(judge_start(&[1], false, true, gone), Start::Fine), "a helper is watching");
-        assert!(matches!(judge_start(&[2], false, false, gone), Start::Fine), "the earlier start is still running");
     }
 }

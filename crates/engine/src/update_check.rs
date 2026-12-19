@@ -124,8 +124,7 @@ pub fn latest_release() -> Result<Release, String> {
     if crate::offline::network_is_forbidden() {
         return Err(crate::offline::REFUSAL.to_owned());
     }
-    let accept = [("Accept".to_owned(), "application/vnd.github+json".to_owned())];
-    match crate::http_lib::transport::get_bytes(LATEST, &accept)? {
+    match crate::update::release_reply(LATEST)? {
         (200, reply) => release_of(&reply),
         (status, _) => Err(format!("GitHub answered {status}")),
     }

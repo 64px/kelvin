@@ -8,6 +8,7 @@ mod version;
 
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
@@ -15,9 +16,10 @@ use ed25519_compact::PublicKey;
 use serde::{Deserialize, Serialize};
 
 use crate::update_check::{self, Asset, Release};
-use journal::{Lock, Phase, Start, Txn, Work};
+use journal::{Guard, Phase, Txn, Work};
+use swap::Stop;
 
-pub use target::{BUNDLE_ID, MARKER as PACKAGE_MARKER};
+pub use target::{BUNDLE_ID, MARKER as PACKAGE_MARKER, foreign as unlisted_entries, write_inventory};
 pub use trust::sign_sums;
 pub(crate) use version::valid_version;
 
@@ -45,6 +47,10 @@ impl std::fmt::Display for Failure {
 pub enum Launch {
     Open,
     Left,
+}
+
+pub(crate) fn release_reply(url: &str) -> Result<(u16, Vec<u8>), String> {
+    fetch::api_reply(url)
 }
 
 pub fn local_source() -> Result<Option<PathBuf>, String> {
@@ -99,10 +105,6 @@ fn find<'a>(release: &'a Release, name: &str) -> Option<&'a Asset> {
     release.assets.iter().find(|asset| asset.name == name)
 }
 
-fn unsigned(release: &Release) -> bool {
-    find(release, trust::SUMS).is_none() || find(release, trust::SIGNATURE).is_none()
-}
-
 fn forget(path: &Path) {
     if let Err(error) = swap::remove(path) {
         eprintln!("kelvin: {error}");
@@ -126,6 +128,10 @@ struct Context<'a> {
     pauses: &'a [Duration],
 }
 
+fn named_foreign(found: &[String]) -> String {
+    format!("the install folder holds files that are not part of Kelvin ({}), and Kelvin does not replace a folder that holds someone's files by itself", found.iter().take(3).cloned().collect::<Vec<_>>().join(", "))
+}
+
 fn prepare_in(release: &Release, context: &Context) -> Result<Ready, Failure> {
     let Context { running, install, work, key, stop, chunk, pauses } = *context;
     if !valid_version(&release.version) {
@@ -133,6 +139,10 @@ fn prepare_in(release: &Release, context: &Context) -> Result<Ready, Failure> {
     }
     if !update_check::is_newer(release, running) {
         return Err(Failure::Interrupted(format!("{} is not newer than {running}", release.version)));
+    }
+    let found = target::foreign(&install.root).map_err(Failure::Manual)?;
+    if !found.is_empty() {
+        return Err(Failure::Manual(named_foreign(&found)));
     }
     let name = unpack::ASSET.ok_or_else(|| Failure::Manual("there is no automatic update for this computer".to_owned()))?;
     let archive = find(release, name).ok_or_else(|| Failure::Manual(format!("this release has no download for this computer ({name})")))?;
@@ -145,8 +155,8 @@ fn prepare_in(release: &Release, context: &Context) -> Result<Ready, Failure> {
     let expected = trust::expected_hash(&String::from_utf8_lossy(&sums_bytes), name).map_err(Failure::Rejected)?;
 
     std::fs::create_dir_all(&work.0).map_err(|error| Failure::Interrupted(format!("{}: {error}", work.0.display())))?;
-    let Some(_lock) = Lock::take(&work.0.join(format!("download-{}.lock", release.version))) else {
-        return Err(Failure::Interrupted("this update is already being downloaded".to_owned()));
+    let Some(_slot) = journal::download_slot(work).map_err(Failure::Interrupted)? else {
+        return Err(Failure::Interrupted("another copy of Kelvin is downloading an update".to_owned()));
     };
     let folder = work.0.join(&release.version);
     std::fs::create_dir_all(&folder).map_err(|error| Failure::Interrupted(format!("{}: {error}", folder.display())))?;
@@ -168,10 +178,11 @@ fn prepare_in(release: &Release, context: &Context) -> Result<Ready, Failure> {
             forget(&folder);
             return Err(Failure::Rejected(format!("the package says it is version {version}, not {}", release.version)));
         }
-        Err(error) => {
+        Err(fault) if fault.refuses() => {
             forget(&folder);
-            return Err(Failure::Rejected(error));
+            return Err(Failure::Rejected(fault.to_string()));
         }
+        Err(fault) => return Err(Failure::Interrupted(fault.to_string())),
     }
     let ready = Ready { version: release.version.clone(), root: install.root.clone() };
     let json = serde_json::to_vec(&ready).map_err(|error| Failure::Interrupted(error.to_string()))?;
@@ -238,37 +249,60 @@ pub fn remembered(running: &str) -> Option<Ready> {
     remembered_in(&work, &install.root, running)
 }
 
-fn verified_archive(folder: &Path, key: &PublicKey) -> Result<PathBuf, String> {
-    let name = unpack::ASSET.ok_or("there is no automatic update for this computer")?;
-    let read = |file: &str| std::fs::read(folder.join(file)).map_err(|error| format!("{}: {error}", folder.join(file).display()));
+fn verified_archive(folder: &Path, key: &PublicKey) -> Result<PathBuf, Stop> {
+    let (keep, bad) = (|reason: String| Stop { refuse: false, reason }, |reason: String| Stop { refuse: true, reason });
+    let name = unpack::ASSET.ok_or_else(|| keep("there is no automatic update for this computer".to_owned()))?;
+    let read = |file: &str| std::fs::read(folder.join(file)).map_err(|error| keep(format!("{}: {error}", folder.join(file).display())));
     let (sums, signature) = (read(trust::SUMS)?, read(trust::SIGNATURE)?);
-    trust::verify_sums(&sums, &signature, key)?;
-    let expected = trust::expected_hash(&String::from_utf8_lossy(&sums), name)?;
+    trust::verify_sums(&sums, &signature, key).map_err(bad)?;
+    let expected = trust::expected_hash(&String::from_utf8_lossy(&sums), name).map_err(bad)?;
     let archive = folder.join(name);
-    if trust::hash_of(&archive)? != expected {
-        return Err(format!("{name} does not match its checksum in SHA256SUMS"));
+    if trust::hash_of(&archive).map_err(keep)? != expected {
+        return Err(bad(format!("{name} does not match its checksum in SHA256SUMS")));
     }
     Ok(archive)
 }
 
-fn stage(work: &Work, key: &PublicKey, txn: &Txn) -> Result<(), (bool, String)> {
-    let (refuse, keep) = (|error: String| (true, error), |error: String| (false, error));
+fn fill(work: &Work, key: &PublicKey, txn: &Txn) -> Result<(), Stop> {
+    let keep = |reason: String| Stop { refuse: false, reason };
+    let fault = |fault: unpack::Fault| Stop { refuse: fault.refuses(), reason: fault.to_string() };
     target::validate_root(&txn.root).map_err(keep)?;
     let installed = target::installed_version(&txn.root).map_err(keep)?;
+    if installed != txn.old_version {
+        return Err(keep(format!("the install is version {installed} and no longer the {} that the update was made for", txn.old_version)));
+    }
     if !update_check::version_is_newer(&txn.version, &installed) {
         return Err(keep(format!("{} is not newer than the installed {installed}", txn.version)));
     }
-    let archive = verified_archive(&work.0.join(&txn.version), key).map_err(refuse)?;
+    let archive = verified_archive(&work.0.join(&txn.version), key)?;
     let name = txn.root.file_name().ok_or_else(|| keep("the install folder has no name".to_owned()))?;
-    let staged = unpack::extract(&archive, &txn.stage(), name, &work.0).map_err(refuse)?;
+    let staged = unpack::extract(&archive, &txn.stage(), name, &work.0).map_err(fault)?;
     if staged != txn.staged() {
         return Err(keep("the new version was unpacked to an unexpected place".to_owned()));
     }
-    let version = unpack::check_signature(&staged).and_then(|()| unpack::staged_version(&staged)).map_err(refuse)?;
+    let version = unpack::check_signature(&staged).and_then(|()| unpack::staged_version(&staged)).map_err(fault)?;
     if version != txn.version {
-        return Err(refuse(format!("the package says it is version {version}, not {}", txn.version)));
+        return Err(Stop { refuse: true, reason: format!("the package says it is version {version}, not {}", txn.version) });
     }
     Ok(())
+}
+
+static PRESENT: OnceLock<std::fs::File> = OnceLock::new();
+static LAUNCH: OnceLock<String> = OnceLock::new();
+
+fn hold(work: &Work) {
+    if PRESENT.get().is_none() {
+        match journal::join(work, Duration::from_secs(20)) {
+            Ok(file) => {
+                let _ = PRESENT.set(file);
+            }
+            Err(error) => swap::note(&work.log(), &error),
+        }
+    }
+}
+
+pub fn open_elsewhere() -> bool {
+    current().is_some_and(|(_, work)| journal::others_running(&work))
 }
 
 fn start_helper(work: &Work, root: &Path) -> Result<(), String> {
@@ -280,18 +314,156 @@ fn start_helper(work: &Work, root: &Path) -> Result<(), String> {
     swap::spawn_helper(&helper, &folder)
 }
 
-pub fn install(ready: &Ready, relaunch: Option<Vec<String>>) -> Result<(), String> {
-    let (install, work) = current().ok_or("this program is not an installed Kelvin package")?;
-    let name = unpack::ASSET.ok_or("there is no automatic update for this computer")?;
+#[derive(Debug)]
+enum Live {
+    Nothing,
+    Swapped(Txn),
+    Rollback(Txn),
+}
+
+fn settle(guard: &Guard, root: &Path, running: &str) -> Result<Live, String> {
+    let work = &guard.work;
+    let Some(txn) = journal::read(guard)? else { return Ok(Live::Nothing) };
+    if txn.root != root {
+        return Err(format!("the update record belongs to {}, not to this install; nothing was changed", txn.root.display()));
+    }
+    match txn.phase {
+        Phase::Pending => {
+            journal::clear(guard, &txn);
+            Ok(Live::Nothing)
+        }
+        Phase::Staging => swap::restore(guard, &txn).map(|()| Live::Nothing),
+        Phase::Swapping | Phase::RollingBack => match swap::state_of(&txn) {
+            swap::Where::Old => swap::restore(guard, &txn).map(|()| Live::Nothing),
+            swap::Where::New if txn.phase == Phase::RollingBack => Ok(Live::Rollback(txn)),
+            swap::Where::New if running == txn.version && swap::backup_of(&txn).is_some() => {
+                let mut txn = txn;
+                txn.phase = Phase::Swapped;
+                journal::write(guard, &txn)?;
+                swap::note(&work.log(), "the helper stopped after it put the new version in place; the new version carries on");
+                Ok(Live::Swapped(txn))
+            }
+            _ => Err(format!("the install is in a state that Kelvin does not recognise; nothing was changed and everything is kept in {}", txn.stage().display())),
+        },
+        Phase::Swapped => match swap::state_of(&txn) {
+            swap::Where::New => Ok(Live::Swapped(txn)),
+            swap::Where::Other => {
+                swap::note(&work.log(), &format!("the install is no longer the version that was installed; the update record is dropped and the old version stays in {}", txn.stage().display()));
+                journal::clear(guard, &txn);
+                Ok(Live::Nothing)
+            }
+            swap::Where::Old | swap::Where::Unknown => Err(format!("the install is not the version that the update record names; nothing was changed and everything is kept in {}", txn.stage().display())),
+        },
+    }
+}
+
+fn note_problems(work: &Work, problems: Vec<String>) {
+    for problem in problems {
+        swap::note(&work.log(), &format!("cleaning up: {problem}"));
+    }
+}
+
+fn start_rollback(guard: &Guard, mut txn: Txn, relaunch: Option<Vec<String>>) -> bool {
+    let work = &guard.work;
+    txn.phase = Phase::RollingBack;
+    txn.relaunch = relaunch;
+    txn.cwd = std::env::current_dir().ok();
+    hold(work);
+    match journal::write(guard, &txn).and_then(|()| start_helper(work, &txn.root)) {
+        Ok(()) => true,
+        Err(error) => {
+            swap::note(&work.log(), &format!("the rollback could not start: {error}"));
+            false
+        }
+    }
+}
+
+#[derive(Debug)]
+enum Decision {
+    Nothing,
+    Commit(Txn),
+    Rollback(Txn),
+    Register(Txn),
+}
+
+fn decide(guard: &Guard, root: &Path, running: &str) -> Result<Decision, String> {
+    let work = &guard.work;
+    Ok(match settle(guard, root, running)? {
+        Live::Nothing => Decision::Nothing,
+        Live::Rollback(txn) => Decision::Rollback(txn),
+        Live::Swapped(txn) if work.ack(&txn.id).exists() => Decision::Commit(txn),
+        Live::Swapped(txn) if work.launch(&txn.id).exists() => {
+            if journal::others_running(work) { Decision::Nothing } else { Decision::Rollback(txn) }
+        }
+        Live::Swapped(txn) => Decision::Register(txn),
+    })
+}
+
+fn judge(guard: Guard, root: &Path, running: &str, start: Option<Vec<String>>) -> Launch {
+    let work = guard.work.clone();
+    match decide(&guard, root, running) {
+        Err(error) => {
+            swap::note(&work.log(), &error);
+            Launch::Open
+        }
+        Ok(Decision::Nothing) => Launch::Open,
+        Ok(Decision::Rollback(txn)) => {
+            if start_rollback(&guard, txn, start) { Launch::Left } else { Launch::Open }
+        }
+        Ok(Decision::Commit(txn)) => {
+            let spawned = std::thread::Builder::new().name("kelvin-update-commit".into()).spawn(move || note_problems(&guard.work, swap::commit(&guard, &txn)));
+            if let Err(error) = spawned {
+                eprintln!("kelvin: {error}");
+            }
+            Launch::Open
+        }
+        Ok(Decision::Register(txn)) => {
+            if start.is_some() {
+                match std::fs::File::create_new(work.launch(&txn.id)) {
+                    Ok(_) => {
+                        let _ = LAUNCH.set(txn.id);
+                    }
+                    Err(error) => swap::note(&work.log(), &format!("the start could not be recorded: {error}")),
+                }
+            }
+            Launch::Open
+        }
+    }
+}
+
+fn publish(guard: &Guard, root: &Path, running: &str, ready: &Ready, relaunch: Option<Vec<String>>) -> Result<Txn, Failure> {
+    let work = &guard.work;
+    match settle(guard, root, running).map_err(Failure::Interrupted)? {
+        Live::Nothing => {}
+        Live::Swapped(previous) => note_problems(work, swap::commit(guard, &previous)),
+        Live::Rollback(_) => return Err(Failure::Interrupted("an update is being undone".to_owned())),
+    }
+    let found = target::foreign(root).map_err(Failure::Manual)?;
+    if !found.is_empty() {
+        return Err(Failure::Manual(named_foreign(&found)));
+    }
+    let installed = target::installed_version(root).map_err(Failure::Manual)?;
+    if !update_check::version_is_newer(&ready.version, &installed) {
+        return Err(Failure::Interrupted(format!("{} is not newer than the installed {installed}", ready.version)));
+    }
+    let txn = Txn::new(&ready.version, &installed, root, relaunch);
+    journal::write(guard, &txn).map_err(Failure::Interrupted)?;
+    Ok(txn)
+}
+
+pub fn install(ready: &Ready, relaunch: Option<Vec<String>>) -> Result<(), Failure> {
+    let (install, work) = current().ok_or_else(|| Failure::Manual("this program is not an installed Kelvin package".to_owned()))?;
+    let name = unpack::ASSET.ok_or_else(|| Failure::Manual("there is no automatic update for this computer".to_owned()))?;
     if install.root != ready.root || !valid_version(&ready.version) || !work.0.join(&ready.version).join(name).is_file() {
-        return Err("the downloaded update no longer fits this install".to_owned());
+        return Err(Failure::Interrupted("the downloaded update no longer fits this install".to_owned()));
     }
-    if journal::recover(&work)?.is_some() {
-        return Err("another update is already in progress".to_owned());
-    }
-    let txn = Txn::new(&ready.version, &install.root, Some(std::process::id()), relaunch);
-    journal::write(&work, &txn)?;
-    start_helper(&work, &install.root).inspect_err(|_| journal::clear(&work, &txn))
+    let guard = journal::lock(&work).map_err(Failure::Interrupted)?.ok_or_else(|| Failure::Interrupted("another Kelvin is working on an update".to_owned()))?;
+    let txn = publish(&guard, &install.root, &update_check::running(), ready, relaunch)?;
+    hold(&work);
+    start_helper(&work, &install.root).map_err(|error| {
+        journal::clear(&guard, &txn);
+        Failure::Interrupted(error)
+    })
 }
 
 fn helper_work() -> Result<Work, String> {
@@ -303,7 +475,8 @@ fn helper_work() -> Result<Work, String> {
 
 pub fn run_helper() -> i32 {
     let outcome = helper_work().and_then(|work| {
-        let txn = match journal::read(&work)? {
+        let guard = journal::lock_within(&work, Duration::from_secs(30))?.ok_or("another Kelvin is working on an update")?;
+        let txn = match journal::read(&guard)? {
             Some(txn) if matches!(txn.phase, Phase::Pending | Phase::RollingBack) => txn,
             _ => return Err("there is no update waiting".to_owned()),
         };
@@ -311,7 +484,7 @@ pub fn run_helper() -> i32 {
             return Err("the update record belongs to another install".to_owned());
         }
         let key = trusted_key()?;
-        swap::run(&work, txn, &swap::LIMITS, |txn| stage(&work, &key, txn))
+        swap::run(&guard, txn, &swap::LIMITS, |txn| fill(&work, &key, txn))
     });
     match outcome {
         Ok(()) => 0,
@@ -323,86 +496,66 @@ pub fn run_helper() -> i32 {
 }
 
 pub fn recover() {
-    let Some((_, work)) = current() else { return };
-    if let Err(error) = journal::recover(&work) {
-        swap::note(&work.log(), &error);
-    }
-}
-
-fn rolled_forward(work: &Work, install_root: &Path, running: &str) -> Option<Txn> {
-    let mut txn = journal::read(work).ok().flatten()?;
-    if txn.phase == Phase::Swapping && txn.root == install_root && txn.version == running && !journal::held(&work.lock()) {
-        txn.phase = Phase::Swapped;
-        journal::write(work, &txn).ok()?;
-        return Some(txn);
-    }
-    None
-}
-
-fn begin_launch_in(work: &Work, install_root: &Path, running: &str, alive: impl Fn(u32) -> bool) -> Option<Txn> {
-    let txn = match rolled_forward(work, install_root, running) {
-        Some(txn) => txn,
-        None => match journal::recover(work) {
-            Ok(Some(txn)) => txn,
-            Ok(None) => return None,
-            Err(error) => {
-                swap::note(&work.log(), &error);
-                return None;
-            }
-        },
-    };
-    if txn.phase != Phase::Swapped || txn.version != running || txn.root != install_root {
-        return None;
-    }
-    match journal::judge_start(&journal::launches(work, &txn), work.ack(&txn).exists(), journal::held(&work.lock()), alive) {
-        Start::Fine => {
-            if let Err(error) = journal::record_launch(work, &txn) {
-                swap::note(&work.log(), &error);
-            }
-            None
+    let Some((install, work)) = current() else { return };
+    match journal::lock(&work) {
+        Ok(Some(guard)) => {
+            judge(guard, &install.root, &update_check::running(), None);
         }
-        Start::Rollback => Some(txn),
+        Ok(None) => {}
+        Err(error) => swap::note(&work.log(), &error),
     }
 }
 
-fn roll_back(work: &Work, mut txn: Txn, root: &Path) -> Launch {
-    txn.phase = Phase::RollingBack;
-    txn.pid = Some(std::process::id());
-    txn.relaunch = Some(std::env::args_os().skip(1).map(|argument| argument.to_string_lossy().into_owned()).collect());
-    let started = journal::write(work, &txn).and_then(|()| start_helper(work, root));
-    match started {
-        Ok(()) => Launch::Left,
-        Err(error) => {
-            swap::note(&work.log(), &format!("the rollback could not start: {error}"));
-            Launch::Open
-        }
-    }
+fn helper_launch_id() -> Option<String> {
+    std::env::var(swap::LAUNCH_VARIABLE).ok().filter(|id| journal::valid_id(id))
 }
 
 pub fn begin_launch(running: &str) -> Launch {
     let Some((install, work)) = current() else { return Launch::Open };
-    match begin_launch_in(&work, &install.root, running, swap::alive) {
-        Some(txn) => roll_back(&work, txn, &install.root),
-        None => Launch::Open,
+    if let Some(id) = helper_launch_id() {
+        let _ = LAUNCH.set(id);
+        hold(&work);
+        return Launch::Open;
+    }
+    match journal::lock(&work) {
+        Ok(Some(guard)) => {
+            let arguments = std::env::args_os().skip(1).map(|argument| argument.to_string_lossy().into_owned()).collect();
+            if judge(guard, &install.root, running, Some(arguments)) == Launch::Left {
+                return Launch::Left;
+            }
+        }
+        Ok(None) => {}
+        Err(error) => swap::note(&work.log(), &error),
+    }
+    hold(&work);
+    Launch::Open
+}
+
+fn acknowledge(work: &Work, launch: Option<&str>) -> Result<bool, String> {
+    let Some(id) = launch else { return Ok(false) };
+    write_file(&work.ack(id), b"").map(|()| true).map_err(|failure| failure.to_string())
+}
+
+fn commit_if_confirmed(guard: &Guard, root: &Path, id: &str) {
+    match journal::read(guard) {
+        Ok(Some(txn)) if txn.id == id && txn.phase == Phase::Swapped && txn.root == root => note_problems(&guard.work, swap::commit(guard, &txn)),
+        Ok(_) => {}
+        Err(error) => swap::note(&guard.work.log(), &error),
     }
 }
 
-pub fn started(running: &str) {
+pub fn started() {
     let Some((install, work)) = current() else { return };
-    let Ok(Some(txn)) = journal::read(&work) else { return };
-    if txn.phase != Phase::Swapped || txn.version != running || txn.root != install.root {
-        return;
-    }
-    if let Err(error) = std::fs::write(work.ack(&txn), b"") {
-        swap::note(&work.log(), &format!("the new version could not record that it opened: {error}"));
-        return;
-    }
-    if !journal::held(&work.lock()) {
-        let spawned = std::thread::Builder::new().name("kelvin-update-commit".into()).spawn(move || {
-            for problem in swap::commit(&work, &txn) {
-                swap::note(&work.log(), &format!("cleaning up: {problem}"));
-            }
-        });
+    let id = match acknowledge(&work, LAUNCH.get().map(String::as_str)) {
+        Ok(true) => LAUNCH.get().cloned().unwrap_or_default(),
+        Ok(false) => return,
+        Err(error) => {
+            swap::note(&work.log(), &format!("the new version could not record that it opened: {error}"));
+            return;
+        }
+    };
+    if let Ok(Some(guard)) = journal::lock(&work) {
+        let spawned = std::thread::Builder::new().name("kelvin-update-commit".into()).spawn(move || commit_if_confirmed(&guard, &install.root, &id));
         if let Err(error) = spawned {
             eprintln!("kelvin: {error}");
         }
@@ -410,13 +563,16 @@ pub fn started(running: &str) {
 }
 
 pub fn tidy(running: &str) {
-    if let Some((_, work)) = current() {
-        tidy_in(&work, running);
+    if let Some((_, work)) = current()
+        && let Ok(Some(guard)) = journal::lock(&work)
+    {
+        tidy_in(&guard, running);
     }
 }
 
-fn tidy_in(work: &Work, running: &str) {
-    let txn = journal::read(work).ok().flatten();
+fn tidy_in(guard: &Guard, running: &str) {
+    let work = &guard.work;
+    let txn = journal::read(guard).ok().flatten();
     let refused = refused_versions(work);
     for entry in std::fs::read_dir(&work.0).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -424,18 +580,14 @@ fn tidy_in(work: &Work, running: &str) {
         let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
         if name.starts_with("mount-") && is_folder {
             let _ = std::fs::remove_dir(&path);
-        } else if let Some(pid) = name.strip_prefix("helper-").and_then(|pid| pid.parse::<u32>().ok()) {
-            if is_folder && pid != std::process::id() && !swap::alive(pid) {
-                forget(&path);
-            }
+        } else if name.starts_with("helper-") && is_folder {
+            let _ = std::fs::remove_dir_all(&path);
         } else if valid_version(&name) && is_folder {
             let in_use = txn.as_ref().is_some_and(|txn| txn.version == name);
             if !in_use && (!update_check::version_is_newer(&name, running) || refused.contains(&name)) {
                 forget(&path);
             }
-        } else if name.ends_with(".lock") && name.starts_with("download-") && !journal::held(&path) {
-            forget(&path);
-        } else if let Some(id) = name.strip_prefix("ack-").or_else(|| name.strip_prefix("launches-")) {
+        } else if let Some(id) = name.strip_prefix("ack-").or_else(|| name.strip_prefix("launch-")) {
             if txn.as_ref().is_none_or(|txn| txn.id != id) {
                 forget(&path);
             }

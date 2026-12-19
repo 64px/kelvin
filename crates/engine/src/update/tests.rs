@@ -2,8 +2,8 @@ use std::process::Command;
 
 use ed25519_compact::{KeyPair, Seed};
 
-use super::*;
 use super::journal::Phase;
+use super::*;
 
 const NEW: &str = "9.9.9";
 const OLD: &str = "0.2.1";
@@ -66,8 +66,22 @@ impl Fixture {
     }
 
     fn transaction(&self, phase: Phase) -> Txn {
-        let mut txn = Txn::new(NEW, &self.install.root, None, None);
+        let mut txn = Txn::new(NEW, OLD, &self.install.root, None);
         txn.phase = phase;
+        txn
+    }
+
+    fn lock(&self) -> Guard {
+        journal::lock(&self.work).unwrap().expect("the install lock is free")
+    }
+
+    fn swapped(&self, guard: &Guard, phase: Phase) -> Txn {
+        let txn = self.transaction(phase);
+        std::fs::create_dir_all(txn.stage()).unwrap();
+        target::fake_package(&txn.staged(), NEW);
+        std::fs::rename(&self.install.root, txn.old()).unwrap();
+        std::fs::rename(txn.staged(), &self.install.root).unwrap();
+        journal::write(guard, &txn).unwrap();
         txn
     }
 
@@ -162,11 +176,44 @@ fn a_test_build_is_not_an_install_so_it_never_updates_itself_and_says_why() {
 }
 
 #[test]
-fn the_installer_unpacks_the_verified_archive_into_its_own_fresh_folder_and_leaves_the_install_alone() {
+fn an_install_folder_that_holds_a_users_file_is_left_to_the_release_page_and_nothing_is_downloaded() {
+    let fixture = build("foreign", NEW);
+    std::fs::write(fixture.install.root.join("my-notes.txt"), "a user's file").unwrap();
+    std::fs::create_dir_all(fixture.install.root.join("__pycache__")).unwrap();
+    std::fs::write(fixture.install.root.join("__pycache__").join("a.pyc"), "python's own cache").unwrap();
+    let Failure::Manual(reason) = fixture.prepare(&fixture.key).unwrap_err() else { panic!("a folder with someone's files is not replaced") };
+    assert!(reason.contains("my-notes.txt") && !reason.contains("pycache"), "{reason}");
+    assert!(!fixture.work.0.exists(), "nothing was downloaded");
+    assert_eq!(std::fs::read_to_string(fixture.install.root.join("my-notes.txt")).unwrap(), "a user's file");
+    std::fs::remove_file(fixture.install.root.join("my-notes.txt")).unwrap();
+    fixture.prepare(&fixture.key).expect("Python's own cache is not a user's file");
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
+fn two_copies_of_kelvin_do_not_download_the_same_update_at_once() {
+    let fixture = build("slot", NEW);
+    std::fs::create_dir_all(&fixture.work.0).unwrap();
+    let busy = journal::download_slot(&fixture.work).unwrap().expect("the first copy takes the slot");
+    let Failure::Interrupted(reason) = fixture.prepare(&fixture.key).unwrap_err() else { panic!("the second copy waits") };
+    assert!(reason.contains("downloading"), "{reason}");
+    assert!(!fixture.downloaded().join(unpack::ASSET.unwrap()).exists(), "the second copy wrote nothing into the first one's file");
+    drop(busy);
+    fixture.prepare(&fixture.key).unwrap();
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+fn made_stage(txn: &Txn) {
+    std::fs::create_dir_all(txn.stage()).unwrap();
+}
+
+#[test]
+fn the_installer_unpacks_the_verified_archive_into_the_folder_of_its_own_transaction_and_leaves_the_install_alone() {
     let fixture = build("stage", NEW);
     fixture.prepare(&fixture.key).unwrap();
     let txn = fixture.transaction(Phase::Staging);
-    stage(&fixture.work, &fixture.key, &txn).unwrap();
+    made_stage(&txn);
+    fill(&fixture.work, &fixture.key, &txn).unwrap_or_else(|stop| panic!("{}", stop.reason));
     assert_eq!(target::installed_version(&txn.staged()).unwrap(), NEW);
     assert!(txn.staged().starts_with(txn.stage()) && txn.stage().file_name().unwrap().to_string_lossy().contains(&txn.id));
     assert_eq!(target::installed_version(&fixture.install.root).unwrap(), OLD);
@@ -183,10 +230,10 @@ fn an_archive_swapped_after_the_download_check_is_caught_by_the_installer_before
     bytes[middle] ^= 1;
     std::fs::write(&archive, bytes).unwrap();
     let txn = fixture.transaction(Phase::Staging);
-    let (refused, reason) = stage(&fixture.work, &fixture.key, &txn).unwrap_err();
-    assert!(refused && reason.contains("checksum"), "{reason}");
-    assert!(!txn.stage().exists(), "nothing was unpacked");
-    fixture.untouched();
+    made_stage(&txn);
+    let stop = fill(&fixture.work, &fixture.key, &txn).unwrap_err();
+    assert!(stop.refuse && stop.reason.contains("checksum"), "{}", stop.reason);
+    assert_eq!(std::fs::read_dir(txn.stage()).unwrap().count(), 0, "nothing was unpacked");
     let _ = std::fs::remove_dir_all(&fixture.directory);
 }
 
@@ -195,20 +242,39 @@ fn a_sums_file_changed_after_the_download_check_fails_the_installers_own_signatu
     let fixture = build("resigned", NEW);
     fixture.prepare(&fixture.key).unwrap();
     let sums = fixture.downloaded().join("SHA256SUMS");
-    let replaced = format!("{}  {}\n", "0".repeat(64), unpack::ASSET.unwrap());
-    std::fs::write(&sums, replaced).unwrap();
-    let (refused, reason) = stage(&fixture.work, &fixture.key, &fixture.transaction(Phase::Staging)).unwrap_err();
-    assert!(refused && reason.contains("signature"), "{reason}");
+    std::fs::write(&sums, format!("{}  {}\n", "0".repeat(64), unpack::ASSET.unwrap())).unwrap();
+    let txn = fixture.transaction(Phase::Staging);
+    made_stage(&txn);
+    let stop = fill(&fixture.work, &fixture.key, &txn).unwrap_err();
+    assert!(stop.refuse && stop.reason.contains("signature"), "{}", stop.reason);
     let _ = std::fs::remove_dir_all(&fixture.directory);
 }
 
 #[test]
-fn the_installer_refuses_an_older_or_equal_version_than_the_one_installed() {
+fn an_archive_that_cannot_be_read_is_a_passing_fault_and_does_not_blacklist_the_release() {
+    let fixture = build("unreadable", NEW);
+    fixture.prepare(&fixture.key).unwrap();
+    std::fs::remove_file(fixture.downloaded().join(unpack::ASSET.unwrap())).unwrap();
+    let txn = fixture.transaction(Phase::Staging);
+    made_stage(&txn);
+    let stop = fill(&fixture.work, &fixture.key, &txn).unwrap_err();
+    assert!(!stop.refuse, "a read error is not a verdict on the release: {}", stop.reason);
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
+fn the_installer_refuses_an_older_or_equal_version_than_the_one_installed_and_an_install_that_changed() {
     let fixture = build("older", NEW);
     fixture.prepare(&fixture.key).unwrap();
+    let txn = Txn { old_version: NEW.to_owned(), ..fixture.transaction(Phase::Staging) };
+    made_stage(&txn);
     std::fs::write(fixture.install.root.join("VERSION"), format!("{NEW}\n")).unwrap();
-    let (refused, reason) = stage(&fixture.work, &fixture.key, &fixture.transaction(Phase::Staging)).unwrap_err();
-    assert!(!refused && reason.contains("not newer"), "{reason}");
+    let stop = fill(&fixture.work, &fixture.key, &txn).unwrap_err();
+    assert!(!stop.refuse && stop.reason.contains("not newer"), "{}", stop.reason);
+
+    std::fs::write(fixture.install.root.join("VERSION"), "0.2.4\n").unwrap();
+    let stop = fill(&fixture.work, &fixture.key, &txn).unwrap_err();
+    assert!(!stop.refuse && stop.reason.contains("no longer"), "{}", stop.reason);
     let _ = std::fs::remove_dir_all(&fixture.directory);
 }
 
@@ -217,8 +283,10 @@ fn the_installer_refuses_a_root_that_is_not_a_marked_package() {
     let fixture = build("unmarked", NEW);
     fixture.prepare(&fixture.key).unwrap();
     std::fs::remove_file(fixture.install.root.join(target::MARKER)).unwrap();
-    let (_, reason) = stage(&fixture.work, &fixture.key, &fixture.transaction(Phase::Staging)).unwrap_err();
-    assert!(reason.contains("installed package"), "{reason}");
+    let txn = fixture.transaction(Phase::Staging);
+    made_stage(&txn);
+    let stop = fill(&fixture.work, &fixture.key, &txn).unwrap_err();
+    assert!(stop.reason.contains("installed package"), "{}", stop.reason);
     let _ = std::fs::remove_dir_all(&fixture.directory);
 }
 
@@ -247,39 +315,153 @@ fn an_install_key_is_the_published_fnv_1a_hash_so_every_version_of_kelvin_finds_
 }
 
 #[test]
-fn a_new_version_that_died_before_it_opened_is_rolled_back_at_the_next_start_and_one_that_opened_is_not() {
-    let fixture = build("launch", NEW);
-    let (root, work) = (&fixture.install.root, &fixture.work);
-    let txn = fixture.transaction(Phase::Swapped);
-    journal::write(work, &txn).unwrap();
-    assert!(begin_launch_in(work, root, NEW, |_| false).is_none(), "the first start is never judged");
-    assert!(begin_launch_in(work, root, NEW, |pid| pid == std::process::id()).is_none(), "an earlier start that still runs is fine");
-    assert!(begin_launch_in(work, root, NEW, |_| false).is_some(), "an earlier start that died before it opened is rolled back");
-    std::fs::write(work.ack(&txn), b"").unwrap();
-    assert!(begin_launch_in(work, root, NEW, |_| false).is_none(), "an acknowledged start stays");
-    assert!(begin_launch_in(work, root, OLD, |_| false).is_none(), "the old version is never judged");
+fn a_record_that_names_another_install_is_refused_by_every_recovery_entry_before_any_file_changes() {
+    let fixture = build("other-root", NEW);
+    let other = fixture.directory.join("elsewhere").join("Kelvin");
+    target::fake_package(&other, OLD);
+    let guard = fixture.lock();
+    let mut theirs = Txn::new(NEW, OLD, &other, None);
+    theirs.phase = Phase::Swapping;
+    std::fs::create_dir_all(theirs.stage()).unwrap();
+    target::fake_package(&theirs.staged(), NEW);
+    std::fs::rename(&other, theirs.old()).unwrap();
+    journal::write(&guard, &theirs).unwrap();
+
+    let error = settle(&guard, &fixture.install.root, OLD).err().expect("a record for another install is refused");
+    assert!(error.contains("not to this install") && error.contains("nothing was changed"), "{error}");
+    let error = decide(&guard, &fixture.install.root, NEW).err().expect("the launch judge refuses it as well");
+    assert!(error.contains("not to this install"), "{error}");
+    assert_eq!(judge(guard, &fixture.install.root, OLD, Some(Vec::new())), Launch::Open);
+    assert!(!other.exists() && theirs.old().exists() && theirs.staged().exists(), "the other install's folders were not touched, not even to put them back");
+    assert!(std::fs::read_to_string(fixture.work.journal()).unwrap().contains(&theirs.id), "and its record is kept");
+    fixture.untouched_install_version();
     let _ = std::fs::remove_dir_all(&fixture.directory);
 }
 
+impl Fixture {
+    fn untouched_install_version(&self) {
+        assert_eq!(target::installed_version(&self.install.root).unwrap(), OLD);
+    }
+}
+
 #[test]
-fn a_crash_after_the_swap_rolls_forward_in_the_new_version_and_back_in_the_old_one() {
+fn a_helper_that_stopped_after_the_exchange_leaves_a_new_version_that_carries_on_and_a_helper_that_stopped_before_it_leaves_the_old_one_whole() {
     let fixture = build("crash", NEW);
-    let (root, work) = (&fixture.install.root, &fixture.work);
-    journal::write(work, &fixture.transaction(Phase::Swapping)).unwrap();
-    std::fs::write(root.join("VERSION"), format!("{NEW}\n")).unwrap();
-    assert!(begin_launch_in(work, root, NEW, |_| false).is_none());
-    assert_eq!(journal::read(work).unwrap().unwrap().phase, Phase::Swapped);
+    let guard = fixture.lock();
+    let txn = fixture.swapped(&guard, Phase::Swapping);
+    assert!(matches!(settle(&guard, &fixture.install.root, NEW), Ok(Live::Swapped(txn)) if txn.phase == Phase::Swapped), "the new version that finds the swap done records it and keeps the old one as the backup");
+    assert_eq!(journal::read(&guard).unwrap().unwrap().phase, Phase::Swapped);
+    assert!(txn.old().exists(), "the old version is still where the record says");
+    let _ = std::fs::remove_dir_all(&fixture.directory);
 
-    journal::write(work, &fixture.transaction(Phase::Swapping)).unwrap();
-    std::fs::write(root.join("VERSION"), format!("{OLD}\n")).unwrap();
-    assert!(begin_launch_in(work, root, OLD, |_| false).is_none());
-    assert_eq!(journal::read(work).unwrap(), None, "the interrupted swap was undone");
-    assert_eq!(target::installed_version(root).unwrap(), OLD);
+    let fixture = build("crash-before", NEW);
+    let guard = fixture.lock();
+    let mut txn = fixture.transaction(Phase::Swapping);
+    std::fs::create_dir_all(txn.stage()).unwrap();
+    target::fake_package(&txn.staged(), NEW);
+    journal::write(&guard, &txn).unwrap();
+    assert!(matches!(settle(&guard, &fixture.install.root, OLD), Ok(Live::Nothing)));
+    assert_eq!((journal::read(&guard).unwrap(), txn.stage().exists()), (None, false), "the stage is removed and the record with it");
+    fixture.untouched();
+    txn.phase = Phase::Pending;
     let _ = std::fs::remove_dir_all(&fixture.directory);
 }
 
 #[test]
-fn tidying_removes_only_what_the_updater_made_and_no_longer_needs() {
+fn an_install_in_a_state_that_kelvin_does_not_recognise_keeps_every_folder_and_the_record() {
+    let fixture = build("unknown", NEW);
+    let guard = fixture.lock();
+    let txn = fixture.swapped(&guard, Phase::Swapped);
+    std::fs::write(fixture.install.root.join("VERSION"), "broken\n").unwrap();
+    let error = settle(&guard, &fixture.install.root, NEW).err().expect("an install whose version cannot be read is not touched");
+    assert!(error.contains("kept"), "{error}");
+    assert!(txn.old().exists() && txn.stage().exists() && fixture.work.journal().exists());
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
+fn an_install_that_was_replaced_by_hand_drops_the_stale_record_and_keeps_the_old_version_it_found() {
+    let fixture = build("stale", NEW);
+    let guard = fixture.lock();
+    let txn = fixture.swapped(&guard, Phase::Swapped);
+    std::fs::write(fixture.install.root.join("VERSION"), "9.9.10\n").unwrap();
+    assert!(matches!(settle(&guard, &fixture.install.root, "9.9.10"), Ok(Live::Nothing)));
+    assert!(journal::read(&guard).unwrap().is_none(), "a stale record does not block the next update");
+    assert!(txn.old().exists(), "the old version is kept for the user to delete");
+    let log = std::fs::read_to_string(fixture.work.log()).unwrap();
+    assert!(log.contains("no longer the version") && log.contains(&txn.stage().display().to_string()), "{log}");
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
+fn a_start_is_registered_the_first_time_judged_a_failure_when_it_ends_without_the_acknowledgement_and_not_while_a_copy_runs() {
+    let fixture = build("launch", NEW);
+    let guard = fixture.lock();
+    let txn = fixture.swapped(&guard, Phase::Swapped);
+    let decided = |guard: &Guard| decide(guard, &fixture.install.root, NEW).unwrap();
+    assert!(matches!(decided(&guard), Decision::Register(_)), "the first start is never judged");
+    std::fs::write(fixture.work.launch(&txn.id), b"").unwrap();
+    let running = journal::join(&fixture.work, Duration::from_millis(100)).unwrap();
+    assert!(matches!(decided(&guard), Decision::Nothing), "an earlier start that still runs is fine");
+    drop(running);
+    assert!(matches!(decided(&guard), Decision::Rollback(_)), "an earlier start that ended without opening is rolled back");
+    std::fs::write(fixture.work.ack(&txn.id), b"").unwrap();
+    assert!(matches!(decided(&guard), Decision::Commit(_)), "a start that opened is committed");
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
+fn only_a_registered_launch_is_acknowledged_and_only_its_own_transaction_is_committed() {
+    let fixture = build("ack", NEW);
+    let guard = fixture.lock();
+    let txn = fixture.swapped(&guard, Phase::Swapped);
+    assert_eq!(acknowledge(&fixture.work, None), Ok(false), "a headless, script, calculator or drawing sheet start registered nothing");
+    assert!(!fixture.work.ack(&txn.id).exists());
+    assert_eq!(acknowledge(&fixture.work, Some(&txn.id)), Ok(true));
+    assert!(fixture.work.ack(&txn.id).exists());
+
+    commit_if_confirmed(&guard, &fixture.install.root, "0000000000000000");
+    assert!(txn.old().exists() && fixture.work.journal().exists(), "another transaction's start does not commit this one");
+    commit_if_confirmed(&guard, &fixture.install.root, &txn.id);
+    assert!(!txn.stage().exists() && !fixture.work.journal().exists() && !fixture.work.ack(&txn.id).exists());
+    assert_eq!(target::installed_version(&fixture.install.root).unwrap(), NEW);
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
+fn a_second_update_publishes_one_record_and_a_record_that_is_already_live_or_a_users_file_stops_it() {
+    let fixture = build("publish", NEW);
+    let ready = fixture.prepare(&fixture.key).unwrap();
+    let guard = fixture.lock();
+    let txn = publish(&guard, &fixture.install.root, OLD, &ready, Some(vec!["a.kicad_pro".to_owned()])).unwrap();
+    assert_eq!((txn.phase, txn.old_version.as_str()), (Phase::Pending, OLD));
+    assert_eq!(journal::read(&guard).unwrap().unwrap(), txn);
+    assert!(journal::lock(&fixture.work).unwrap().is_none(), "while this copy holds the lock no other copy publishes");
+    drop(guard);
+
+    let guard = fixture.lock();
+    let again = publish(&guard, &fixture.install.root, OLD, &ready, None).unwrap();
+    assert_ne!(again.id, txn.id, "a record that no helper took is dropped and replaced, never two at once");
+    std::fs::write(fixture.install.root.join("my-notes.txt"), "a user's file").unwrap();
+    let Failure::Manual(reason) = publish(&guard, &fixture.install.root, OLD, &ready, None).unwrap_err() else { panic!("a user's file stops the install") };
+    assert!(reason.contains("my-notes.txt"), "{reason}");
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
+fn an_update_installed_while_the_one_before_it_is_still_unconfirmed_keeps_the_new_one_and_drops_the_older_backup() {
+    let fixture = build("again", "0.2.1");
+    let guard = fixture.lock();
+    let previous = fixture.swapped(&guard, Phase::Swapped);
+    let ready = Ready { version: "9.9.10".to_owned(), root: fixture.install.root.clone() };
+    let txn = publish(&guard, &fixture.install.root, NEW, &ready, None).unwrap();
+    assert!(!previous.stage().exists(), "the backup of the update before it is deleted");
+    assert_eq!((txn.old_version.as_str(), txn.phase), (NEW, Phase::Pending));
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
+fn tidying_removes_only_what_the_updater_made_and_no_longer_needs_and_only_under_the_lock() {
     let fixture = build("tidy", NEW);
     let work = &fixture.work;
     let version = |name: &str| {
@@ -289,19 +471,21 @@ fn tidying_removes_only_what_the_updater_made_and_no_longer_needs() {
     };
     let (old, current, newer, refused, pending) = (version("0.2.0"), version(OLD), version("9.9.8"), version("9.9.7"), version(NEW));
     swap::refuse(&work.refused(), "9.9.7", "it did not open");
+    let guard = fixture.lock();
     let txn = Txn { version: OLD.to_owned(), ..fixture.transaction(Phase::Swapped) };
-    journal::write(work, &txn).unwrap();
-    let (dead, mine) = (version("helper-4294967294"), version(&format!("helper-{}", std::process::id())));
-    let (orphan, active) = (work.0.join("ack-0000000000000000"), work.ack(&txn));
-    std::fs::write(&orphan, b"").unwrap();
-    std::fs::write(&active, b"").unwrap();
+    journal::write(&guard, &txn).unwrap();
+    let helper = version("helper-4242");
+    let (orphan, active, launch) = (work.0.join("ack-0000000000000000"), work.ack(&txn.id), work.launch(&txn.id));
+    for file in [&orphan, &active, &launch] {
+        std::fs::write(file, b"").unwrap();
+    }
     let stranger = work.0.join("notes.txt");
     std::fs::write(&stranger, b"keep").unwrap();
-    tidy_in(work, OLD);
-    for gone in [&old, &refused, &dead, &orphan] {
+    tidy_in(&guard, OLD);
+    for gone in [&old, &refused, &helper, &orphan] {
         assert!(!gone.exists(), "{} is removed", gone.display());
     }
-    for kept in [&current, &newer, &pending, &mine, &active, &stranger, &work.journal()] {
+    for kept in [&current, &newer, &pending, &active, &launch, &stranger, &work.journal(), &work.lock()] {
         assert!(kept.exists(), "{} stays", kept.display());
     }
     let _ = std::fs::remove_dir_all(&fixture.directory);

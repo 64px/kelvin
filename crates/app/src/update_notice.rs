@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use kelvin_engine::update::{self, Failure, Ready};
@@ -21,6 +21,13 @@ const CARD_W: f32 = 320.0;
 struct Work {
     receive: mpsc::Receiver<Result<Ready, Failure>>,
     by_user: bool,
+    stop: Arc<AtomicBool>,
+}
+
+impl Work {
+    fn new(receive: mpsc::Receiver<Result<Ready, Failure>>, by_user: bool) -> Work {
+        Work { receive, by_user, stop: Arc::new(AtomicBool::new(false)) }
+    }
 }
 
 #[derive(Default)]
@@ -80,8 +87,12 @@ pub fn answer(dir: &Path) -> Option<bool> {
     read(dir).pointer("/update/enabled").and_then(Value::as_bool)
 }
 
+fn flag(dir: &Path, pointer: &str) -> bool {
+    crate::kelvin_json::try_read(dir).is_ok_and(|settings| settings.pointer(pointer).and_then(Value::as_bool) != Some(false))
+}
+
 pub fn allowed(dir: &Path) -> bool {
-    answer(dir) != Some(false)
+    flag(dir, "/update/enabled")
 }
 
 fn set_answer(dir: &Path, allowed: bool) {
@@ -89,7 +100,7 @@ fn set_answer(dir: &Path, allowed: bool) {
 }
 
 pub fn installs_by_itself(dir: &Path) -> bool {
-    read(dir).pointer("/update/install").and_then(Value::as_bool) != Some(false)
+    flag(dir, "/update/install")
 }
 
 fn set_installs_by_itself(dir: &Path, on: bool) {
@@ -176,8 +187,10 @@ fn begin_download(updates: &mut Updates, release: Release, by_user: bool) {
     }
     let (send, receive) = mpsc::channel();
     let waker = updates.waker.clone();
+    let work = Work::new(receive, by_user);
+    let stop = work.stop.clone();
     let started = std::thread::Builder::new().name("kelvin-update-download".into()).spawn(move || {
-        let result = update::prepare(&release, &AtomicBool::new(false));
+        let result = update::prepare(&release, &stop);
         if send.send(result).is_ok()
             && let Some(waker) = waker
         {
@@ -185,9 +198,25 @@ fn begin_download(updates: &mut Updates, release: Release, by_user: bool) {
         }
     });
     match started {
-        Ok(_) => updates.work = Some(Work { receive, by_user }),
+        Ok(_) => updates.work = Some(work),
         Err(error) => eprintln!("kelvin: the update download did not start: {error}"),
     }
+}
+
+pub fn stop_automatic_download(updates: &mut Updates) {
+    if let Some(work) = updates.work.as_ref().filter(|work| !work.by_user) {
+        work.stop.store(true, Ordering::SeqCst);
+    }
+}
+
+pub fn stop_if_switched_off(updates: &mut Updates, dir: &Path) {
+    if !allowed(dir) || !installs_by_itself(dir) {
+        stop_automatic_download(updates);
+    }
+}
+
+fn agreed_to_download() -> bool {
+    kelvin_engine::project::user_settings_dir().is_none_or(|dir| allowed(&dir) && installs_by_itself(&dir))
 }
 
 pub fn poll(updates: &mut Updates) -> bool {
@@ -221,10 +250,11 @@ fn poll_work(updates: &mut Updates) -> bool {
     let by_user = work.by_user;
     updates.work = None;
     match result {
-        Ok(ready) => {
+        Ok(ready) if by_user || agreed_to_download() => {
             updates.asked_for_it |= by_user;
             updates.ready = Some(ready);
         }
+        Ok(_) => {}
         Err(Failure::Manual(reason)) => updates.manual = Some(reason),
         Err(Failure::Rejected(reason)) => {
             let version = updates.found.take().map_or_else(String::new, |release| release.version);
@@ -297,11 +327,20 @@ fn consents(dir: Option<&Path>, relaunch: bool, asked_for_it: bool) -> bool {
     relaunch || dir.is_none_or(|dir| allowed(dir) && (installs_by_itself(dir) || asked_for_it))
 }
 
-pub fn plan(s: &mut State, relaunch: bool) -> Option<(Ready, Option<Vec<String>>)> {
+pub fn plan(s: &mut State, accepted: Option<Ready>) -> Option<(Ready, Option<Vec<String>>)> {
+    let relaunch = accepted.is_some();
     if rune::is_headless() || !consents(kelvin_engine::project::user_settings_dir().as_deref(), relaunch, s.updates.asked_for_it) {
         return None;
     }
-    let ready = s.updates.ready.take()?;
+    let ready = match accepted {
+        Some(accepted) => {
+            if s.updates.ready.as_ref() == Some(&accepted) {
+                s.updates.ready = None;
+            }
+            accepted
+        }
+        None => s.updates.ready.take()?,
+    };
     let reopen = s.manager.project().filter(|project| project.is_file()).map(|project| vec![project.to_string_lossy().into_owned()]);
     Some((ready, relaunch.then(|| reopen.unwrap_or_default())))
 }
@@ -314,7 +353,7 @@ pub fn finish(plan: Option<(Ready, Option<Vec<String>>)>) {
 }
 
 #[cfg(not(test))]
-fn install(ready: &Ready, relaunch: Option<Vec<String>>) -> Result<(), String> {
+fn install(ready: &Ready, relaunch: Option<Vec<String>>) -> Result<(), Failure> {
     update::install(ready, relaunch)
 }
 
@@ -324,7 +363,7 @@ thread_local! {
 }
 
 #[cfg(test)]
-fn install(ready: &Ready, relaunch: Option<Vec<String>>) -> Result<(), String> {
+fn install(ready: &Ready, relaunch: Option<Vec<String>>) -> Result<(), Failure> {
     INSTALLED.with(|installed| installed.borrow_mut().push((ready.version.clone(), relaunch)));
     Ok(())
 }
@@ -575,7 +614,7 @@ mod tests {
     fn the_end_of_a_download_readies_the_update_or_drops_it_and_tells_why() {
         let start = |found: &str| {
             let (send, receive) = mpsc::channel();
-            (send, Updates { found: Some(release(found)), work: Some(Work { receive, by_user: false }), ..Updates::default() })
+            (send, Updates { found: Some(release(found)), work: Some(Work::new(receive, false)), ..Updates::default() })
         };
         let (send, mut updates) = start("99.0.0");
         assert!(!poll(&mut updates), "a download that goes on changes nothing");
@@ -617,6 +656,31 @@ mod tests {
     }
 
     #[test]
+    fn a_settings_file_that_cannot_be_read_is_no_agreement_to_download_or_to_install() {
+        let dir = crate::test_ref::scratch("update-unreadable");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(FILE), "{ not json").unwrap();
+        assert!(!allowed(&dir) && !installs_by_itself(&dir), "the defaults are not assumed when the file cannot be read");
+        assert!(!consents(Some(&dir), false, true), "not even for a download the user asked for");
+        assert!(consents(Some(&dir), true, false), "pressing Restart now is still the answer of the moment");
+        std::fs::remove_file(dir.join(FILE)).unwrap();
+        assert!(allowed(&dir) && installs_by_itself(&dir), "no file at all is a fresh start");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_automatic_download_is_told_to_stop_when_the_user_switches_it_off_and_one_the_user_asked_for_is_not() {
+        let (_send, receive) = mpsc::channel();
+        let (_other, asked) = mpsc::channel();
+        let mut updates = Updates { work: Some(Work::new(receive, false)), ..Updates::default() };
+        stop_automatic_download(&mut updates);
+        assert!(updates.work.as_ref().unwrap().stop.load(Ordering::SeqCst));
+        updates.work = Some(Work::new(asked, true));
+        stop_automatic_download(&mut updates);
+        assert!(!updates.work.as_ref().unwrap().stop.load(Ordering::SeqCst));
+    }
+
+    #[test]
     fn the_card_shows_the_update_that_is_ready_and_not_a_newer_release_that_was_only_found() {
         let updates = Updates { found: Some(release("99.1.0")), ready: Some(ready_for_tests("99.0.0")), ..Updates::default() };
         let (shown, mode) = mode(&updates).unwrap();
@@ -628,7 +692,7 @@ mod tests {
     fn only_a_download_that_the_user_asked_for_counts_as_agreement_to_install_it() {
         for (by_user, agreed) in [(false, false), (true, true)] {
             let (send, receive) = mpsc::channel();
-            let mut updates = Updates { found: Some(release("99.0.0")), work: Some(Work { receive, by_user }), ..Updates::default() };
+            let mut updates = Updates { found: Some(release("99.0.0")), work: Some(Work::new(receive, by_user)), ..Updates::default() };
             send.send(Ok(ready_for_tests("99.0.0"))).unwrap();
             assert!(poll(&mut updates));
             assert_eq!((updates.ready.is_some(), updates.asked_for_it), (true, agreed), "by_user {by_user}");

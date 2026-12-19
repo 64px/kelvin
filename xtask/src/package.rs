@@ -181,6 +181,9 @@ fn stage(options: &Options) -> Result<(), String> {
         }
         println!("bundle {} signed ad hoc", bundle.display());
     }
+    if !cfg!(target_os = "macos") {
+        kelvin_engine::update::write_inventory(&options.folder).map_err(io("write the file list"))?;
+    }
     println!("package staged in {}", options.folder.display());
     Ok(())
 }
@@ -602,6 +605,17 @@ pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
         if marker.trim() != kelvin_engine::update::BUNDLE_ID || version.trim() != env!("CARGO_PKG_VERSION") {
             eprintln!("package-check: {} lacks the package marker or the VERSION file that automatic updates need", folder.display());
             return ExitCode::FAILURE;
+        }
+        match kelvin_engine::update::unlisted_entries(&folder) {
+            Ok(found) if found.is_empty() => {}
+            Ok(found) => {
+                eprintln!("package-check: {} holds files that KELVIN-FILES does not list, so an update would take them for a user's: {}", folder.display(), found.iter().take(5).cloned().collect::<Vec<_>>().join(", "));
+                return ExitCode::FAILURE;
+            }
+            Err(error) => {
+                eprintln!("package-check: the file list that automatic updates need is missing or unreadable: {error}");
+                return ExitCode::FAILURE;
+            }
         }
     }
     let stock = stock_folder(&folder);

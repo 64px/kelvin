@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use kelvin_engine::core::{DocId, Engine};
+use kelvin_engine::update::Ready;
 use rune::{AppHandle, Tx};
 
 use super::{State, bell, confirm, modal_open, plot};
@@ -13,14 +14,14 @@ pub struct Leaving {
     discarded: bool,
     after_exports: bool,
     after_command: bool,
-    restart: bool,
-    relaunch: bool,
+    restart: Option<Ready>,
+    relaunch: Option<Ready>,
 }
 
 impl Leaving {
     pub(super) fn hand_to(&mut self, next: &mut Leaving) {
         next.quit = self.quit.take();
-        next.restart = std::mem::take(&mut self.restart);
+        next.restart = self.restart.take();
     }
 }
 
@@ -46,16 +47,17 @@ pub fn holds(s: &State) -> bool {
 }
 
 pub fn asked(s: &mut State, _: &mut Tx) {
-    s.leaving.restart = false;
+    s.leaving.restart = None;
     ask(s);
 }
 
 pub fn cancel(s: &mut State) {
-    s.leaving.restart = false;
+    s.leaving.restart = None;
+    super::workspace::forget_quit(s);
 }
 
 pub fn restart(s: &mut State) {
-    s.leaving.restart = true;
+    s.leaving.restart = s.updates.ready.clone();
     ask(s);
 }
 
@@ -157,7 +159,7 @@ fn ask(s: &mut State) {
     s.manager.shown = false;
     super::workspace::ask_before_quit(s, |s| {
         s.leaving.discarded = true;
-        s.leaving.relaunch = std::mem::take(&mut s.leaving.restart);
+        s.leaving.relaunch = s.leaving.restart.take();
         if let Some(quit) = s.leaving.quit.clone() {
             quit();
         }
@@ -165,8 +167,9 @@ fn ask(s: &mut State) {
 }
 
 pub fn left(s: &mut State, _: &mut Tx) {
-    let relaunch = s.leaving.relaunch;
-    let update = crate::update_notice::plan(s, relaunch);
+    let accepted = s.leaving.relaunch.take();
+    let update = crate::update_notice::plan(s, accepted);
+    let parked_work_is_unresolved = super::workspace::unresolved(s);
     super::frame::save_current(s);
     s.shutdown_plugin_processes();
     if s.away.is_some() {
@@ -184,7 +187,7 @@ pub fn left(s: &mut State, _: &mut Tx) {
     if let Some(token) = &s.agents.token {
         token.remove();
     }
-    crate::update_notice::finish(update.filter(|_| !keep));
+    crate::update_notice::finish(update.filter(|_| !keep && !parked_work_is_unresolved));
 }
 
 fn library_unsaved(engine: &Engine) -> bool {
@@ -385,18 +388,19 @@ mod tests {
 
     #[test]
     fn a_quit_that_moves_to_another_tab_keeps_the_restart_and_a_cancel_clears_it() {
-        let (mut from, mut to) = (Leaving { restart: true, quit: Some(Rc::new(|| {})), ..Leaving::default() }, Leaving::default());
+        let accepted = crate::update_notice::ready_for_tests("99.0.0");
+        let (mut from, mut to) = (Leaving { restart: Some(accepted.clone()), quit: Some(Rc::new(|| {})), ..Leaving::default() }, Leaving::default());
         from.hand_to(&mut to);
-        assert!(to.restart && !from.restart, "the restart goes with the quit");
+        assert!(to.restart == Some(accepted) && from.restart.is_none(), "the restart goes with the quit, and with the release that was accepted");
         assert!(to.quit.is_some() && from.quit.is_none(), "so does the way to quit");
 
         let (directory, mut s) = board_copy("rv-restart-flag");
         retitle(&mut s);
         ready_update(&mut s);
         restart(&mut s);
-        assert!(s.leaving.restart && s.confirm.is_open());
+        assert!(s.leaving.restart.is_some() && s.confirm.is_open());
         confirm::answer(&mut s, confirm::Reply::Cancel);
-        assert!(!s.leaving.restart, "a cancelled quit is not a restart");
+        assert!(s.leaving.restart.is_none(), "a cancelled quit is not a restart");
         let _ = std::fs::remove_dir_all(directory);
     }
 
@@ -419,6 +423,24 @@ mod tests {
         assert!(s.unsaved_work());
         assert_eq!(crate::update_notice::installed(), [("99.0.0".to_owned(), None)], "the forced shutdown installed nothing more");
         assert!(s.updates.ready.is_none(), "the update is spent");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn a_restart_installs_the_release_that_was_accepted_and_not_one_that_arrived_while_the_save_prompt_was_open() {
+        let (directory, mut s) = board_copy("rv-accepted");
+        retitle(&mut s);
+        ready_update(&mut s);
+        let quits = counted(&mut s);
+        restart(&mut s);
+        assert!(s.confirm.is_open());
+        s.updates.ready = Some(crate::update_notice::ready_for_tests("99.1.0"));
+        confirm::answer(&mut s, confirm::Reply::No);
+        assert_eq!(quits.get(), 1);
+        left(&mut s, &mut Tx::default());
+        let installed = crate::update_notice::installed();
+        assert_eq!(installed.iter().map(|(version, _)| version.as_str()).collect::<Vec<_>>(), ["99.0.0"], "the release that the user said yes to, and nothing else");
+        assert_eq!(s.updates.ready.as_ref().map(|ready| ready.version.as_str()), Some("99.1.0"), "the newer download is not spent");
         let _ = std::fs::remove_dir_all(directory);
     }
 
