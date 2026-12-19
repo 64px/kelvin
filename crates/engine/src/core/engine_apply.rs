@@ -55,14 +55,14 @@ impl Engine {
                         .or_else(|| (member == item.as_ref().uuid()).then(|| item.as_ref()))
                 };
                 let Some(extremes) = commit::board_item_extremes(board, item.as_ref(), &lookup) else { continue };
-                if !extremes.outside() {
+                if !extremes.beyond_range_without_stroke(item.as_ref()) {
                     continue;
                 }
-                let replaced = self
-                    .design
-                    .locate(DocId::Board, item.as_ref().uuid())
-                    .and_then(|slot| commit::board_item_extremes(board, self.design.board_ref(slot), &lookup));
-                if replaced.is_some_and(|old| old.outside()) {
+                let replaced = self.design.locate(DocId::Board, item.as_ref().uuid()).and_then(|slot| {
+                    let old = self.design.board_ref(slot);
+                    commit::board_item_extremes(board, old, &lookup).map(|extremes| (extremes, old))
+                });
+                if replaced.is_some_and(|(old, old_item)| old.beyond_range_without_stroke(old_item)) {
                     continue;
                 }
                 return Err(BatchError {

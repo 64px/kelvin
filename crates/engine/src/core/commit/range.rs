@@ -2,6 +2,8 @@ use crate::geom::box2::Box2I;
 use crate::geom::{COORD_LIMIT, V2};
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
+use crate::pcb::item::Drawing;
+use crate::pcb::track::BoardTrack;
 
 use super::super::design::DocId;
 use super::super::pcb_item::BoardRef;
@@ -65,9 +67,10 @@ impl Extremes {
         Extremes { min_x: i64::from(at.x), min_y: i64::from(at.y), max_x: i64::from(at.x), max_y: i64::from(at.y) }
     }
 
-    pub(in crate::core) fn outside(&self) -> bool {
+    pub(in crate::core) fn beyond_range_without_stroke(&self, item: BoardRef<'_>) -> bool {
         let limit = i64::from(COORD_LIMIT);
-        self.min_x < -limit || self.min_y < -limit || self.max_x > limit || self.max_y > limit
+        let stroke = half_stroke(item);
+        self.min_x + stroke < -limit || self.min_y + stroke < -limit || self.max_x - stroke > limit || self.max_y - stroke > limit
     }
 }
 
@@ -90,6 +93,15 @@ pub(in crate::core) fn check_extremes(extremes: &Extremes, delta: V2, x_name: &s
         return Err(CommandError::argument(y_name, "the item would leave the board range of about 1 m; move it less".to_string()));
     }
     Ok(())
+}
+
+fn half_stroke(item: BoardRef<'_>) -> i64 {
+    match item {
+        BoardRef::Track(BoardTrack::Track(track)) => (i64::from(track.width) + 1) / 2,
+        BoardRef::Drawing(Drawing::Shape(shape)) => i64::from(shape.base.width().max(0) / 2),
+        BoardRef::Drawing(Drawing::Table(table)) => table.cells.iter().map(|cell| i64::from(cell.textbox.shape.width().max(0) / 2)).max().unwrap_or(0),
+        _ => 0,
+    }
 }
 
 pub(in crate::core) fn board_item_extremes<'a>(board: &'a Board, item: BoardRef<'a>, lookup: &dyn Fn(Kiid) -> Option<BoardRef<'a>>) -> Option<Extremes> {

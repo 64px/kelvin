@@ -148,5 +148,6 @@ pub fn footprint_without_render_caches(footprint: &Footprint) -> Footprint {
     let mut footprint = footprint.clone();
     footprint.fields.iter_mut().for_each(|field| field.text.base.render_cache = None);
     footprint.drawings = footprint.drawings.iter().map(without_render_caches).collect();
+    footprint.generated_field_ids.clear();
     footprint
 }

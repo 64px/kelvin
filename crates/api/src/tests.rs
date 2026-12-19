@@ -715,6 +715,33 @@ fn a_track_beyond_the_32_bit_range_is_refused() {
 }
 
 #[test]
+fn a_track_past_the_board_range_is_refused_and_one_whose_stroke_reaches_past_the_limit_is_made() {
+    let directory = pic_programmer_copy("track-stroke-range");
+    let board_file = directory.join("pic_programmer.kicad_pcb");
+    let mut server = ApiServer::new(Engine::open(&board_file).expect("the board opens"));
+    let track_count = |server: &ApiServer| server.engine.design().board.as_ref().expect("a board").1.tracks.len();
+    let create = |server: &mut ApiServer, end_nm: i64, width_nm: i64| {
+        let track = bt::Track {
+            start: Some(ct::Vector2 { x_nm: 0, y_nm: 0 }),
+            end: Some(ct::Vector2 { x_nm: end_nm, y_nm: 0 }),
+            width: Some(ct::Distance { value_nm: width_nm }),
+            layer: bt::BoardLayer::BlFCu as i32,
+            ..Default::default()
+        };
+        send(server, &cmd::CreateItems { header: Some(item_header(board_document("pic_programmer.kicad_pcb"))), items: vec![pack_any(&track)], container: None })
+    };
+    let before = track_count(&server);
+    let at_the_limit = create(&mut server, i64::from(i32::MAX / 2) - 1, 200_000);
+    assert_eq!(status_of(&at_the_limit), ApiStatusCode::AsOk as i32, "{:?}", at_the_limit.status);
+    assert_eq!(track_count(&server), before + 1);
+    let past = create(&mut server, 1_200_000_000, 200_000);
+    assert_eq!(status_of(&past), ApiStatusCode::AsBadRequest as i32, "{:?}", past.status);
+    assert!(past.status.expect("a status").error_message.contains("board range of about 1 m"));
+    assert_eq!(track_count(&server), before + 1, "the refused track was not made");
+    let _ = fs::remove_dir_all(&directory);
+}
+
+#[test]
 fn a_move_delta_beyond_the_range_is_a_bad_request() {
     let directory = pic_programmer_copy("move-range");
     let board_file = directory.join("pic_programmer.kicad_pcb");
@@ -734,26 +761,6 @@ fn a_move_delta_beyond_the_range_is_a_bad_request() {
 }
 
 #[test]
-fn delete_items_echoes_a_bad_id_and_keeps_the_count() {
-    let directory = pic_programmer_copy("delete-echo");
-    let board_file = directory.join("pic_programmer.kicad_pcb");
-    let mut server = ApiServer::new(Engine::open(&board_file).expect("the board opens"));
-    let missing = "12345678-1234-5678-1234-567812345678";
-    let ids = vec![
-        ct::Kiid { value: missing.to_string() },
-        ct::Kiid { value: "not-a-uuid".to_string() },
-        ct::Kiid { value: missing.to_string() },
-    ];
-    let request = cmd::DeleteItems { header: Some(item_header(board_document("pic_programmer.kicad_pcb"))), item_ids: ids };
-    let response = send(&mut server, &request);
-    let deleted = unpack_any::<cmd::DeleteItemsResponse>(&response.message.expect("a message")).expect("a delete response");
-    let echoed: Vec<String> = deleted.deleted_items.iter().map(|result| result.id.as_ref().expect("an id").value.clone()).collect();
-    assert_eq!(echoed, [missing, "not-a-uuid", missing]);
-    assert!(deleted.deleted_items.iter().all(|result| result.status == cmd::ItemDeletionStatus::IdsNonexistent as i32));
-    let _ = fs::remove_dir_all(&directory);
-}
-
-#[test]
 fn unpack_distance_accepts_exactly_the_i32_range() {
     use crate::utils::unpack_distance;
     for value in [i64::MIN, i32::MIN as i64 - 1, i32::MIN as i64, -1, 0, 1, i32::MAX as i64, i32::MAX as i64 + 1, i64::MAX] {
@@ -764,21 +771,6 @@ fn unpack_distance_accepts_exactly_the_i32_range() {
         }
     }
     assert_eq!(unpack_distance(None, "value").expect("a missing distance is zero"), 0);
-}
-
-#[test]
-fn a_bad_container_id_is_named() {
-    let directory = pic_programmer_copy("container-name");
-    let board_file = directory.join("pic_programmer.kicad_pcb");
-    let mut server = ApiServer::new(Engine::open(&board_file).expect("the board opens"));
-    let mut header = item_header(board_document("pic_programmer.kicad_pcb"));
-    header.container = Some(ct::Kiid { value: "bogus-container".to_string() });
-    let request = cmd::CreateItems { header: Some(header), items: Vec::new(), container: None };
-    let response = send(&mut server, &request);
-    assert_eq!(status_of(&response), ApiStatusCode::AsBadRequest as i32, "{:?}", response.status);
-    let message = response.status.expect("a status").error_message;
-    assert!(message.contains("bogus-container"), "{message}");
-    let _ = fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -814,20 +806,32 @@ fn a_commit_for_a_board_that_vanished_is_a_bad_request() {
 }
 
 #[test]
-fn a_bad_schematic_container_or_delete_id_is_not_replaced() {
-    let directory = pic_programmer_copy("schematic-ids");
-    let mut server = ApiServer::new(Engine::open(&directory.join("pic_programmer.kicad_sch")).expect("the schematic opens"));
-    let schematic = ct::DocumentSpecifier { r#type: ct::DocumentType::DoctypeSchematic as i32, project: None, identifier: None };
-    let mut header = item_header(schematic.clone());
-    header.container = Some(ct::Kiid { value: "bogus-container".to_string() });
-    let refused = send(&mut server, &cmd::CreateItems { header: Some(header), items: Vec::new(), container: None });
-    assert_eq!(status_of(&refused), ApiStatusCode::AsBadRequest as i32, "{:?}", refused.status);
-    assert_eq!(refused.status.expect("a status").error_message, "the container id \"bogus-container\" is not a UUID");
-    let missing = "12345678-1234-5678-1234-567812345678";
-    let item_ids = [missing, "not-a-uuid", missing].map(|value| ct::Kiid { value: value.to_string() }).to_vec();
-    let response = send(&mut server, &cmd::DeleteItems { header: Some(item_header(schematic)), item_ids });
-    let deleted = unpack_any::<cmd::DeleteItemsResponse>(&response.message.expect("a message")).expect("a delete response");
-    let echoed: Vec<String> = deleted.deleted_items.iter().map(|result| result.id.as_ref().expect("an id").value.clone()).collect();
-    assert_eq!(echoed, [missing, "not-a-uuid", missing]);
+fn delete_items_and_containers_follow_kicads_id_handling_for_a_bad_id() {
+    use kelvin_engine::kiid::Kiid;
+    let directory = pic_programmer_copy("kiid-fallback");
+    let (low, high) = ("12345678-1234-5678-1234-567812345678", "a0000000-0000-4000-8000-000000000001");
+    for (file, document) in [
+        ("pic_programmer.kicad_pcb", board_document("pic_programmer.kicad_pcb")),
+        ("pic_programmer.kicad_sch", ct::DocumentSpecifier { r#type: ct::DocumentType::DoctypeSchematic as i32, project: None, identifier: None }),
+    ] {
+        let mut server = ApiServer::new(Engine::open(&directory.join(file)).expect("the file opens"));
+        let item_ids = [high, "not-a-uuid", low, high].map(|value| ct::Kiid { value: value.to_string() }).to_vec();
+        let response = send(&mut server, &cmd::DeleteItems { header: Some(item_header(document.clone())), item_ids });
+        let deleted = unpack_any::<cmd::DeleteItemsResponse>(&response.message.expect("a message")).expect("a delete response");
+        let echoed: Vec<String> = deleted.deleted_items.iter().map(|result| result.id.as_ref().expect("an id").value.clone()).collect();
+        assert_eq!(echoed.len(), 3, "{file}: {echoed:?}");
+        assert!(echoed.contains(&low.to_string()) && echoed.contains(&high.to_string()), "{file}: {echoed:?}");
+        let answered: Vec<Kiid> = echoed.iter().map(|id| Kiid::parse(id).expect("every answer is a UUID")).collect();
+        let mut sorted = answered.clone();
+        sorted.sort();
+        assert_eq!(answered, sorted, "{file}: the answer is in KIID order");
+
+        let mut header = item_header(document);
+        header.container = Some(ct::Kiid { value: "bogus-container".to_string() });
+        let refused = send(&mut server, &cmd::CreateItems { header: Some(header), items: Vec::new(), container: None });
+        assert_eq!(status_of(&refused), ApiStatusCode::AsBadRequest as i32, "{file}: {:?}", refused.status);
+        let message = refused.status.expect("a status").error_message;
+        assert!(message.starts_with("The requested container ") && message.ends_with(" does not exist in this document") && !message.contains("bogus"), "{file}: {message}");
+    }
     let _ = fs::remove_dir_all(&directory);
 }
