@@ -56,6 +56,16 @@ fn an_update_that_is_not_newer_than_the_newest_folder_or_the_running_version_is_
 }
 
 #[test]
+fn the_version_that_holds_the_place_is_the_newest_folder_when_it_is_newer_than_the_running_copy_and_the_running_copy_when_it_is_not() {
+    let (fixture, _) = prepared("side-held");
+    assert_eq!(held(&fixture.install, OLD), OLD, "only the running version is installed");
+    add(&fixture.install, "9.9.10", Standing::Pending);
+    assert_eq!(held(&fixture.install, OLD), "9.9.10", "a version that was installed after this copy started");
+    assert_eq!(held(&fixture.install, "9.9.11"), "9.9.11", "an older folder is not what holds the place");
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
 fn two_copies_that_install_at_once_do_not_both_run_and_a_busy_lock_is_not_waited_for() {
     let (fixture, ready) = prepared("side-lock");
     let held = journal::lock(&fixture.work).unwrap().expect("the lock is free");

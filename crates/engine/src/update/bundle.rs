@@ -96,7 +96,7 @@ fn settle(guard: &Guard, root: &Path, running: &str) -> Result<Live, String> {
         Phase::Staging => swap::restore(guard, &txn).map(|()| Live::Nothing),
         Phase::Swapping | Phase::RollingBack => match swap::state_of(&txn) {
             swap::Where::Old => swap::restore(guard, &txn).map(|()| Live::Nothing),
-            swap::Where::New if txn.phase == Phase::RollingBack => Ok(Live::Rollback(txn)),
+            swap::Where::New if txn.phase == Phase::RollingBack && swap::backup_of(&txn).is_some() => Ok(Live::Rollback(txn)),
             swap::Where::New if running == txn.version && swap::backup_of(&txn).is_some() => {
                 let mut txn = txn;
                 txn.phase = Phase::Swapped;
@@ -154,7 +154,7 @@ fn decide(guard: &Guard, root: &Path, running: &str) -> Result<Decision, String>
         Live::Rollback(txn) => Decision::Rollback(txn),
         Live::Swapped(txn) if work.ack(&txn.id).exists() => Decision::Commit(txn),
         Live::Swapped(txn) if work.launch(&txn.id).exists() => {
-            if journal::others_running(work) { Decision::Nothing } else { Decision::Rollback(txn) }
+            if journal::others_running(work) || swap::backup_of(&txn).is_none() { Decision::Nothing } else { Decision::Rollback(txn) }
         }
         Live::Swapped(txn) => Decision::Register(txn),
     })

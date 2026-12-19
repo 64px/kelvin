@@ -241,6 +241,24 @@ fn a_start_is_registered_the_first_time_judged_a_failure_when_it_ends_without_th
 }
 
 #[test]
+fn a_new_version_that_cannot_be_rolled_back_because_its_backup_is_gone_lets_kelvin_open_instead_of_leaving_at_every_start() {
+    let fixture = build("nobackup", NEW);
+    let guard = fixture.lock();
+    let txn = fixture.swapped(&guard, Phase::RollingBack);
+    std::fs::remove_dir_all(txn.old()).unwrap();
+    assert!(decide(&guard, &fixture.root, NEW).is_err(), "a rollback with no old version to go back to is not started");
+    assert_eq!(judge(guard, &fixture.root, NEW, Some(Vec::new())), Launch::Open, "Kelvin opens and does not exit to start a helper that fails again");
+    assert_eq!(installed_version(&fixture.root).unwrap(), NEW);
+    assert!(fixture.work.journal().exists(), "the record stays");
+    let guard = fixture.lock();
+    let txn = Txn { phase: Phase::Swapped, ..txn };
+    journal::write(&guard, &txn).unwrap();
+    std::fs::write(fixture.work.launch(&txn.id), b"").unwrap();
+    assert!(matches!(decide(&guard, &fixture.root, NEW).unwrap(), Decision::Nothing), "a start that failed but has no backup is not rolled back");
+    let _ = std::fs::remove_dir_all(&fixture.directory);
+}
+
+#[test]
 fn a_command_line_run_never_registers_a_start_and_a_window_does() {
     let fixture = build("register", NEW);
     let guard = fixture.lock();

@@ -128,9 +128,6 @@ pub(super) fn install(install: &Install, work: &Work, running: &str, ready: &Rea
     }
     let (folder, target) = (work.0.join(&ready.version), install.root.join(layout::app_folder_name(&ready.version)));
     let unit = folder.join("unit");
-    if std::fs::symlink_metadata(&target).is_ok() {
-        return Err(interrupted(format!("{} is in the install folder already", target.display())));
-    }
     let found = installed_version(&unit).map_err(|error| interrupted(format!("the downloaded version cannot be read: {error}")))?;
     let changed = differences(&unit, false).map_err(interrupted)?;
     if found != ready.version || !changed.is_empty() {
