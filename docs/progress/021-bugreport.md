@@ -17,7 +17,24 @@ Branch `021-bugreport`, PC seat `seat-app4`. Pictures: `~/kelvin-build/021/bugre
 - All of the above; manual page (`docs/manual/window.md`, `site/manual/window/index.html` edited by hand because `site/node_modules` is absent on the Mac).
 - Scenes: `report-form`, `report-facts`, `report-drafting`, `report-draft`, `report-draft-manual`, `report-draft-logged-out`, `report-confirm`, `report-filed`, `report-failed` (contract lines added; the scene table got them on one existing line to stay at 2,121 lines).
 
+## Evidence (PC seat-app4, debug build)
+
+- `cargo test -p kelvin-app --bin kelvin-app palette::report`: 13 passed. First run: 12 passed, 1 failed (the fallback notice named no agent when no run was held; fixed in `drafted`).
+- Each test seen failing alone with one changed line (`~/kelvin-build/021/bugreport/mutate.py`, `mutate_c.py`, logs `mutate.log`, `mutate_c.log`): home folder redaction removed, user-name redaction removed, email scrub removed, board filter `|_| true`, URL cap `if true`, clipboard `None`, reply-form check `if false`, gh `--repo` to `-R`, `File it now` shown for every stage, `ask.read_only` ignored, the run not denied without the box, filing from the draft without confirm, closing during filing allowed, stage always `Ask`, brief padded past 600 characters, the gh timeout removed. The mutations were reverted with `git checkout`.
+- Wider filters of the modules I touched: `shell::agentbar shell::view_action_tests shell::feedback shell::palette shell::keymap shell::web_help shell::workspace::tests`: 134 passed, 0 failed, 3 ignored.
+- `python3 ~/kelvin-build/021-size-check.py`: 0 over.
+
+## Pictures
+
+`~/kelvin-build/021/bugreport/snaps/<scene>-<size>-<theme>.png`, 9 scenes x 1440x900 and 960x640 x light and dark (36 files, the final build; the `.json` trees stayed on the PC). Judged by eye with `docs/screen-grades.md`:
+
+- `report-form` (the form), `report-facts` (board ticked: file name and item counts join the list), `report-draft`, `report-confirm`, `report-filed`: 1440x900 light and dark A. 960x640: A for form, facts, filed; B for draft and confirm (the body scrolls, the facts and the end of the text are below the fold, the footer stays in view).
+- `report-draft-manual`, `report-draft-logged-out` (no File it now, Open on GitHub is the primary button): A at 1440, B at 960 (scroll).
+- `report-drafting`, `report-failed`: A. The drafting scene shows the facts the agent was given, with Stop in the footer.
+- Faults found in pictures and fixed: the content hugged its widest line and ran past the dialog edge (`w_full` on the stage bodies); the drafting scene had no agent name; the confirm text sat in a small inner scroll (now the dialog body scrolls).
+- Not exercised: a real click through each button in a desktop session (the PC has none); the keyboard path (Esc, Enter in the first field) was not driven. Tests drive the state functions the buttons call, not pointer events.
+
 ## Left
 
 - Text in the form is lost when the surface closes (design bar: input is never lost). A later change could keep the draft in the session.
-- The orchestrator runs the whole-crate suites and the slop checks.
+- Not run by me: the orchestrator's whole-crate suites and the slop checks (`comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size`) and the scene harness.
