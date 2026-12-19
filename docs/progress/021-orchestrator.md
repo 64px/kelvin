@@ -150,3 +150,5 @@ Merge: each lane head into `main` after `cargo check --workspace --all-targets` 
   - apicompare task: node:delegated-task:command%3Amcp%3A2253c66d-0967-41d6-b728-f9f2b069cf12%3Athread-send%3A2c91d17a-5643-41fe-b326-8547f5f56a12
   - apicompare thread: thread:delegated-task:command%3Amcp%3Ac1366301-1a55-4c1a-83fa-732c6d937e32%3Adelegate-task%3A32f7c4b5-878b-4a13-b5bf-ee552a8e8ec8
 - 16:21 apicompare follow-up 22c5e42d1: CreateItems/UpdateItems and InjectDrcError now use KiCad's KIID(std::string) (8 hex = legacy timestamp, else parse, else random). Merged as 5b0040414: CHECK 0, swallow 0, dead-pub 0, kelvin-api lib 54/0. Apicompare lane closed.
+- 16:21 Relay: owner wants issue #17 in 0.2.1 (app closes on Board in a schematic-only project, crash-loops on restore). Lane 021-schonly on seat-app4, brief ~/kelvin-build/briefs/021-schonly.md: reproduce, open an empty board as KiCad does, restore falls back to schematic, test pinned to #17, snap PNG.
+  - schonly task: node:delegated-task:command%3Amcp%3Aa02b8199-40f5-4f4b-b238-aa65beddb278%3Adelegate-task%3A1e87c6fd-4e64-4226-988a-c12f5a1ffe6e
