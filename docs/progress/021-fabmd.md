@@ -15,5 +15,12 @@ Branch `021-fabmd`, PC seat `seat-main`. Owner approved 2026-12-19. Reference fo
 - Fine pitch: SMD or connector pads of one footprint with different numbers, centre distance 0.2 to 0.5 mm.
 - Cutouts and antipads in the CAM list: rule areas that forbid zone fills on copper layers, with their bounding size.
 
+## Evidence (2026-12-19, seat-main, debug)
+- `cargo te fab::fabrication_md`: 2 passed. Each test failed once with one changed line (`!controls.is_empty() ||` -> `true ||` fails the plain-board test; `entry.width > 0` -> `> 1000000000` fails the impedance test), both pass again restored.
+- `cargo te fab::`: 58 passed before the last edit of my own test (which failed on a CAM line it should allow; fixed, then 2 of 2 pass). `cargo test -p kelvin-ax fab`: passed. `cargo test -p kelvin-plugins fab`: 59 passed.
+- Proof boards (`kelvin pcb fab ... --preset jlcpcb --no-drc`): `~/kelvin-build/021/fabmd/pic_programmer-jlcpcb-FABRICATION.md` (2-layer corpus board, no impedance or via-process lines) and `~/kelvin-build/021/fabmd/video-jlcpcb-FABRICATION.md` (4-layer corpus board `demos/video`, `kelvin pcb stackup --preset jlcpcb-4-7628 --target Default=90d`, impedance flag set: 90 ohm differential on L1/L4, 0.3827 mm width, 0.25 mm gap; 13 vias in pads give the filled and capped row).
+- `python3 ~/kelvin-build/021-size-check.py`: 0 over.
+
 ## Remaining
-See the last message of the lane.
+- Not run (per the common brief): workspace check, slop gates, app tests. The orchestrator runs them on main.
+- Not covered by a test: the removed-inner-pad note (`remove_unused_layers`), the fine-pitch finish row and the keepout CAM lines; the corpus boards used show fine pitch and via-in-pad only.
