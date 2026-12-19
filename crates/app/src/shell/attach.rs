@@ -22,12 +22,16 @@ use crate::shell::feedback::Kind;
 pub(super) mod benchmark;
 #[cfg(test)]
 mod do_tests;
+#[cfg(test)]
+mod show_tests;
 pub(super) mod level;
 mod observe;
 mod outside;
 mod review;
 pub(super) use review::RunCard;
 mod seen;
+pub(super) mod show;
+pub(super) mod show_scenes;
 mod sheet_ghost;
 mod wire;
 pub use sheet_ghost::SheetGhost;
@@ -84,6 +88,7 @@ pub struct Agents {
     denied: Vec<u64>,
     stopped_runs: Vec<String>,
     levels: BTreeMap<u64, level::SessionLevel>,
+    pub(super) pointing: Option<show::Pointing>,
 }
 
 
@@ -384,6 +389,7 @@ impl State {
         self.agents.running_session = None;
         self.agents.cancelled.lock().unwrap_or_else(PoisonError::into_inner).clear();
         self.agents.views = Views::default();
+        self.agents.pointing = None;
         for event in std::mem::take(&mut self.agents.queued) {
             match event {
                 Event::Call { reply, .. } => {
@@ -452,6 +458,9 @@ impl State {
         if let Err(refusal) = self.admit_agent(session, tool, &mut args) {
             let _ = reply.send(Err(refusal));
             return;
+        }
+        if tool == "render" && args["to"] == "window" {
+            return self.show_in_window(args, reply);
         }
         if self.doc.agent.mode.applies_at_once() {
             let trusted = self.doc.agent.mode.saves_unasked();

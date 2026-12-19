@@ -1323,7 +1323,7 @@ pub use bounding_boxes::toggle as toggle_bounding_boxes;
 pub fn overlay(s: &State) -> Vec<El> {
     let mut out = tool_overlay(s);
     out.extend(footprint_place::array_overlay(s));
-    out.extend(super::ghost_diff::overlay(s));
+    out.extend(super::ghost_diff::overlay(s).into_iter().chain(super::attach::show::overlay(s)));
     out.extend(bounding_boxes::overlay(s));
     out.extend(group_frame::overlay(s));
     out.extend(autoroute_card::overlay(s));

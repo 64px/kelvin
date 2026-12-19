@@ -50,13 +50,15 @@ pub(crate) struct SaveSpec {
     pub overwrite: bool,
 }
 
-pub(crate) enum MarkKind {
+#[derive(Debug, Clone, PartialEq)]
+pub enum MarkKind {
     At(V2),
     Line(V2, V2),
     Box(Box2I),
 }
 
-pub(crate) struct MarkDraw {
+#[derive(Debug, Clone, PartialEq)]
+pub struct MarkDraw {
     pub kind: MarkKind,
     pub label: String,
     pub color: usize,
