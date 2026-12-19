@@ -177,7 +177,7 @@ impl RouterInputs {
             auto_track_width: auto_track_width(project),
             rules: Some(design.rules_source().to_owned()),
             original_rules: None,
-            board_file: design.file(DocId::Board).to_path_buf(),
+            board_file: design.board.as_ref().map(|(file, _)| file.clone()).unwrap_or_default(),
             size_choice,
             layer_pairs,
         }
