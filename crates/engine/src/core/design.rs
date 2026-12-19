@@ -213,6 +213,7 @@ impl Design {
         self.schematic.as_ref().expect("a screen document belongs to a loaded schematic")
     }
 
+    #[track_caller]
     pub fn pcb(&self) -> &Board {
         &self.board.as_ref().expect("the board document belongs to a loaded board").1
     }
