@@ -79,6 +79,7 @@ fn the_card_says_how_many_things_scrolls_to_the_last_one_and_remembers_where_it_
 
     press(&mut rt, "whats-new-close");
     assert!(rt.find("whats-new-card").is_none());
+    frames(&mut rt, 40);
     rt.update(|s: &mut State, _| open_list_of(s, "0.2.1"));
     frames(&mut rt, 4);
     let reopened = rect_of(&rt, "whats-new-item-manual");
