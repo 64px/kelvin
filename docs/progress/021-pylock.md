@@ -34,4 +34,22 @@ Rejected: reusing the live session for the same path (not KiCad: boards must be 
 ## Gate
 
 Before (orchestrator, main): `pcbnew-compare --extra pic_programmer`: 17000 calls, 524 equal, then Kelvin's side exits 1 on the second `LoadBoard`.
-After: running.
+After (seat-app2, this branch): `pcbnew-compare: 16999 calls, 16998 equal, 1 different, 0 missing`; both child sides exit 0. `issue19.pad_set_net_new_net` is equal. Log: `~/kelvin-build/021/pylock/gate-1.log`.
+
+The one difference, for the orchestrator (not a lock fault, outside this lane):
+- `pf.new` (`xtask/fixtures/pcbnew/pyapi_notes_b_calls.py`): KiCad's `PRETTIFIED_FILE_OUTPUTFORMATTER` creates its temporary `o_pf_a.kicad-save-*` when constructed; Kelvin's `_PendingFile` (`crates/api/python/pcbnew/_formatter.py`) writes nothing before `Finish`. The listing then differs: oracle `["o_pf_a.kicad-save"]`, Kelvin `[]`. It was hidden on pic_programmer before, because the run stopped at call 524.
+
+## Checks
+
+- `cargo check --workspace --all-targets`: Finished, no errors.
+- `cargo xtask comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`: 0 each.
+- `python3 ~/kelvin-build/021-size-check.py`: 0 over.
+
+## Not proven
+
+- The full gate (not `--extra`) and boards other than pic_programmer were not run.
+- A script on macOS or Linux with the real `kipy` against a new build: the regression test ran on Windows with the PC's `python`; on the Mac only the old binary was available, so only the reproduction and the Python unit suite ran there.
+
+## Status
+
+Done.
