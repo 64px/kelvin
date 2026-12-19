@@ -60,11 +60,14 @@ fn a_show_to_the_window_frames_the_part_draws_its_marks_and_leaves_the_design_un
     let said = call(&mut rt, json!({ "to": "window", "focus": "U1", "marks": [{ "at": [x, y], "label": "U1 pin 1" }, { "box": [x - 4.0, y - 4.0, x + 4.0, y + 4.0], "label": "keepout" }] }));
     assert!(said.contains("view: board") && said.contains("marks: 2"), "{said}");
     assert_eq!(rt.state.ui.view, View::Board);
+    let [bx1, by1, bx2, by2]: [f64; 4] = said.lines().find_map(|line| line.strip_prefix("box_mm[4]: ")).map(|nums| nums.split(',').map(|n| n.trim().parse().unwrap()).collect::<Vec<f64>>().try_into().unwrap()).unwrap();
     let canvas = &rt.state.canvases[BOARD];
     let (center, scale) = canvas.destination();
     let [width, height] = canvas.viewport();
-    let (px, py) = (width / 2.0 + (x * 1e6 - center[0]) * scale, height / 2.0 + (y * 1e6 - center[1]) * scale);
-    assert!((0.0..width).contains(&px) && (0.0..height).contains(&py), "U1 is on screen at {px},{py}; {said}; camera {center:?} {scale}; viewport {width}x{height}; u1 {x},{y}");
+    let on_screen = |mx: f64, my: f64| [width / 2.0 + (mx * 1e6 - center[0]) * scale, height / 2.0 + (my * 1e6 - center[1]) * scale];
+    let (low, high) = (on_screen(bx1, by1), on_screen(bx2, by2));
+    assert!(low[0] >= 0.0 && low[1] >= 0.0 && high[0] <= width && high[1] <= height, "the framed box {low:?} {high:?} is inside the {width}x{height} window");
+    assert!((high[0] - low[0]).max(high[1] - low[1]) >= 0.4 * height, "the framed box fills the window instead of the whole board: {low:?} {high:?}");
     for key in ["agent-mark-0", "agent-mark-1", "agent-marks-clear"] {
         let [left, top, w, h] = element(&rt, key).unwrap_or_else(|| panic!("{key} is on screen"));
         assert!(w > 0.0 && h > 0.0 && left >= 0.0 && top >= 0.0 && left + w <= 1440.0 && top + h <= 900.0, "{key} {:?}", [left, top, w, h]);
