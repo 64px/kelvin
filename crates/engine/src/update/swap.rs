@@ -550,6 +550,13 @@ mod tests {
         let failing = swap_through(&txn, |_, _| Err(std::io::Error::other("the disk said no")), rename_within);
         assert!(failing.unwrap_err().contains("the disk said no"));
         assert_eq!((seen_version(&txn.root), seen_version(&txn.staged())), ("0.2.1".to_owned(), "0.3.0".to_owned()));
+        std::fs::remove_dir_all(txn.staged()).unwrap();
+        let mut moved = Vec::new();
+        let missing = swap_through(&txn, |_, _| Ok(false), |from, to, _| {
+            moved.push((from.to_owned(), to.to_owned()));
+            Ok(())
+        });
+        assert!(missing.unwrap_err().contains("is missing") && moved.is_empty(), "a missing new version is found before the install is moved aside: {moved:?}");
         let _ = std::fs::remove_dir_all(&parent);
     }
 
@@ -620,6 +627,14 @@ mod tests {
         let error = restore(&guard, &txn).unwrap_err();
         assert!(error.contains("does not recognise"), "an old version in two places is not a state that Kelvin made: {error}");
         assert!(txn.stage().exists(), "{error}");
+        let _ = std::fs::remove_dir_all(&parent);
+
+        let (parent, txn) = after_exchange("third-version", Phase::Swapping);
+        fake_package(&txn.staged(), "0.9.9");
+        let (_work, guard) = work_of(&parent);
+        let error = restore(&guard, &txn).unwrap_err();
+        assert!(error.contains("does not recognise"), "{error}");
+        assert_eq!((seen_version(&txn.root), seen_version(&txn.staged())), ("0.3.0".to_owned(), "0.9.9".to_owned()), "a folder that is not the old version is never exchanged into the install");
         let _ = std::fs::remove_dir_all(&parent);
     }
 
@@ -719,6 +734,23 @@ mod tests {
         fn phase_of(work: &Work) -> Option<Phase> {
             let guard = journal::lock(work).unwrap().unwrap();
             journal::read(&guard).unwrap().map(|txn| txn.phase)
+        }
+
+        #[test]
+        fn the_old_version_is_started_again_only_from_a_folder_that_is_still_a_package() {
+            let Setup { parent, work, txn } = setup("not-a-package", true);
+            let started = parent.join("old-started");
+            launch_old(&txn, &work.log());
+            assert!(wait_for(&started), "an old install that is whole is started again");
+            if cfg!(target_os = "macos") {
+                break_version(&txn.root);
+            } else {
+                std::fs::remove_file(txn.root.join(crate::update::target::MARKER)).unwrap();
+            }
+            launch_old(&txn, &work.log());
+            let log = std::fs::read_to_string(work.log()).unwrap();
+            assert!(log.contains("was not started again"), "{log}");
+            let _ = std::fs::remove_dir_all(&parent);
         }
 
         #[test]
