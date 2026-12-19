@@ -1419,4 +1419,4 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Cost: an item that KiCad itself can hold is not refused. The circle of `issue25089/odb_circle_edge_cases` has its end at `INT_MAX / 2` and the table cells of `issue24525` come back from KiCad's own `PCB_TEXTBOX::Serialize` as rectangles that end at `INT_MAX / 2`; their boxes pass the limit by half a stroke (0.05 mm) and were refused by the first form of the guard, which measured the stroked box (the 8 `api-compare` failures of 2026-12-19 on those two boards).
 - Test: `a_track_past_the_board_range_is_refused_and_one_whose_stroke_reaches_past_the_limit_is_made` and `a_track_beyond_the_32_bit_range_is_refused` (`crates/api/src/tests.rs`), `a_typed_batch_beyond_the_range_is_refused` (`crates/engine/src/core/pcb_range_tests.rs`); the whole-corpus `cargo xtask api-compare` runs both boards.
 - Outputs: no file format, number or order differs for any item that fits.
-- Decided: 2026-12-19, lane 021-apicompare, for the orchestrator's ruling (rule 37). The guard stays until the orchestrator answers.
+- Ruled: 2026-12-19, orchestrator, accepted.

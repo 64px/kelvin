@@ -34,7 +34,7 @@ pub fn pack_board_shape(ctx: &BoardCtx, shape: &Shape, footprint: Option<Kiid>) 
 
 pub fn unpack_board_shape(msg: &bt::BoardGraphicShape, nets: &mut Nets) -> Result<Shape, UnpackError> {
     let mut shape = Shape::new(ShapeType::Segment);
-    shape.uuid = new_kiid_if_missing(msg.id.as_ref())?;
+    shape.uuid = kiid_or_random(msg.id.as_ref());
     shape.locked = is_locked(msg.locked);
     shape.set_layer(layer_from_proto(msg.layer));
     shape.net = nets.unpack(msg.net.as_ref());
@@ -65,7 +65,7 @@ pub fn pack_board_text(ctx: &BoardCtx, text: &Text, footprint: Option<Kiid>) -> 
 
 pub fn unpack_board_text(msg: &bt::BoardText, mut text: Text) -> Result<Text, UnpackError> {
     text.layer = layer_from_proto(msg.layer);
-    text.uuid = new_kiid_if_missing(msg.id.as_ref())?;
+    text.uuid = kiid_or_random(msg.id.as_ref());
     text.knockout = msg.knockout;
     text.locked = is_locked(msg.locked);
     let proto = msg.text.clone().unwrap_or_default();
@@ -101,7 +101,7 @@ pub fn pack_board_text_box(ctx: &BoardCtx, textbox: &TextBox, footprint: Option<
 }
 
 pub fn unpack_board_text_box(msg: &bt::BoardTextBox, mut textbox: TextBox) -> Result<TextBox, UnpackError> {
-    textbox.uuid = new_kiid_if_missing(msg.id.as_ref())?;
+    textbox.uuid = kiid_or_random(msg.id.as_ref());
     textbox.layer = layer_from_proto(msg.layer);
     textbox.locked = is_locked(msg.locked);
     let proto = msg.textbox.clone().unwrap_or_default();

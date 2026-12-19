@@ -114,7 +114,7 @@ pub fn pack_pad(ctx: &BoardCtx, pad: &Pad, footprint: &Footprint) -> bt::Pad {
 }
 
 pub fn unpack_pad(msg: &bt::Pad, mut pad: Pad, nets: &mut Nets) -> Result<Pad, UnpackError> {
-    pad.uuid = new_kiid_if_missing(msg.id.as_ref())?;
+    pad.uuid = kiid_or_random(msg.id.as_ref());
     pad.pos = unpack_vector2(msg.position.as_ref(), "position")?;
     pad.net = nets.unpack(msg.net.as_ref());
     pad.attribute = pad_type_from_proto(msg.r#type());
@@ -158,7 +158,7 @@ fn pack_sheet_path(path: &str) -> ct::SheetPath {
 fn unpack_sheet_path(path: &ct::SheetPath) -> Result<String, UnpackError> {
     let mut entries = String::new();
     for entry in &path.path {
-        entries.push_str(&format!("/{}", new_kiid_if_missing(Some(entry))?));
+        entries.push_str(&format!("/{}", kiid_or_random(Some(entry))));
     }
     Ok(entries)
 }
@@ -291,7 +291,7 @@ fn set_attribute(attributes: &mut i32, flag: i32, set: bool) {
 
 pub fn unpack_footprint(msg: &bt::FootprintInstance, copper_layer_count: i32, nets: &mut Nets) -> Result<Option<Footprint>, UnpackError> {
     let mut footprint = Footprint::new();
-    footprint.uuid = new_kiid_if_missing(msg.id.as_ref())?;
+    footprint.uuid = kiid_or_random(msg.id.as_ref());
     footprint.set_position(unpack_vector2(msg.position.as_ref(), "position")?);
     footprint.set_orientation(unpack_angle(msg.orientation.as_ref()));
     footprint.layer = layer_from_proto(msg.layer);

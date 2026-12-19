@@ -99,7 +99,7 @@ pub fn new_dimension(msg: &bt::Dimension) -> Option<Dimension> {
 pub fn unpack_dimension(msg: &bt::Dimension, mut dimension: Dimension) -> Result<Option<Dimension>, UnpackError> {
     use bt::dimension::DimensionStyle;
     dimension.text.layer = layer_from_proto(msg.layer);
-    dimension.text.uuid = new_kiid_if_missing(msg.id.as_ref())?;
+    dimension.text.uuid = kiid_or_random(msg.id.as_ref());
     dimension.text.locked = is_locked(msg.locked);
     unpack_text(&mut dimension.text.base, &msg.text.clone().unwrap_or_default())?;
     dimension.override_text = msg.override_text_enabled.then(|| msg.override_text.clone());
