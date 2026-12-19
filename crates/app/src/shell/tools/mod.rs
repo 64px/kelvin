@@ -185,7 +185,7 @@ pub struct Tools {
     pub(super) snapped: snap_cache::SnapCache,
     zone_net: Option<i32>,
     sizes: Option<size_card::SizeCard>,
-    rotate: Option<rotate_card::RotateCard>,
+    rotate: Option<Box<rotate_card::RotateCard>>,
     pair_card: bool,
     pair_picker: Option<pair_card::Side>,
     pair_names: Vec<rune::TextEdit>,

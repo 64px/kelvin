@@ -102,10 +102,10 @@ pub fn open(s: &mut State) {
     let mark = draft.mark();
     let mut input = TextEdit::new("0");
     input.set_selection(0, input.text.len());
-    s.tools.rotate = Some(RotateCard { draft, mark, ids, center, command, label, around, input, invalid: false, focus: true });
+    s.tools.rotate = Some(Box::new(RotateCard { draft, mark, ids, center, command, label, around, input, invalid: false, focus: true }));
 }
 
-fn leave(s: &mut State, card: RotateCard) -> Vec<kelvin_engine::core::ItemChange> {
+fn leave(s: &mut State, card: Box<RotateCard>) -> Vec<kelvin_engine::core::ItemChange> {
     let Some(engine) = s.engine.as_mut().filter(|engine| engine.drafting()) else { return Vec::new() };
     let diff = engine.draft_diff(&card.draft);
     engine.abort_draft(card.draft);

@@ -22,6 +22,7 @@ Every message except `KelvinCheckedSave` has a `header` (`ItemHeader`) that name
 | `KelvinGetArcCenters` | none | `KelvinArcCentersResponse.arcs` | none: a read | reads of the stored centre of an arc |
 | `KelvinExportSpecctraDsn` | `path` (the PCB name inside the text) | `KelvinSpecctraDsnResponse.text` | `board.export_specctra_dsn` | `ExportSpecctraDSN` |
 | `KelvinImportSpecctraSession` | `text` | `Empty` | `board.import_specctra_session` | `ImportSpecctraSES` |
+| `KelvinOptimizeTracks` | optional `items` (KIID list) or `nets` (text list), `effort`, `remove_loops` | `KelvinOptimizeTracksResponse` (line counts, `changed`, `removed`) | `board.optimize_tracks` | none |
 | `KelvinCheckedSave` | `document`, optional `expected_rules` (JSON text) and `refill` (boolean) | `Empty` | checks and saves the open design | `pcbnew.KelvinCheckedSave(board)` |
 
 `KelvinCheckedSave` is `SaveDocument` behind the check of `do {save}`. A held save answers `AS_BAD_REQUEST` with the reasons, and a server whose host installed no check answers `AS_UNIMPLEMENTED`. Neither writes a file. `kelvin api serve` and the Kelvin app install the check. `SaveDocument` is not checked. Finish your own open commit with `EndCommit` first. A checked save refuses to run while that commit is open.
