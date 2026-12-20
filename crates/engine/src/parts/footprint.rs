@@ -85,9 +85,6 @@ pub fn build(component: &Component, naming: &Naming, notes: &mut Vec<String>) ->
 }
 
 fn record_turn(footprint: &mut Footprint, motion: Motion) {
-    if motion.quarters == 0 {
-        return;
-    }
     let mut text = Text::new_in_footprint(footprint.pos, footprint.layer);
     text.base.text = format!("{}", motion.degrees());
     text.base.visible = false;

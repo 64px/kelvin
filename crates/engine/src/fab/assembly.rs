@@ -64,6 +64,14 @@ impl Part {
         keys.iter().find_map(|key| self.fields.get(*key)).map(String::as_str).filter(|value| !value.trim().is_empty())
     }
 
+    fn turns_itself(&self) -> bool {
+        self.library == crate::parts::LIBRARY_NICKNAME && self.field(&["ftrotationoffset"]).is_some()
+    }
+
+    fn table_correction(&self) -> Option<rotations::Correction> {
+        if self.turns_itself() { None } else { rotations::lookup(&self.footprint, &self.library) }
+    }
+
     fn distinguishing(&self) -> Vec<String> {
         DISTINGUISHING.iter().filter_map(|keys| self.field(keys)).map(|value| value.trim().to_string()).filter(|value| !value.is_empty()).collect()
     }
@@ -278,7 +286,7 @@ pub fn jlc_placement(part: &Part) -> Result<Placement, String> {
         }
         None => (0.0, 0.0),
     };
-    let correction = rotations::lookup(&part.footprint, &part.library).unwrap_or_default();
+    let correction = part.table_correction().unwrap_or_default();
     dx += correction.offset.0;
     dy += correction.offset.1;
     let (sin, cos) = part.orient.to_radians().sin_cos();
@@ -408,11 +416,11 @@ fn jlc(board_parts: &[Part], smd_only: bool) -> Result<Assembly, String> {
     report.cpl = super::csv_row(&["Designator", "Mid X", "Mid Y", "Layer", "Rotation"]);
     for (designator, part) in &parts {
         let placement = jlc_placement(part)?;
-        let correction = rotations::lookup(&part.footprint, &part.library).unwrap_or_default();
+        let correction = part.table_correction().unwrap_or_default();
         if correction.rotation != 0.0 || correction.offset != (0.0, 0.0) {
             report.rotated.push(format!("{designator} ({})", part.footprint));
         }
-        if part.smd && part.has_pads && part.is_polar() && !rotations::matched(&part.footprint, &part.library) {
+        if part.smd && part.has_pads && part.is_polar() && !part.turns_itself() && !rotations::matched(&part.footprint, &part.library) {
             report.rotation_unchecked.push(format!("{designator} ({})", part.footprint));
         }
         report.cpl.push_str(&super::csv_row(&[designator, &number(placement.x), &number(placement.y), if placement.bottom { "Bottom" } else { "Top" }, &number(placement.rotation)]));
@@ -545,8 +553,9 @@ mod tests {
     #[test]
     fn imported_parts_turn_by_their_own_offset_not_the_table() {
         let mut imported = part("U1", 0.0, false, "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL");
-        assert_eq!(jlc_placement(&imported).unwrap().rotation, 180.0);
         imported.library = crate::parts::LIBRARY_NICKNAME.into();
+        assert_eq!(jlc_placement(&imported).unwrap().rotation, 180.0, "an import from 0.2.0 has no turn of its own and keeps the table");
+        imported.fields.insert(normalized("ft_rotation_offset"), "0".into());
         assert_eq!(jlc_placement(&imported).unwrap().rotation, 0.0);
         imported.fields.insert(normalized("ft_rotation_offset"), "270".into());
         assert_eq!(jlc_placement(&imported).unwrap().rotation, 270.0);
