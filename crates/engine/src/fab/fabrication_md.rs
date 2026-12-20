@@ -484,7 +484,17 @@ fn price_cliffs(cliffs: &[Cliff]) -> Option<String> {
     if cliffs.is_empty() {
         return None;
     }
-    let rows: Vec<Vec<String>> = cliffs.iter().map(|cliff| vec![cliff.item.clone(), cliff.why.clone(), cliff.back.clone()]).collect();
+    let mut kinds: Vec<_> = cliffs.iter().map(|cliff| cliff.kind).collect();
+    kinds.sort();
+    kinds.dedup();
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for kind in kinds {
+        let of: Vec<&Cliff> = cliffs.iter().filter(|cliff| cliff.kind == kind).collect();
+        rows.extend(of.iter().take(LISTED).map(|cliff| vec![cliff.item.clone(), cliff.why.clone(), cliff.back.clone()]));
+        if of.len() > LISTED {
+            rows.push(vec![format!("{} more like these", of.len() - LISTED), of[0].why.clone(), of[0].back.clone()]);
+        }
+    }
     Some(format!("Each item below puts the order past the fab's standard price. Change it to drop back.\n\n{}", table(&["Item", "Why it costs more", "To drop back to the standard price"], &rows)))
 }
 
@@ -557,5 +567,9 @@ mod tests {
         let row = text.lines().find(|line| line.starts_with("| via at (5, 5)")).unwrap_or_else(|| panic!("no via row in\n{text}"));
         assert!(row.contains("0.15 mm drill") && row.contains("small-via price") && row.contains("a drill of 0.3 mm or more"), "{row}");
         assert!(!render_for(&board, None).contains("Price cliffs"));
+        let many: Vec<Cliff> = (0..12).map(|_| cliffs[0].clone()).collect();
+        let text = render_with(&board, None, &many);
+        assert_eq!(text.matches("| via at (5, 5)").count(), LISTED, "{text}");
+        assert!(text.contains("| 4 more like these |"), "{text}");
     }
 }
