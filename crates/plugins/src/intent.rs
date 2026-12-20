@@ -124,9 +124,8 @@ mod tests {
         assert_eq!(kept["critical_nets"], json!(["SW"]));
         assert_eq!(result(go(&mut engine, "return kelvin.intent()")).unwrap(), kept);
         assert_eq!(std::fs::read(dir.join("t.kicad_pcb")).unwrap(), board);
-        let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
-        names.sort();
-        assert_eq!(names, [".kelvin", "t.kicad_pcb"]);
+        let kept: Vec<String> = std::fs::read_dir(dir.join(".kelvin")).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(kept, ["intent.toml"]);
     }
 
     #[test]

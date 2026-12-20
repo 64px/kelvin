@@ -1,5 +1,5 @@
 use super::{copied, scratch};
-use crate::ax::{Grid, SpatialArgs, mm};
+use crate::ax::{Grid, SpatialArgs};
 use crate::core::Engine;
 use crate::pcb::item_bbox::footprint_bbox;
 
@@ -40,13 +40,16 @@ fn through(from: [f64; 2], to: [f64; 2], [x1, y1, x2, y2]: [f64; 4]) -> bool {
     near <= far
 }
 
-fn cell_of(grid: &Grid, column: usize, row: usize) -> [f64; 4] {
-    let [x1, y1, ..] = grid.box_mm;
-    let (left, top) = (x1 + grid.cell_mm * column as f64, y1 + grid.cell_mm * row as f64);
-    [left, top, left + grid.cell_mm - 0.001, top + grid.cell_mm - 0.001]
+fn nm(mm: f64) -> i64 {
+    (mm * 1_000_000.0).round() as i64
 }
 
-fn overlaps(a: [f64; 4], b: [f64; 4]) -> bool {
+fn cell_of(grid: &Grid, column: usize, row: usize) -> [i64; 4] {
+    let (left, top, cell) = (nm(grid.box_mm[0]) + nm(grid.cell_mm) * column as i64, nm(grid.box_mm[1]) + nm(grid.cell_mm) * row as i64, nm(grid.cell_mm));
+    [left, top, left + cell - 1, top + cell - 1]
+}
+
+fn overlaps(a: [i64; 4], b: [i64; 4]) -> bool {
     a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
 }
 
@@ -59,9 +62,9 @@ fn grid_cells_sit_where_the_parts_the_airwire_and_the_keepout_are_in_millimetres
     assert_eq!(grid.box_mm, [-0.1, -0.1, 40.1, 20.1], "the outline's stroke widens the box by half a line");
     assert_eq!(grid.airwires, 1);
     let board = engine.ax().board().unwrap();
-    let parts: Vec<[f64; 4]> = board.footprints.iter().map(|part| footprint_bbox(board, part, false).unwrap()).map(|b| [mm(b.left().into()), mm(b.top().into()), mm(b.right().into()), mm(b.bottom().into())]).collect();
+    let parts: Vec<[i64; 4]> = board.footprints.iter().map(|part| footprint_bbox(board, part, false).unwrap()).map(|b| [b.left().into(), b.top().into(), b.right().into(), b.bottom().into()]).collect();
     let (from, to) = ([5.1, 5.1], [34.9, 15.1]);
-    let keepout = [20.2, 0.2, 24.2, 3.7];
+    let keepout = [20.2, 0.2, 24.2, 3.7].map(nm);
     assert!(grid.rows.iter().all(|row| row.len() == grid.rows[0].len()));
     let (mut hashes, mut wires, mut keeps) = (0, 0, 0);
     for (row, line) in grid.rows.iter().enumerate() {
@@ -71,7 +74,7 @@ fn grid_cells_sit_where_the_parts_the_airwire_and_the_keepout_are_in_millimetres
                 '#'
             } else if overlaps(keepout, cell) {
                 'k'
-            } else if through(from, to, cell) {
+            } else if through(from.map(|value| value * 1e6), to.map(|value| value * 1e6), cell.map(|value| value as f64)) {
                 '1'
             } else {
                 '.'
@@ -83,7 +86,7 @@ fn grid_cells_sit_where_the_parts_the_airwire_and_the_keepout_are_in_millimetres
         }
     }
     assert!(hashes > 0 && wires > 3 && keeps > 0, "the board shows a part, an airwire and a keepout:\n{}", grid.text());
-    assert_eq!(grid.keepout_mm, vec![keepout]);
+    assert_eq!(grid.keepout_mm, vec![[20.2, 0.2, 24.2, 3.7]]);
 }
 
 #[test]
