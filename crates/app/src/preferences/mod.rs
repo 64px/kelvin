@@ -19,6 +19,8 @@ pub(crate) mod pages;
 #[cfg(test)]
 mod common_tests;
 #[cfg(test)]
+mod persist_tests;
+#[cfg(test)]
 mod dialogs_extra_tests;
 #[cfg(test)]
 mod eeschema_tests;
@@ -520,7 +522,9 @@ pub(crate) fn not_saved(failure: &str) -> String {
 }
 
 fn save_viewer3d_options(preferences: &Preferences, dir: &std::path::Path) -> Result<(), String> {
-    let mut file = loaded(new_eda_3d_viewer_settings);
+    let mut file = new_eda_3d_viewer_settings();
+    let _ = file.load_from_file(Some(dir));
+    file.store();
     for path in &preferences.changed_viewer3d {
         if let Some(value) = preferences.viewer3d.doc.get_json(path) {
             file.doc.set(path, value.clone());
