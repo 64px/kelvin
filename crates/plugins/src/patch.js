@@ -138,7 +138,7 @@
       for (const row of find({ kind: "pad", ref: pads, fields: ["pad", "id"] }, "pads", warnings)) add("pad", row, row.pad), hits.push(row.pad);
     }
     for (const name of names) {
-      const same = /[*?]/.test(name) ? matcher(name) : { test: (v) => v === name };
+      const same = /[*?]/.test(name) ? matcher(name) : { test: (v) => v === name.replace(":", ".") };
       if (!hits.some((hit) => same.test(hit))) problems.push({ at, why: `${name} matches no symbol, footprint or pad${warnings.length ? ` (${warnings[0]})` : ""}` });
     }
     return out;

@@ -132,3 +132,12 @@ return {n: tracks.length, out, widths: tracks.map(id => kelvin.properties(id).Wi
     assert_eq!(reply["out"]["patched"], json!(n));
     assert!(reply["widths"].as_array().unwrap().iter().all(|w| *w == json!(500000)), "{reply}");
 }
+
+#[test]
+fn a_pad_is_named_by_its_reference_and_number_and_a_pad_that_does_not_exist_is_a_problem() {
+    let mut engine = demo("pic_programmer");
+    let reply = run(&mut engine, r#"kelvin.patch({ref: "R1.1", net: "GND"}); return kelvin.find({kind:"pad", ref:"R1"}).map(p => p.pad + "=" + p.net);"#);
+    assert_eq!(reply, json!(["R1.1=GND", "R1.2=Net-(D2-A)"]));
+    let message = error(go(&mut engine, r#"kelvin.patch({ref: ["R1.1", "R1.9"], net: "GND"})"#, Mode::Apply));
+    assert!(message.contains("R1.9 matches no symbol, footprint or pad"), "{message}");
+}

@@ -552,14 +552,14 @@ fn every_resistor_value_changes_in_one_do_call_with_no_search() {
     assert!(started["instructions"].as_str().unwrap().contains(r#"kelvin.patch([{ref:"R1",value:"4k7"}"#), "{started}");
     let values = "return 'S=' + kelvin.find({kind:'symbol', ref:'R*'}).map(s => s.value).join(',') + ';P=' + kelvin.find({kind:'part', ref:'R*'}).map(p => p.value).join(',')";
     let listed = |text: &str, side: &str| -> Vec<String> { text.split(&format!("{side}=")).nth(1).unwrap().split([';', '"', '\n']).next().unwrap().split(',').map(str::to_owned).collect() };
-    let before = client.text("do", json!({ "code": values })).unwrap();
+    let before = client.text("do", json!({ "code": values, "verify": "none" })).unwrap();
     let count = listed(&before, "S").len();
     assert!(count >= 13 && !before.contains("4k7"), "{before}");
     client.tool_calls.clear();
-    let patched = client.text("do", json!({ "code": "const out = kelvin.patch(kelvin.find({ref:'R*'}).map(p => ({ref: p.ref, value: '4k7'}))); return 'PATCHED ' + out.patched" })).unwrap();
+    let patched = client.text("do", json!({ "code": "const out = kelvin.patch(kelvin.find({ref:'R*'}).map(p => ({ref: p.ref, value: '4k7'}))); return 'PATCHED ' + out.patched", "verify": "none" })).unwrap();
     assert_eq!(client.tool_calls, ["do"], "one tool call and no search");
     assert!(patched.contains(&format!("PATCHED {}", 2 * count)), "{count} resistors: {patched}");
-    let after = client.text("do", json!({ "code": values })).unwrap();
+    let after = client.text("do", json!({ "code": values, "verify": "none" })).unwrap();
     for side in ["S", "P"] {
         assert_eq!(listed(&after, side), vec!["4k7"; count], "{after}");
     }
