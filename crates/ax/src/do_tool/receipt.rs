@@ -14,17 +14,18 @@ fn comparable(report: &Value) -> bool {
 }
 
 pub(super) fn describe(keys: &mut Keys, erc: bool, report: Value, verdict: &mut Value, shorten: bool) {
+    let slot = &mut keys.last_check[usize::from(erc)];
+    let previous = slot.take();
+    let kept = comparable(&report) && report.to_string().len() <= 256 * 1024;
+    let prior = previous.filter(|prior| kept && ["project", "scope", "coverage", "library_checks"].iter().all(|key| prior[*key] == report[*key]));
     for name in ["scope", "coverage", "revision", "library_checks"] {
-        if let Some(value) = report.get(name) {
+        if let Some(value) = report.get(name).filter(|_| prior.is_none() || matches!(name, "scope" | "revision")) {
             verdict[name] = value.clone();
         }
     }
-    let slot = &mut keys.last_check[usize::from(erc)];
-    let previous = slot.take();
-    if !comparable(&report) || report.to_string().len() > 256 * 1024 {
+    if !kept {
         return;
     }
-    let prior = previous.filter(|prior| ["project", "scope", "coverage", "library_checks"].iter().all(|key| prior[*key] == report[*key]));
     *slot = Some(report);
     let Some(previous) = prior else { return };
     let current = slot.as_ref().expect("the current report was stored");
@@ -60,6 +61,25 @@ pub(super) fn describe(keys: &mut Keys, erc: bool, report: Value, verdict: &mut 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coverage_and_library_checks_are_told_once_until_they_change() {
+        let mut keys = Keys::default();
+        let report = |zones: &str| json!({"revision":3,"project":"a","scope":"board","library_checks":"ran","coverage":{"zones":zones},"rules":[]});
+        let told = |keys: &mut Keys, report: Value| {
+            let mut verdict = json!({});
+            describe(keys, false, report, &mut verdict, false);
+            verdict
+        };
+        let first = told(&mut keys, report("as_filled"));
+        assert_eq!((first["coverage"]["zones"].as_str(), first["library_checks"].as_str()), (Some("as_filled"), Some("ran")));
+        let again = told(&mut keys, report("as_filled"));
+        assert!(again.get("coverage").is_none() && again.get("library_checks").is_none(), "{again}");
+        assert_eq!((again["scope"].as_str(), again["revision"].as_u64()), (Some("board"), Some(3)));
+        assert_eq!(told(&mut keys, report("may_be_stale"))["coverage"]["zones"], "may_be_stale");
+        keys.leave_project();
+        assert!(told(&mut keys, report("may_be_stale")).get("coverage").is_some(), "a new project hears it again");
+    }
 
     #[test]
     fn repeated_warnings_shrink_but_a_replacement_error_is_still_new() {

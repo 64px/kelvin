@@ -77,6 +77,15 @@ pub struct Running {
     pub started: f64,
     pub sessions: Vec<u64>,
     reader_done: bool,
+    key: String,
+}
+
+pub struct Warm {
+    process: Process,
+    pub run: String,
+    sessions: Vec<u64>,
+    key: String,
+    project: PathBuf,
 }
 
 #[derive(Default)]
@@ -95,6 +104,7 @@ pub struct Bar {
     pub project: Option<PathBuf>,
     pub conversation: Conversation,
     pub running: Option<Running>,
+    pub warm: Option<Warm>,
     pub level: Level,
     save: save::SaveAs,
 }
@@ -352,7 +362,11 @@ pub fn new_conversation(s: &mut State) {
     }
     bar.conversation.turns.clear();
     bar.conversation.sessions.clear();
+<<<<<<< HEAD
     bar.save.clear();
+=======
+    bar.warm = None;
+>>>>>>> 022-agent-context
     bar.menu = None;
     bar.save();
 }
@@ -392,20 +406,32 @@ pub fn submit(s: &mut State) {
     let run = run_id();
     let work = work_base.join(store::key_of(&project));
     let session = s.agent_bar.conversation.sessions.get(&agent.name).cloned();
-    let launch = agent.launch(&Ask { prompt: &prompt, session: session.as_deref(), kelvin: &kelvin, port, token: token.text(), run: &run, work: &work }, vars);
-    let started = Process::start(&launch, &work, s.waker.clone());
     let now = s.ui.now;
+    let key = agent.key();
+    let warmed = warmed(s, &key, &prompt, now);
+    let started = match warmed {
+        Some(running) => Ok(running),
+        None => {
+            let launch = agent.launch(&Ask { prompt: &prompt, session: session.as_deref(), kelvin: &kelvin, port, token: token.text(), run: &run, work: &work }, vars);
+            Process::start(&launch, &work, s.waker.clone()).map(|process| Running { process, run, started: now, sessions: Vec::new(), reader_done: false, key })
+        }
+    };
     let bar = &mut s.agent_bar;
     bar.conversation.agent = Some(agent.name.clone());
     match started {
-        Ok(process) => {
+        Ok(running) => {
             if !bar.sent {
                 bar.sent = true;
                 crate::ledger::record(crate::ledger::Event::Agent { stage: "first_message".into() });
             }
+<<<<<<< HEAD
             bar.conversation.turns.push(Turn { agent: agent.name.clone(), prompt, steps: Vec::new(), reply: String::new(), outcome: Outcome::Running, scripts: Vec::new() });
             bar.save.clear();
             bar.running = Some(Running { process, run, started: now, sessions: Vec::new(), reader_done: false });
+=======
+            bar.conversation.turns.push(Turn { agent: agent.name.clone(), prompt, steps: Vec::new(), reply: String::new(), outcome: Outcome::Running });
+            bar.running = Some(running);
+>>>>>>> 022-agent-context
             bar.edit = TextEdit::new("");
             bar.edit.focused = true;
             bar.problem = None;
@@ -419,7 +445,21 @@ pub fn submit(s: &mut State) {
     bar.save();
 }
 
+fn warmed(s: &mut State, key: &str, prompt: &str, now: f64) -> Option<Running> {
+    let warm = s.agent_bar.warm.take()?;
+    let joined = warm.sessions.is_empty() || warm.sessions.iter().any(|id| s.agents.sessions.iter().any(|known| known.0 == *id));
+    let mut process = warm.process;
+    let same = warm.key == key && s.agent_bar.project.as_ref() == Some(&warm.project) && joined && matches!(process.ended(), Ended::Running);
+    (same && process.send(agents::user_line(prompt)).is_ok()).then_some(Running { process, run: warm.run, started: now, sessions: warm.sessions, reader_done: false, key: warm.key })
+}
+
 pub fn stop(s: &mut State) {
+    if let Some(warm) = s.agent_bar.warm.take() {
+        s.agents.deny(&warm.run, &warm.sessions);
+        for &session in &warm.sessions {
+            s.cancel_agent_run(session);
+        }
+    }
     let Some(mut running) = s.agent_bar.running.take() else { return };
     running.process.stop();
     s.agents.deny(&running.run, &running.sessions);
@@ -463,6 +503,7 @@ pub fn poll(s: &mut State) -> bool {
         Ended::Finished { ok, last_error } if running.reader_done => Some((ok, last_error)),
         _ => None,
     };
+    let answered = ended.is_none() && running.process.warm() && heard.contains(&Said::Done);
     let changed = !heard.is_empty() || ended.is_some();
     let agent = bar.agent().map(|agent| agent.name.clone()).unwrap_or_default();
     for said in heard {
@@ -470,27 +511,22 @@ pub fn poll(s: &mut State) -> bool {
             Said::Session(id) => {
                 bar.conversation.sessions.insert(agent.clone(), id);
             }
-            Said::Reply(text) => {
+            Said::Reply(text) | Said::Note(text) => {
                 if let Some(turn) = bar.turn() {
                     turn.reply = text.trim().to_owned();
                 }
             }
-            Said::Note(text) => {
-                if let Some(turn) = bar.turn() {
-                    turn.reply = text.trim().to_owned();
-                }
-            }
+            Said::Done => {}
         }
     }
-    if let Some((ok, last_error)) = ended {
+    if ended.is_some() || answered {
         let running = bar.running.take().expect("a run is running");
         let codex = bar.agent().is_some_and(|agent| agent.like == agents::Like::Codex);
         if let Some(turn) = bar.turn() {
-            turn.outcome = match (ok, turn.reply.is_empty()) {
-                (true, _) => Outcome::Answered,
-                (false, false) => Outcome::Answered,
-                (false, true) => {
-                    let cause = last_error.unwrap_or_else(|| format!("{agent} stopped without an answer"));
+            turn.outcome = match (&ended, turn.reply.is_empty()) {
+                (None, _) | (Some((true, _)), _) | (Some((false, _)), false) => Outcome::Answered,
+                (Some((false, last_error)), true) => {
+                    let cause = last_error.clone().unwrap_or_else(|| format!("{agent} stopped without an answer"));
                     Outcome::Failed(if codex { format!("{cause}. {}.", agents::CODEX_WITHOUT_CONFIG) } else { cause })
                 }
             };
@@ -499,11 +535,15 @@ pub fn poll(s: &mut State) -> bool {
         if bar.open && s.agents.pending.is_none() {
             bar.menu = Some(Menu::History);
         }
-        if s.agents.pending.as_ref().is_some_and(|pending| running.sessions.contains(&pending.session)) {
+        let ours = s.agents.pending.as_ref().is_some_and(|pending| running.sessions.contains(&pending.session));
+        if answered && let Some(project) = s.agent_bar.project.clone() {
+            s.agent_bar.warm = Some(Warm { process: running.process, run: running.run, sessions: running.sessions, key: running.key, project });
+        }
+        if ours {
             s.settle_proposal(false);
         }
     }
-    changed
+    changed || answered
 }
 
 pub fn waiting(s: &State) -> bool {
@@ -511,11 +551,17 @@ pub fn waiting(s: &State) -> bool {
 }
 
 pub fn joined(s: &mut State, session: u64, run: Option<&str>) {
-    if let (Some(running), Some(run)) = (s.agent_bar.running.as_mut(), run) {
-        if running.run == run {
-            running.sessions.push(session);
-        }
+    let Some(run) = run else { return };
+    let bar = &mut s.agent_bar;
+    if let Some(running) = bar.running.as_mut().filter(|running| running.run == run) {
+        running.sessions.push(session);
+    } else if let Some(warm) = bar.warm.as_mut().filter(|warm| warm.run == run) {
+        warm.sessions.push(session);
     }
+}
+
+pub fn holds_run(s: &State, run: &str) -> bool {
+    s.agent_bar.running.as_ref().is_some_and(|running| running.run == run) || s.agent_bar.warm.as_ref().is_some_and(|warm| warm.run == run)
 }
 
 pub fn called(s: &mut State, session: u64, tool: &str, args: &Value) {

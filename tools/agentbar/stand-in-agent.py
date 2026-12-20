@@ -64,14 +64,7 @@ class Direct:
         return True, value.get("text", json.dumps(value)) if isinstance(value, dict) else str(value)
 
 
-def main():
-    prompt = sys.stdin.read()
-    session = argument("--resume") or "stand-in-%d" % os.getpid()
-    with open("stand-in-record.json", "w") as record:
-        json.dump({"cwd": os.getcwd(), "argv": sys.argv[1:], "env": sorted(os.environ), "prompt": prompt}, record)
-    server = json.loads(argument("--mcp-config"))["mcpServers"]["kelvin"]
-    emit({"type": "system", "subtype": "init", "session_id": session, "tools": []})
-    kelvin = Mcp(server) if os.path.exists(server["command"]) else Direct(server)
+def turn(kelvin, server, prompt, session, turns):
     calls = [("summary", {})]
     move = re.search(r"move (\S+) by (-?[0-9.]+) ?mm", prompt)
     if "review" in prompt:
@@ -100,7 +93,36 @@ def main():
         answer = "The review is done: " + " ".join(line.strip() for line in last_text.splitlines()[:2])
     else:
         answer = "The design has " + next((line.split(": ")[1] for line in last_text.splitlines() if line.strip().startswith("parts:")), "some") + " parts."
+    if turns:
+        answer += " [process %d, turn %d]" % (os.getpid(), turns)
     emit({"type": "result", "subtype": "success", "is_error": False, "result": answer + resumed, "session_id": session})
+
+
+def main():
+    streaming = argument("--input-format") == "stream-json"
+    session = argument("--resume") or "stand-in-%d" % os.getpid()
+    server = json.loads(argument("--mcp-config"))["mcpServers"]["kelvin"]
+    prompts = []
+    if streaming:
+        for line in sys.stdin:
+            if line.strip():
+                prompts.append(json.loads(line)["message"]["content"])
+                break
+    else:
+        prompts.append(sys.stdin.read())
+    with open("stand-in-record.json", "w") as record:
+        json.dump({"cwd": os.getcwd(), "argv": sys.argv[1:], "env": sorted(os.environ), "prompt": prompts[0]}, record)
+    emit({"type": "system", "subtype": "init", "session_id": session, "tools": []})
+    kelvin = Mcp(server) if os.path.exists(server["command"]) else Direct(server)
+    turns = 0
+    while prompts:
+        turns += 1
+        turn(kelvin, server, prompts.pop(0), session, turns if streaming else 0)
+        if streaming:
+            for line in sys.stdin:
+                if line.strip():
+                    prompts.append(json.loads(line)["message"]["content"])
+                    break
 
 
 if __name__ == "__main__":

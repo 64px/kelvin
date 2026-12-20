@@ -12,5 +12,6 @@
   {"name": "render", "tool": "render", "args": {}},
   {"name": "render-2", "tool": "render", "args": {"focus": "U1"}},
   {"name": "look-text", "tool": "render", "args": {"look": "text", "focus": "U1"}},
+  {"name": "look-grid", "tool": "render", "args": {"look": "grid"}},
   {"name": "save", "tool": "do", "args": {"save": true}}
 ]
