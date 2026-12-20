@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::fs::OpenOptions;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -22,6 +22,8 @@ const BUSY: &str = "a call is already waiting; cancel it first";
 const HELLO_FIELDS: [&str; 4] = ["hello", "token", "run", "level"];
 const CALL_FIELDS: [&str; 2] = ["tool", "args"];
 const CANCEL_FIELD: &str = "cancel";
+pub(super) const PRACTICE: &str = "Kelvin is showing a practice board to its user; try again when the tour has ended";
+pub(super) const UNKNOWN: &str = "this agent connected while Kelvin showed a practice board; connect again";
 
 pub enum Event {
     Connected { session: u64, name: String, run: Option<String>, level: Option<Level> },
@@ -44,11 +46,29 @@ pub struct Token {
     file: Option<PathBuf>,
     port: u16,
     closed: Arc<AtomicBool>,
+    refusing: Arc<AtomicBool>,
+    turned_away: Mutex<BTreeSet<u64>>,
 }
 
 impl Token {
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    pub(crate) fn refuse_new(&self, on: bool) {
+        self.refusing.store(on, Ordering::Release);
+    }
+
+    pub(crate) fn turn_away(&self, session: u64) {
+        self.turned_away.lock().unwrap_or_else(PoisonError::into_inner).insert(session);
+    }
+
+    pub(crate) fn turned_away(&self, session: u64) -> bool {
+        self.turned_away.lock().unwrap_or_else(PoisonError::into_inner).contains(&session)
+    }
+
+    pub(crate) fn forget(&self, session: u64) {
+        self.turned_away.lock().unwrap_or_else(PoisonError::into_inner).remove(&session);
     }
 
     pub(crate) fn lifetime(&self) -> std::sync::Weak<AtomicBool> {
@@ -164,7 +184,8 @@ pub fn listen(port: u16, folder: Option<&Path>, waker: Waker) -> io::Result<List
     let stopping = closed.clone();
     let expected: Arc<str> = text.as_str().into();
     let (send, events) = channel();
-    let token = Token { text, file, port, closed };
+    let refusing = Arc::new(AtomicBool::new(false));
+    let token = Token { text, file, port, closed, refusing: refusing.clone(), turned_away: Mutex::default() };
     std::thread::Builder::new().name("kelvin-attach".into()).spawn(move || {
         let open = Arc::new(AtomicUsize::new(0));
         let waiting = Waiting::default();
@@ -180,9 +201,9 @@ pub fn listen(port: u16, folder: Option<&Path>, waker: Waker) -> io::Result<List
             let session = n as u64 + 1;
             let Ok(held) = stream.try_clone() else { continue };
             waiting.add(session, held);
-            let (send, waker, expected, open, waiting) = (send.clone(), waker.clone(), expected.clone(), open.clone(), waiting.clone());
+            let (send, waker, expected, open, waiting, refusing) = (send.clone(), waker.clone(), expected.clone(), open.clone(), waiting.clone(), refusing.clone());
             if let Err(error) = std::thread::Builder::new().name("kelvin-agent".into()).spawn(move || {
-                serve(session, stream, &expected, (&waiting, &open), &send, &waker);
+                serve(session, stream, &expected, (&waiting, &open), (&send, &refusing), &waker);
                 drop(active);
                 waiting.leave(session);
             }) {
@@ -307,7 +328,7 @@ fn next_line(reader: &mut BufReader<TcpStream>, partial: &mut Vec<u8>) -> Option
     }
 }
 
-fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Waiting, &Arc<AtomicUsize>), send: &Sender<Event>, waker: &Waker) {
+fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Waiting, &Arc<AtomicUsize>), (send, refusing): (&Sender<Event>, &AtomicBool), waker: &Waker) {
     let Ok(mut writer) = stream.try_clone() else { return };
     let mut reader = BufReader::new(stream);
     let Some(line) = read_line(&mut reader, Some(Instant::now() + HANDSHAKE_TIME)) else { return };
@@ -316,6 +337,10 @@ fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Wai
         Greeting::Outdated => return turn_away(&mut writer, &mut reader),
         Greeting::Refused => return,
     };
+    if refusing.load(Ordering::Acquire) {
+        let _ = writeln!(writer, "{}", json!({ "error": PRACTICE })).and_then(|()| writer.flush());
+        return;
+    }
     if !waiting.leave(session) {
         return;
     }

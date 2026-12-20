@@ -1,0 +1,27 @@
+[
+ {
+  "t": 6.6,
+  "key": "view-Board",
+  "type": "tap"
+ },
+ {
+  "t": 7.4,
+  "key": "search",
+  "type": "tap"
+ },
+ {
+  "t": 8.2,
+  "key": "tour-try-drc",
+  "type": "tap"
+ },
+ {
+  "t": 8.8,
+  "type": "key",
+  "name": "Enter"
+ },
+ {
+  "t": 11.0,
+  "type": "key",
+  "name": "Escape"
+ }
+]

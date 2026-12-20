@@ -44,7 +44,9 @@ pub fn view(s: &State) -> Option<El> {
     }
     let tool_runs = tool_runs(s);
     let viewport = s.canvases[frame(s).0].viewport();
-    s.ui.pointer?;
+    if s.tour_over_margin(s.ui.pointer?) || s.tour_keyboard_owns() {
+        return None;
+    }
     let mut p = super::draw_marks::via_target(s).or_else(|| s.tools.snapped.pointer(s).map(|at| screen(s, at)))?;
     if s.ui.view == View::Gerber {
         let [w, h] = viewport.map(|v| v as f32);
@@ -56,6 +58,9 @@ pub fn view(s: &State) -> Option<El> {
         }
         return Some(rune::el().pin(Some(0.0), Some(0.0), None, None).size(w, h).clip_rounded(0.0)
             .inert().child(paint(mode, viewport, p, s.theme.c.ink, tool_runs)));
+    }
+    if s.tools.snapped.pointer(s).is_some_and(|at| s.tour_disc_at(at).is_some()) {
+        return None;
     }
     Some(paint(mode, viewport, p, s.theme.c.ink, tool_runs))
 }

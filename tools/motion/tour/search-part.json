@@ -1,0 +1,17 @@
+[
+  {
+    "t": 0.5,
+    "key": "search",
+    "type": "tap"
+  },
+  {
+    "t": 1.0,
+    "type": "type",
+    "text": "R1"
+  },
+  {
+    "t": 2.4,
+    "type": "key",
+    "name": "Enter"
+  }
+]

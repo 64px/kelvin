@@ -60,6 +60,10 @@ impl FirstSave {
         }
     }
 
+    pub fn skip(&mut self) {
+        self.0 = Stage::Done;
+    }
+
     pub fn running(&self) -> bool {
         matches!(&self.0, Stage::Running(finished, _) if !finished.load(Ordering::Acquire))
     }

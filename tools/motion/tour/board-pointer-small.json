@@ -1,0 +1,16 @@
+[
+ {"t":1.0,"type":"tap","key":"tour-search"},
+ {"t":1.6,"type":"tap","key":"tour-try-part"},
+ {"t":2.1,"type":"tap","key":"hit0"},
+ {"t":3.0,"type":"tap","key":"view-Board"},
+ {"t":4.1,"type":"tap","key":"search"},
+ {"t":4.6,"type":"tap","key":"tour-try-drc"},
+ {"t":5.3,"type":"tap","key":"hit0"},
+ {"t":6.6,"type":"tap","key":"violation1"},
+ {"t":7.4,"type":"secondary-click","x":318,"y":292},
+ {"t":8.0,"type":"tap","key":"context-menu-0"},
+ {"t":8.4,"type":"move","x":440,"y":292},
+ {"t":9.0,"type":"move","x":502,"y":292},
+ {"t":9.6,"type":"tap","x":502,"y":292},
+ {"t":10.8,"type":"tap","key":"checks-run"}
+]

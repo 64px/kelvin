@@ -10,9 +10,7 @@ pub mod editor;
 use std::collections::HashMap;
 use kelvin_engine::action::{BoundAction, find_action};
 use rune::{KeyPlatform, Keybind};
-pub use chord::kicad_chord;
-pub use scope::{Area, Preset, Scope};
-pub use import::command_scope;
+pub use self::{chord::kicad_chord, import::command_scope, scope::{Area, Preset, Scope}};
 pub(super) use import::kicad_hotkeys_of;
 use import::{UserHotkeys, command_of, frame_of};
 pub use lookup::pcb_action_named;
@@ -660,6 +658,7 @@ pub enum Action {
     ComingFromKicad,
     WhatsNew,
     AgentMode,
+    TakeTour,
     BringKicadSettingsAgain,
     ShowFirstRun,
     ConnectAgentOutside,
@@ -1423,6 +1422,7 @@ const ROWS: &[Row] = &[
     Row(Action::Command("pcbnew.EditorControl.EditFpInFpEditor"), "pcbnew.EditorControl.EditFpInFpEditor", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::Command("pcbnew.TableEditor.editTable"), "pcbnew.TableEditor.editTable", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::ComingFromKicad, "kelvin.Shell.comingFromKicad", "Coming from KiCad", "General", Scope::Everywhere, ""),
+    Row(Action::TakeTour, "kelvin.Shell.takeTour", "Take the tour", "General", Scope::Everywhere, ""),
     Row(Action::BringKicadSettingsAgain, "kelvin.Shell.bringKicadSettingsAgain", "Bring in KiCad settings again", "General", Scope::Everywhere, ""),
     Row(Action::ShowFirstRun, "kelvin.Shell.showFirstRun", "Show the first run screen", "General", Scope::Everywhere, ""),
     Row(Action::TurnAiOn, "kelvin.Shell.enableAi", "Turn AI on", "General", Scope::Everywhere, ""),

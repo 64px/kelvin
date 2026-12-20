@@ -1,3 +1,4 @@
+mod dial;
 mod view;
 #[cfg(test)]
 mod tests;
@@ -35,6 +36,7 @@ pub struct Item {
     pub title: String,
     pub sentence: String,
     pub action: String,
+    pub button: String,
     pub focus: Option<String>,
     pub view: Option<String>,
 }
@@ -121,6 +123,9 @@ pub(crate) enum Notice {
 }
 
 pub(crate) struct Held {
+    rotation: bool,
+    optimized: bool,
+    angle: i16,
     snap: bool,
     restore: u8,
     offset: Live<f32>,
@@ -130,7 +135,7 @@ pub(crate) struct Held {
 
 impl Default for Held {
     fn default() -> Self {
-        Held { snap: false, restore: 0, offset: Live::new(0.0), thumb: Live::new([0.0; 2]), shown: Live::new(0.0) }
+        Held { rotation: false, optimized: false, angle: 30, snap: false, restore: 0, offset: Live::new(0.0), thumb: Live::new([0.0; 2]), shown: Live::new(0.0) }
     }
 }
 

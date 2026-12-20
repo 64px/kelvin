@@ -157,7 +157,7 @@ pub fn row_rect(at: PointerEvent, width: f32) -> [f32; 4] {
 }
 
 pub fn marker_menu(s: &mut State, id: u32, row: [f32; 4]) {
-    let Some(subject) = s.checks.subject(id) else { return };
+    let Some(subject) = s.checks.subject(id).filter(|_| s.tour.is_none()) else { return };
     s.ui.selected_violation = Some(id);
     let mut rows = Vec::new();
     let picked = if s.checks.picked.contains(&id) { s.checks.picked.clone() } else { Vec::new() };

@@ -26,7 +26,7 @@ pub(super) struct Facts {
 
 fn facts(s: &State) -> Facts {
     Facts {
-        ai: s.ui.ai,
+        ai: crate::ai_switch::on(s),
         first_run: s.first_run.is_some(),
         proposal: s.doc.agent.proposal.is_some(),
         open: s.agent_bar.open,
@@ -54,6 +54,8 @@ pub(super) fn line_of(f: Facts) -> Line {
 }
 
 pub(super) fn of(s: &State) -> Line {
+    if s.reviewing_sample() { return Line::Review; }
+    if s.tour_agent_intro() && s.agent_bar.open { return Line::Ask; }
     line_of(facts(s))
 }
 

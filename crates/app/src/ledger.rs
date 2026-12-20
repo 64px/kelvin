@@ -7,9 +7,15 @@ use serde_json::{Value, json};
 
 use crate::update_notice::{remember_in, section};
 
+#[derive(Debug)]
 pub enum Hint {
     Shown,
     Acted,
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static RECORDED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 pub enum Event {
@@ -97,6 +103,10 @@ fn now_ms() -> u64 {
 }
 
 pub fn record(event: Event) {
+    #[cfg(test)]
+    if let Event::Hint { id, shown_or_acted } = &event {
+        RECORDED.with(|log| log.borrow_mut().push(format!("{id}:{shown_or_acted:?}")));
+    }
     if crate::dialogs::session_only() {
         return;
     }

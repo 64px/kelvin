@@ -27,6 +27,7 @@ pub(super) use autoroute::{apply_autoroute, commit_routes};
 mod inspector;
 mod loan;
 mod scenes;
+mod tour;
 mod worker;
 #[cfg(test)]
 mod action_tests;
@@ -35,6 +36,8 @@ mod worker_tests;
 
 pub use autoroute::{AutorouteRun, finish_by_hand, finished, forget as forget_autoroute, hand_over, stop as stop_autoroute, take as take_autoroute};
 pub use inspector::inspector;
+use tour::off_tour_pad;
+pub use tour::{tour_fix_at, tour_head_at, tour_move_to};
 pub use loan::{give_back_now, keep_warm, run_pending_move, take_moved};
 use loan::{Waiting, cancel_lent, deferred, fix_lent, forget_ended, lent, send_move, start_lent, wait};
 pub use scenes::{pair_dimensions_scene, scene, settings_scene, unrouted_pad};
@@ -184,6 +187,9 @@ pub fn start(s: &mut State, diff_pair: bool) {
     if s.refused_while_autorouting() {
         return;
     }
+    if !s.tour_may_route() {
+        return;
+    }
     if !matches!(s.tools.active, Some(Active::Route(_))) {
         super::end_active(s);
         s.tools.select.cancel();
@@ -194,6 +200,9 @@ pub fn start(s: &mut State, diff_pair: bool) {
     }
     if let Some(r) = route(s) {
         r.diff_pair = diff_pair;
+    }
+    if s.tour.is_some() {
+        return;
     }
     if let Some(point) = s.ui.pointer {
         moved(s, point, Mods::default());
@@ -270,6 +279,9 @@ fn advance(s: &mut State) {
             s.doc.active_layer = layer;
         }
         begin(s);
+        if route(s).is_some_and(|r| r.starting.is_some()) {
+            return;
+        }
         if route(s).is_some_and(|r| r.routing) {
             if from_end {
                 step(s, "route.continue_from_end", json!({}));
@@ -378,6 +390,9 @@ pub fn break_at(s: &mut State, id: Kiid, point: [f32; 2]) {
 }
 
 pub fn drag(s: &mut State, point: [f32; 2], free_angle: bool) -> bool {
+    if s.tour.is_some() {
+        return false;
+    }
     if !matches!(s.ui.view, super::super::View::Board) || s.engine.is_none() || s.tools.active.as_ref().is_some_and(|active| super::same_tool(active, "route")) {
         return false;
     }
@@ -808,6 +823,9 @@ fn begin(s: &mut State) {
 }
 
 pub fn prime(s: &mut State, point: [f32; 2], mods: Mods) {
+    if off_tour_pad(s, point) {
+        return;
+    }
     if lent(s) {
         wait(s, Waiting::Prime(point, mods));
         return;
@@ -820,6 +838,9 @@ pub fn prime(s: &mut State, point: [f32; 2], mods: Mods) {
 }
 
 pub fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
+    if s.tour_keyboard_holds(point) {
+        return false;
+    }
     moved_to(s, point, mods, true)
 }
 
@@ -872,8 +893,9 @@ pub(super) fn reshade(s: &mut State) {
 }
 
 pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
+    let clicks = if s.tour.is_some() { 1 } else { d.clicks };
     match d.phase {
-        Phase::Down => {}
+        Phase::Down => s.tour_pointer_takes_over(),
         Phase::Move => {
             moved(s, [d.x, d.y], mods);
         }
@@ -882,8 +904,9 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
                 cancel(s);
             }
         }
+        Phase::Up if off_tour_pad(s, [d.x, d.y]) => {}
         Phase::Up if lent(s) => wait(s, Waiting::Release(*d, mods)),
-        Phase::Up if fix_lent(s, [d.x, d.y], mods, d.clicks) => {}
+        Phase::Up if fix_lent(s, [d.x, d.y], mods, clicks) => {}
         Phase::Up => {
             moved_to(s, [d.x, d.y], mods, false);
             let Some(r) = route(s) else { return };
@@ -894,7 +917,7 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
                 }
             } else if !r.routing {
                 begin(s);
-            } else if d.clicks >= 2 {
+            } else if clicks >= 2 {
                 step(s, "route.finish", json!({}));
             } else {
                 step(s, "route.fix", json!({ "at": at(s, cursor) }));
@@ -948,7 +971,7 @@ pub fn board_installed(s: &mut State, settled: bool) {
 }
 
 mod overlay;
-pub use overlay::overlay;
+pub use overlay::{overlay, tour_rim};
 
 #[cfg(test)]
 mod settings_tests;

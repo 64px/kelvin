@@ -9,6 +9,8 @@ pub const SLOW: Spring = Spring::new(0.17, 0.0);
 pub const TIP_DELAY: f64 = 0.45;
 pub const RING_SECS: f32 = 0.26;
 pub const RING: Curve = Curve::tween(RING_SECS, Easing::EASE_OUT);
+pub const TOUR_REVEAL_SECS: f32 = 0.32;
+pub const TOUR_REVEAL: Curve = Curve::tween(TOUR_REVEAL_SECS, Easing::cubic(0.32, 0.0, 0.68, 1.0));
 
 pub const BUSY_AFTER: f64 = 0.1;
 pub const TIP_ENTER: f64 = 0.08;

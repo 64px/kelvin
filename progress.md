@@ -1,5 +1,63 @@
 # Progress
 
+## 2026-12-20 · Tour and What’s New on main for 0.2.1
+
+What’s New opens with Optimize Tracks. Compare a 15.33 mm detour with the 12.70 mm replacement. Rotation is the second interactive preview. Commands appear only where they can run. The manual and release content match the new controls. Selecting a proposed track now highlights its own segment even when a fresh draft assigns new IDs. The workspace version is unchanged.
+
+The ad hoc signed preview at ~/kelvin-build/discovery021/agent-tour/mac/Kelvin.app includes the tour on try-021. Open the agent bar with ⌘J or the sparkle, run a local Review example, inspect the copper, then use ⌘K to preview Optimize tracks and verify the result in Checks. The first screen also offers the layout walkthrough. AI off starts on the layout path. The permanent practice action is gone. The merge includes try-021 through 943b2a4d9. The preview version override stays in its worktree. What’s New selects the 0.2.1 content when built for 0.2.1.
+
+On the merged tree the locked workspace check for all targets and the app build passed with the approved Cargo fallback. Focused app tests passed 186, failed 0 and skipped one release timing test. The generated manual test passed 1/1. Headless Mac replays of agent-keys.json, agent-pointer.json and board-search.json each ended with 0 DRC errors, 0 warnings and 5 ignored.
+
+Inspected intro.png, bar.png, review.png, palette.png, done.png, end.png, layout.png, routing.png, manual.png and news.png in ~/kelvin-build/discovery021/integrated/before-split. All ten matched the final integrated PNGs byte for byte. Grade A for the 960×640 keyboard and pointer walkthroughs in light and dark and the 1440×900 What’s New scene in light.
+
+The integration check found three files over their limits. Moved the practice agent handlers to attach/practice.rs and the route helpers to tools/route/tour.rs. The file-size, dup-fn and comments checks now pass. The Run DRC button uses Kelvin’s standard weights and the route readout uses the spacing scale.
+
+The theme check still fails with 11 grouped problems. Compared with expert/theme-main.log, integrated/theme-check.log adds frame-thread warnings for agent session locks, the synchronous tour loader path, two connectivity queries and scratch files. The interactive loader extracts the example on a worker. Connectivity results are cached per revision. No scan budgets changed. Native window restoration, draft focus, timing and full release checks remain open.
+
+Before integration, verified 31/31 focused tests on main, 159 passed and one release timing test ignored in the agent preview and 1/1 generated manual test. Used the documented Cargo fallback after Blaze failed on ARM NEON and CGRect bindings. Headless pointer, keyboard and Search replays each finished with 0 DRC errors, 0 warnings and 5 ignored. No live agent, native window session or full release run.
+
+Inspected ~/kelvin-build/discovery021/whats-new-list-before.png and expert/{news,review}-{1440x900,960x640}-{light,dark}.png, pkg-news.png, pkg-rotated.png, search.png and searchdone.png under ~/kelvin-build/discovery021. Review grade A. News grade A at full size and B at 960x640 for a partly visible row at the scroll edge. The theme checks still report 11 existing findings on main and 12 on try-021, down from 14 and 15. See expert/theme-main.log and expert/theme.log for attach colours, button states, spacing, angle formatting and frame-thread work.
+
+## 2026-12-20 · Open the agent bar and review a route
+
+The current preview is ~/kelvin-build/discovery021/agent-tour/mac/Kelvin.app on try-021. Help → Take the tour opens the board. The mapped agent shortcut (⌘J on Mac), the clickable keycaps and the highlighted sparkle all open the agent bar. Return or the arrow runs a fixed local request in Review mode. No provider or listener starts. Inspect three segments and the DRC impact, accept, open Search with ⌘K, preview Optimize tracks and rerun Checks. Layout tour remains available on the first screen. AI off starts on the schematic and hides the agent bar.
+
+Headless Mac evidence under ~/kelvin-build/discovery021/agent-tour. Before, ⌘J left the tour on the schematic (before.png). The updated test failed on the old build because the shortcut was blocked (red.log). Now 159 passed, 0 failed, 1 release timing test ignored (tests.log). Replayed tools/motion/tour/agent-keys.json and agent-pointer.json from the packaged welcome screen. Both paths and the manual board replay ended with 0 errors and 0 warnings. Escape closed the sample and restored its cue. The layout switch, cross-probe and AI-off paths were checked separately.
+
+Inspected intro.png, bar.png, review.png, full.png, ask.png, edits.png, optimize.png, palette.png, optimized.png, done.png, off.png and escape.png. Grade A at 960×640 and 1440×900 in light and dark. The theme check is identical to the preceding 12 findings. Ad hoc signature verified. Used the documented Cargo fallback for the ARM and CGRect failures. Native focus, restoration, timing and release integration remain open. No installer or release published.
+
+## 2026-12-20 · Board layout and guided palette
+
+The previous preview was ~/kelvin-build/discovery021/board-tour/mac/Kelvin.app on try-021. Help → Take the tour opens the schematic without a proposal. Search for @R1 and follow the selection to Board. Search for drc, inspect the missing connection in Checks, route between the pads and compare the old and new results. Review & optimize is optional at the start. Its palette marks Optimize tracks independently of the keyboard selection. The tour uses the actual keymap and a temporary copy. Nothing was installed or published.
+
+Evidence in ~/kelvin-build/discovery021/board-tour. Before images old-start.png and old-panel.png show the proposal-first path and the staggered metadata column. Replayed tools/motion/tour/board-search.json, board-pointer-small.json, choose-review.json and the review scripts with the packaged app. The pointer path selected the actual finding and used Route on the pad’s context menu. The keyboard path used the tour’s route actions. Both moved from one error to zero errors, zero warnings and five ignored. Arrow-down moved the selection to Run DRC and left the copper cue on Optimize tracks.
+
+Inspected launch.png, new-start.png, search-part.png, probe-dark.png, drc.png, found.png, selected.png, narrowmenu.png, placing.png, stale.png, pointerend.png, manual.png, agency.png, handoff.png, typed.png, hovered.png and review-small.png. Grade A for the tour and palette in the headless Mac build at 960×640 and 1440×900 in both themes. When issue detail is open, only the outline marks Run DRC so no arrow touches Delete marker.
+
+The regression test failed with the former automatic proposal restored (red.log). 157 passed, 0 failed and one release-only timing test ignored after the fix (tests.log). The theme scan has the same 12 findings as the prior preview. Ad hoc signature verified. Used the documented Cargo fallback for the ARM and CGRect failures. Native focus, window restoration, timing and release integration remain open.
+
+
+## 2026-12-20 · Guided controls and command palette
+
+The previous preview was ~/kelvin-build/discovery021/guided/mac/Kelvin.app. Help → Take the tour starts a local proposal. A copper arrow and outline point to the review bar. The outline follows the middle segment, the eye, Search and Checks. Accepting the proposal now leads through the real command palette. Press the mapped shortcut or click its keycaps. Browse commands (>), parts (@) and nets (#), or preview Optimize tracks on R1 → D1. The schematic keeps the net highlighted and shows the key to return to Board. The finish screen shows the agent bar shortcut when available.
+
+Headless evidence in ~/kelvin-build/discovery021/guided. Replayed tools/motion/tour/review*.json from the signed package. Verified one cue at each of seven targets and none over the palette or after the tour. Pointer, keyboard, typed Search and filter replays ended with 0 errors, 0 warnings and 5 ignored. Escape restored the Search cue. The eye worked with the list expanded. Rejection and Leave returned to Projects. The first arrow render clipped at the bottom. Corrected its anchor and checked both sizes.
+
+Inspected pre.png, before.png, launch.png, arrow.png, edits.png, visible.png, noclose.png, batch.png, shortcut.png, panel.png, early.png, at.png, hash.png, prefix.png, cross.png, escape.png, darkkey.png, darkpanel.png, drc.png, kbd.png and leave.png. Grade A for the guided controls and palette in light and dark at 960×640 and 1440×900. 157 tests passed, 0 failed, 1 release timing test ignored (tests.log). The 12 theme findings are identical to the prior preview (theme.log). Used the existing Cargo fallback after the ARM NEON and CGRect failures. Native restoration, focus, timing and release integration remain open. No installer or release published.
+
+## 2026-12-20 · Tour for experienced KiCad users
+
+Take the tour now opens directly on the board with a local three-edit proposal. Inspect any segment and its DRC impact in Kelvin’s review bar. Accept, reject, compare the original copper, or undo the whole batch. Optimize Tracks works from Search and previews the change on the same net. The full DRC stays separate from the local comparison. The saved design, live agents and trust settings stay outside the temporary project. Manual routing is optional after rejection. The previous schematic walkthrough is no longer the default.
+
+What’s New leads with the same 15.33 mm to 12.70 mm example. Rotation is a second interactive preview. The release sheet and the change that maps draft track IDs to proposed geometry are also in the main worktree. At that checkpoint the tour was still separate on try-021.
+
+The Mac preview is ~/kelvin-build/discovery021/expert/mac/Kelvin.app. The ad hoc signature passed codesign --verify --deep --strict. No installer or release was published. Used the documented Cargo fallback after the Blaze ARM and CGRect failures. This preview uses release dependencies and an unoptimized app binary. The numbers below come from the running headless app and test binary, not a native window session.
+
+- Reviewed launch.png from the packaged app via Search, plus review-{1440x900,960x640}-{light,dark}.png and news-{1440x900,960x640}-{light,dark}.png under ~/kelvin-build/discovery021/expert. Review grade A. Both modes keep the selected segment visible above the expanded list. News grade A at full size and B at the small scroll edge.
+- Replayed tools/motion/tour/review*.json. Inspected e1.png through e9.png, last-detail.png, last-verify.png, last-end.png, keys-last.png, search.png, fromsearch.png, searchdone.png, pkg-done.png, pkg-reject.png, pkg-exit.png, pkg-news.png and pkg-rotated.png. Selecting the second edit highlights only the middle segment. Hiding the overlay reveals the unedited board. A 15.33 mm detour became 12.70 mm in two collinear segments. The first replay stalled because it assumed one segment. The guide now measures the route. Pointer, keyboard and command search reached 0 errors, 0 warnings, 5 ignored. Reject kept the existing route. Undo restored the detour, then the open net.
+- The test for a proposal opened from Search initially failed on the obsolete schematic expectation. It now checks separate segment identities, zero copper before approval, exact accepted length and one undo with and without an open project. Removing the ownership fix failed the new assertion (mutation.log). Restoring it passed all 94 focused tests (tests.log). The final Search footer copy was verified in the packaged replay. Manual generation test passed 1/1.
+- Theme gate unchanged from the preceding preview at 12 failures. See theme.log. The prior native restoration, draft focus and timing checks in docs/progress/021-tour.md remain open. No live external agent was used. The local example deliberately sends nothing.
+
 ## 2026-12-17 · Mac installer
 
 The disk image now opens in Finder with Kelvin on the left and Applications on the right. The background uses the site wordmark, a copper trace and one drag instruction. Verified the 680 × 442 window with the path bar visible on macOS 27.0.1 and checked the 1× and 2× artwork. The mounted app matches the signed 0.2.0 bundle. Apple notarized the disk image. Downloaded the replacement from GitHub, verified SHA256SUMS and Gatekeeper, and compared all 16,181 files after copying the app. The release tag stayed at 4a1a8266d.

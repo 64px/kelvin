@@ -50,5 +50,5 @@ pub fn inspector(s: &State) -> Option<El> {
         }
         rows.push(Cut::Middle.text(lines.model.clone()).font(ty::MICRO).color(c.ink_muted).h(ROW));
     }
-    Some(col().key("route-inspector").gap(crate::theme::step::HALF).children(rows))
+    Some(col().key("route-inspector").px(crate::theme::step::S3).gap(crate::theme::step::HALF).children(rows))
 }

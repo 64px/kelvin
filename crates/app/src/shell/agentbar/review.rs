@@ -3,6 +3,7 @@ use rune::{El, ScrollSpec, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
 use super::super::State;
+use super::super::tour::Cue;
 use super::super::attach::Pending;
 use super::super::chrome::Cut;
 use super::super::ghost_diff::fields::Edit;
@@ -53,6 +54,9 @@ fn author_like(s: &State, author: &str) -> Option<Like> {
 
 pub(super) fn edit_lines(s: &State) -> Vec<String> {
     let Some(proposal) = s.doc.agent.proposal.as_ref() else { return Vec::new() };
+    if let Some(lines) = s.sample_edits() {
+        return lines;
+    }
     match s.agents.pending.as_ref().map(|pending| (&pending.change, &pending.asked)) {
         Some((Change::Calls(calls), asked)) => {
             let shown = if asked.len() == calls.len() { asked } else { calls };
@@ -72,6 +76,9 @@ pub fn preview_hidden(s: &State) -> bool {
 
 fn toggle_preview(s: &mut State) {
     let Some(key) = s.agents.pending.as_ref().map(preview_key) else { return };
+    if preview_hidden(s) && let Some(tour) = &mut s.tour {
+        tour.compared = true;
+    }
     s.agent_bar.preview_off = if s.agent_bar.preview_off == Some(key) { None } else { Some(key) };
 }
 
@@ -141,6 +148,7 @@ pub(super) fn bar_row(s: &State, width: f32, compact: bool) -> El {
                 .label(words.clone()).help(words)
         }))
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(c.ink_muted))
+        .children(Cue::Summary.mark(s))
         .on_press(|s: &mut State| toggle_menu(s, Menu::Edits));
     let eye = previewable(s).then(|| {
         soft(c, "agent-preview", if hidden { "Show the change on the design" } else { "Hide the change on the design" })
@@ -148,6 +156,7 @@ pub(super) fn bar_row(s: &State, width: f32, compact: bool) -> El {
             .justify_center()
             .help(if hidden { "Show the change on the design" } else { "Hide the change on the design" })
             .child(icon(if hidden { &glyphs::EYE_OFF } else { &glyphs::EYE }, 16.0).color(if hidden { c.ink_muted } else { c.ink }))
+            .children(Cue::Eye.mark(s))
             .on_press(toggle_preview)
     });
     let reject = action_button(s, "agent-reject", if stale.is_some() { "Dismiss" } else if operation { "Don't allow" } else { "Reject" }, Action::RejectProposal, false, compact);
@@ -223,6 +232,7 @@ pub(super) fn details(s: &State, width: f32, room: f32) -> Option<El> {
         let chosen = count > 1 && index == at;
         let words = if index < files { text(line.clone()).font(ty::MONO).color(c.ink).wrap() } else { text(line.clone()).font(ty::LABEL).color(c.ink).wrap() };
         let entry = row().key(format!("agent-edit-{index}")).gap(8.0).items_start().px(8.0).py(4.0).radius(radius::ROW).fill(if chosen { c.selected_wash } else { c.panel.alpha(0.0) }).children((count > 1).then(|| text(format!("{}", index + 1)).font(ty::FIGURE).color(c.ink_muted).w(18.0).min_w(18.0))).child(words.grow(1.0).min_w(0.0));
+        let entry = if index == 1 { entry.children(Cue::Segment.mark(s)) } else { entry };
         body = body.child(if count > 1 { entry.hover(c.hover).press(c.pressed).focusable(true).role("button").label(format!("Edit {} of {count}: {line}", index + 1)).on_press(move |s: &mut State| s.agent_bar.edit_at = index) } else { entry });
     }
     if let (Some(ghost), None) = (ghost, stale.as_ref()) {
@@ -236,7 +246,7 @@ pub(super) fn details(s: &State, width: f32, room: f32) -> Option<El> {
         }
     }
     let nothing = stale.is_none() && !previewable(s) && ghost.is_none_or(|ghost| ghost.fields.is_empty()) && kind(s) == Kind::Edits && s.agents.ghost_job.is_none() && s.agents.proposing.is_none();
-    let author = format!("Proposal from {}", proposal.author);
+    let author = if s.reviewing_sample() { "Local example · F.Cu".into() } else { format!("Proposal from {}", proposal.author) };
     let head = row()
         .gap(8.0)
         .items_center()

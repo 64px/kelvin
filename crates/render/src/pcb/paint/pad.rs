@@ -709,7 +709,8 @@ impl Painter<'_> {
             }
             let chars = super::track::printable_char_count(&pad_number).max(3) as f64;
             let tsize = ((1.5 * padsize.0 / chars).min(size) * 0.85).min(size);
-            self.bitmap_text(&pad_number, at(-y_num), angle, tsize, tsize * 0.9 / 6.0, true, Some(under.0));
+            let halo = if self.st.display.pad_keyline { netname_layer(under.0) } else { under.0 };
+            self.bitmap_text(&pad_number, at(-y_num), angle, tsize, tsize * 0.9 / 6.0, true, Some(halo));
         }
     }
 

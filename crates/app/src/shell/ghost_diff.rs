@@ -302,7 +302,7 @@ pub fn of_calls(engine: &mut Engine, calls: &[Call], asked: &[Call], waker: Opti
     let mut ghost = compose(&diff, &board_name, &before, &after, engine.revision());
     let modified: Vec<Kiid> = diff.modified.iter().filter_map(|change| Kiid::parse(&change.id)).collect();
     ghost.fields = fields::changes(&modified, &fields::read(engine.design(), &modified.iter().copied().collect()), &fields_after);
-    ghost.owners = owners_of(engine, calls, &diff);
+    ghost.owners = track_owners(calls, &ghost).or_else(|| owners_of(engine, calls, &diff));
     match ghost.bounds() {
         Some(bounds) => {
             let jobs = drc_jobs(engine, calls, bounds);
@@ -335,6 +335,24 @@ pub fn of_calls(engine: &mut Engine, calls: &[Call], asked: &[Call], waker: Opti
 
 fn ids_in(diff: &Diff) -> impl Iterator<Item = Kiid> + '_ {
     diff.added.iter().chain(&diff.modified).chain(&diff.removed).filter_map(|change| Kiid::parse(&change.id))
+}
+
+fn track_owners(calls: &[Call], ghost: &Ghost) -> Option<Vec<HashSet<Kiid>>> {
+    if calls.len() < 2 || calls.len() != ghost.added.len() || calls.iter().any(|call| call.command != "board.add_track") {
+        return None;
+    }
+    let mut tracks = HashMap::new();
+    for (piece, id) in ghost.added.iter().zip(&ghost.ids.added) {
+        let [Mark::Stroke { a, b, .. }] = piece.marks.as_slice() else { return None };
+        if tracks.insert((piece.layer.as_str(), [a.x, a.y], [b.x, b.y]), *id).is_some() {
+            return None;
+        }
+    }
+    calls.iter().map(|call| {
+        let point = |name: &str| serde_json::from_value::<[i32; 2]>(call.args[name].clone()).ok();
+        let key = (call.args["layer"].as_str()?, point("start")?, point("end")?);
+        Some(HashSet::from([tracks.remove(&key)?]))
+    }).collect()
 }
 
 fn owners_of(engine: &mut Engine, calls: &[Call], batch: &Diff) -> Option<Vec<HashSet<Kiid>>> {
@@ -604,7 +622,17 @@ pub fn overlay(s: &State) -> Vec<El> {
             .filter(|(_, id)| owned.contains(*id))
             .map(|(piece, _)| piece)
             .collect();
-        shape = lit.iter().fold(shape, |shape, piece| lit_frame(s, shape, piece, c.panel, c.ink));
+        for piece in lit {
+            match piece.marks.as_slice() {
+                [Mark::Stroke { a, b, width }] => {
+                    let (from, to) = (to_screen(s, *a), to_screen(s, *b));
+                    let size = (*width as f32 * s.canvases[super::BOARD].points_per_nm as f32).max(OUTLINE);
+                    shape = shape.line(from, to, size + 4.0, LineCap::Round, c.panel)
+                        .line(from, to, size, LineCap::Round, c.accent);
+                }
+                _ => shape = lit_frame(s, shape, piece, c.panel, c.ink),
+            }
+        }
     }
     let mut out = vec![canvas(shape).key("ghost-diff").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(motion::at_once())];
     for (k, (was, now)) in ghost.moved.iter().enumerate() {

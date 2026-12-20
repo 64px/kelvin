@@ -1,7 +1,7 @@
 use super::{Frame, SPLIT_MIN_CANVAS_W, State, View, split};
 use crate::shell::{frame, tools};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Offset {
     center: [f64; 2],
     zoom: f64,
@@ -90,6 +90,10 @@ pub(super) fn preserve(s: &mut State, previous: Frame) {
         };
         let canvas = &mut s.canvases[index];
         if canvas.viewport()[0] <= 0.0 {
+            continue;
+        }
+        if canvas.pinned() {
+            canvas.set_viewport([f64::from(next[2]), f64::from(next[3])]);
             continue;
         }
         let zoom = canvas.points_per_nm;

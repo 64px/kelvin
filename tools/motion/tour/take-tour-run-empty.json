@@ -1,0 +1,18 @@
+[
+  {
+    "t": 0.5,
+    "type": "key",
+    "name": "k",
+    "cmd": true
+  },
+  {
+    "t": 1.0,
+    "type": "type",
+    "text": "tour"
+  },
+  {
+    "t": 1.6,
+    "type": "key",
+    "name": "Enter"
+  }
+]

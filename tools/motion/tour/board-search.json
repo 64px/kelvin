@@ -1,0 +1,13 @@
+[
+ {"t":1.0,"type":"key","name":"k","cmd":true},
+ {"t":1.6,"type":"type","text":"@R1"},
+ {"t":2.1,"type":"key","name":"Enter"},
+ {"t":3.0,"type":"key","name":"1","cmd":true},
+ {"t":3.9,"type":"key","name":"k","cmd":true},
+ {"t":4.6,"type":"type","text":"drc"},
+ {"t":5.3,"type":"key","name":"Enter"},
+ {"t":7.4,"type":"key","name":"Enter"},
+ {"t":8.6,"type":"key","name":"Enter"},
+ {"t":9.6,"type":"key","name":"Enter"},
+ {"t":10.8,"type":"key","name":"Enter"}
+]

@@ -89,6 +89,11 @@ pub(crate) fn installed(s: &mut State, elapsed: f64) {
         s.fit(View::Board, open.animate);
         opened(s, &name, press_to_live_board_ms, footprints, layers, open.imported);
     }
+    crate::shell::tour::arm_invitation(s);
+}
+
+pub(crate) fn settled(s: &State) -> bool {
+    s.receipt.old_format.is_none()
 }
 
 pub(crate) fn opened(s: &mut State, name: &str, ms: u64, footprints: usize, layers: i32, imported: Option<(String, usize, bool)>) {

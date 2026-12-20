@@ -189,6 +189,22 @@ fn input(s: &State) -> El {
     col().key("agent-field").grow(1.0).min_w(0.0).min_h(SEG_H).justify_center().child(auto_grow(field, 1, INPUT_LINES))
 }
 
+fn example_row(s: &State) -> El {
+    let c = &s.theme.c;
+    let send = soft(c, "agent-send", "Preview the local routing example")
+        .w(SEG_H).justify_center().fill(c.ink).autofocus()
+        .help("Preview the local routing example")
+        .child(icon(&glyph::SEND, 16.0).color(c.panel))
+        .children(super::super::tour::Cue::Send.mark(s))
+        .on_press_tx(super::super::tour::review_example);
+    row().items_center().gap(space::ROW_PAD)
+        .child(el().size(SEG_H, SEG_H).center().child(mark_icon(c, None, 16.0)))
+        .child(Cut::Tail.text("Route R1.2 to D1.2 on F.Cu.").font(ty::BODY).color(c.ink).grow(1.0).min_w(0.0))
+        .child(icon(&glyph::ACCESS, 14.0).color(c.ink_muted))
+        .child(text(mode_name(AgentMode::Review)).font(ty::LABEL).color(c.ink))
+        .child(send)
+}
+
 fn ask_row(s: &State, compact: bool) -> El {
     let c = &s.theme.c;
     row().gap(4.0).items_end().child(mark_button(s)).child(divider(c).mb(crate::theme::step::S1H)).child(input(s)).child(mode_button(s, compact)).child(send_button(s))
@@ -256,6 +272,7 @@ pub(super) fn line_view(s: &State, line: super::Line, width: f32) -> Option<El> 
     let inner = match line {
         super::Line::Off => return None,
         super::Line::Review => return Some(super::review::bar_row(s, width, compact)),
+        super::Line::Ask if s.tour_agent_intro() => example_row(s),
         super::Line::Ask => ask_row(s, compact),
         super::Line::Working => working_row(s, compact),
         super::Line::NoProject | super::Line::Opening | super::Line::NoAgent => notice_row(s, line),

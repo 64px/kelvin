@@ -565,6 +565,9 @@ pub fn length_text(nm: i64, units: Units) -> String {
 
 impl State {
     pub fn switch_project(&mut self, path: Option<PathBuf>) {
+        if self.tour.is_some() {
+            return;
+        }
         self.kill_plugin_processes();
         let mut fresh = State::blank();
         super::workspace::hand_app_to(self, &mut fresh);

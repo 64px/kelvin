@@ -64,7 +64,13 @@ pub(super) fn stand_in_agent(s: &mut State, folder: &str, present: bool) {
     let bin = base.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     if present {
-        std::fs::write(bin.join(if cfg!(windows) { "claude.cmd" } else { "claude" }), "").unwrap();
+        let path = bin.join(if cfg!(windows) { "claude.cmd" } else { "claude" });
+        std::fs::write(&path, "").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
     }
     s.agent_bar.home = Some(crate::shell::agentbar::Home::in_folder(&base, vec![bin], None));
 }
@@ -195,7 +201,7 @@ fn see_whats_new_opens_a_card_beside_the_board_and_the_board_stays_usable() {
 }
 
 #[test]
-fn the_card_fits_above_the_palette_scrolls_when_it_must_and_shows_the_count() {
+fn the_card_fits_above_the_palette_and_scrolls_when_it_must() {
     for (width, height) in [(1440.0, 900.0), (960.0, 640.0)] {
         let rt = board_with_the_list((width, height));
         let card = rect_of(&rt, "whats-new-card");
@@ -210,7 +216,7 @@ fn the_card_fits_above_the_palette_scrolls_when_it_must_and_shows_the_count() {
 }
 
 #[test]
-fn an_item_that_cannot_run_is_greyed_with_its_reason_and_pressing_it_changes_nothing() {
+fn unavailable_actions_keep_the_release_notes_and_offer_only_the_example() {
     let s = &mut State::blank();
     s.install(open::open(Path::new(pic_project()), s.look(), None).unwrap());
     s.ui.ai = true;
@@ -232,27 +238,32 @@ fn an_item_that_cannot_run_is_greyed_with_its_reason_and_pressing_it_changes_not
     assert_eq!(view::unavailable(s, item("trusted-agent")).as_deref(), Some("Finish reviewing the agent's edits first."), "Trusted cannot open during a review");
     s.doc.agent.proposal = None;
     s.set_view(View::Footprint);
-    assert_eq!(view::unavailable(s, item("auto-pan")).as_deref(), Some("The board editor does this."), "the footprint editor shares the board scope but cannot route");
-    assert_eq!(view::unavailable(s, item("pad-exits")).as_deref(), Some("The board editor does this."));
+    assert_eq!(view::unavailable(s, item("auto-pan")).as_deref(), Some("Open a board to use this command."), "the footprint editor shares the board scope but cannot route");
+    assert_eq!(view::unavailable(s, item("pad-exits")).as_deref(), Some("Open a board to use this command."));
     s.set_view(View::Schematic);
-    assert_eq!(view::unavailable(s, item("auto-pan")).as_deref(), Some("The board editor does this."));
-    assert_eq!(view::unavailable(s, item("optimize-tracks")).as_deref(), Some("The board editor does this."));
-    assert_eq!(view::unavailable(s, item("pad-exits")).as_deref(), Some("The board editor does this."));
+    assert_eq!(view::unavailable(s, item("auto-pan")).as_deref(), Some("Open a board to use this command."));
+    assert_eq!(view::unavailable(s, item("optimize-tracks")).as_deref(), Some("Open a board to use this command."));
+    assert_eq!(view::unavailable(s, item("pad-exits")).as_deref(), Some("Open a board to use this command."));
     assert_eq!(view::unavailable(s, item("manual")), None);
 
     let mut rt = board_with_the_list((1440.0, 900.0));
-    press(&mut rt, "whats-new-try-rotate-by-angle");
-    assert!(rt.find("whats-new-card").is_some(), "a greyed Try it leaves the list open");
-    assert!(rt.find("rotate-card").is_none(), "and runs nothing");
+    assert!(rt.find("whats-new-try-rotate-by-angle").is_none());
+    let revision = rt.state.engine.as_ref().unwrap().revision();
+    press(&mut rt, "preview-after");
+    press(&mut rt, "preview-rotate-by-angle");
+    press(&mut rt, "preview-angle-45");
+    assert!(rt.find("whats-new-item-rotate-by-angle").is_some());
+    assert_eq!(rt.state.engine.as_ref().unwrap().revision(), revision, "the example does not edit the open project");
+    assert!(rt.find("rotate-card").is_none());
 }
 
 #[test]
 fn each_item_points_at_its_own_command() {
     let expected: [(&str, Resolved, Option<&str>); 9] = [
+        ("optimize-tracks", Resolved::Engine("board.optimize_tracks"), None),
         ("rotate-by-angle", Resolved::Keymap(Action::Command("kelvin.Edit.rotateByAngle")), None),
         ("auto-pan", Resolved::Keymap(Action::RouteSingleTrack), None),
         ("pad-exits", Resolved::Keymap(Action::RouteSettings), Some("arg-orthogonal_pad_entry")),
-        ("optimize-tracks", Resolved::Engine("board.optimize_tracks"), None),
         ("fabrication-notes", Resolved::Plugin("fab-bundle".to_owned()), None),
         ("trusted-agent", Resolved::Keymap(Action::AgentMode), Some("agent-mode-trusted")),
         ("manual", Resolved::Keymap(Action::GettingStarted), None),

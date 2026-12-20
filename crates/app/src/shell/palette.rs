@@ -151,7 +151,11 @@ fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
         aliases: aliases::words(s, &Target::Engine(def.name)),
         meta: ENGINE_META.to_owned(),
     });
-    actions.chain(commands).chain(natives(s)).collect()
+    let mut all: Vec<Runnable> = actions.chain(commands).chain(natives(s)).collect();
+    if s.tour.is_some() {
+        all.retain(|r| super::tour::search::allows(s, &r.target));
+    }
+    all
 }
 
 fn natives(s: &State) -> Vec<Runnable> {
@@ -184,6 +188,9 @@ fn hit(s: &State, r: Runnable, score: i32, matched: Vec<usize>) -> Hit {
 }
 
 fn with_reason(s: &State, mut hit: Hit) -> Hit {
+    if s.tour.is_some() && hit.target == Target::Engine("board.optimize_tracks") {
+        hit.meta = "R1 → D1".into();
+    }
     hit.disabled = disabled(s, &hit.target);
     if let Some(reason) = hit.disabled {
         hit.meta = reason.to_owned();
@@ -379,6 +386,14 @@ fn fuzzy_matched(q: &Query, candidate: &str) -> Vec<usize> {
     matched
 }
 
+fn scope(s: &State) -> (Option<char>, &str) {
+    match scope_of(&s.ui.query.text) {
+        (Some(p @ ('@' | '#' | '>')), q) => (Some(p), q),
+        _ if s.tour.is_some() => (None, s.ui.query.text.trim()),
+        scoped => scoped,
+    }
+}
+
 fn scope_of(query: &str) -> (Option<char>, &str) {
     match query.chars().next() {
         Some(p @ ('>' | '/' | '#' | '@' | '!')) =>(Some(p), query[1..].trim_start()),
@@ -399,7 +414,7 @@ fn best<T>(mut found: Vec<(i32, usize, T)>, limit: usize) -> Vec<(i32, T)> {
 }
 
 pub fn search(s: &State) -> Vec<Group> {
-    let (prefix, q) = scope_of(&s.ui.query.text);
+    let (prefix, q) = scope(s);
     if prefix == Some('/') {
         let mut groups = menubar::groups(s, q);
         for group in &mut groups {
@@ -415,7 +430,7 @@ pub fn search(s: &State) -> Vec<Group> {
     let mut groups = Vec::new();
     let pq = prepared(q);
     let all = if q.is_empty() || wants('>') { runnables(s, in_view) } else { Vec::new() };
-    if wants('>') && !s.ui.ai && (q.eq_ignore_ascii_case("agent") || q.eq_ignore_ascii_case("ai")) {
+    if wants('>') && !s.ui.ai && s.tour.is_none() && (q.eq_ignore_ascii_case("agent") || q.eq_ignore_ascii_case("ai")) {
         let hits = all.into_iter().filter(|r| r.target == Target::Command(Action::TurnAiOn)).map(|r| hit(s, r, 0, Vec::new())).collect();
         return vec![Group { title: "Commands".to_owned(), hits }];
     }
@@ -423,6 +438,13 @@ pub fn search(s: &State) -> Vec<Group> {
         let pick = |targets: &[Target]| -> Vec<Hit> {
             targets.iter().filter_map(|t| all.iter().find(|r| r.target == *t)).map(|r| hit(s, r.clone(), 0, Vec::new())).collect()
         };
+        if s.tour.is_some() {
+            if !super::tour::search::cleanup(s) {
+                return Vec::new();
+            }
+            let hits = pick(&[Target::Engine("board.optimize_tracks"), Target::Command(Action::RunDrc), Target::Command(Action::ViewSchematic)]);
+            return vec![Group { title: "Suggested".into(), hits }];
+        }
         let recent: Vec<Target> = s.palette.recent.iter().filter(|t| !matches!(t, Target::Engine(_))).cloned().collect();
         groups.push(Group { title: "Recent".to_owned(), hits: pick(&recent) });
         let coming = (s.keymap.preset == Preset::Kelvin && !s.palette.saw_kicad_keys).then_some(Action::ComingFromKicad);
@@ -479,7 +501,7 @@ pub fn search(s: &State) -> Vec<Group> {
             .collect();
         groups.push(Group { title: "Nets".to_owned(), hits });
     }
-    if wants('!') {
+    if wants('!') && s.tour.is_none() {
         let hits = s
             .doc
             .violations
@@ -518,7 +540,9 @@ fn part_meta(s: &State, p: &ComponentEntry) -> String {
 
 pub(super) fn verb(s: &State, hit: &Hit) -> String {
     match &hit.target {
+        Target::Command(Action::RunDrc) if s.tour.is_some() => "Run DRC".into(),
         Target::Command(a) => s.keymap.binding(*a).name.clone(),
+        Target::Engine("board.optimize_tracks") if s.tour.is_some() => "Preview on this net".into(),
         Target::Engine(_) => "Fill in the arguments".into(),
         Target::Menu(_) => String::new(),
         Target::Language(_) => "Set the language".into(),
@@ -529,6 +553,7 @@ pub(super) fn verb(s: &State, hit: &Hit) -> String {
             Some(Place::Board { .. }) => "Show on the board".into(),
             _ => "Show on the schematic".into(),
         },
+        Target::Net(_) if s.tour.is_some() => "Select pads on this net".into(),
         Target::Net(_) if s.ui.view == View::Schematic => "Highlight on the sheet".into(),
         Target::Net(_) => "Highlight on the board".into(),
     }
@@ -536,6 +561,9 @@ pub(super) fn verb(s: &State, hit: &Hit) -> String {
 
 fn glyph_for(s: &State, target: &Target) -> &'static Icon {
     match target {
+        Target::Engine("board.optimize_tracks") if s.tour.is_some() => &icons::ROUTE,
+        Target::Command(Action::RunDrc) if s.tour.is_some() => &icons::CHECKS,
+        Target::Command(Action::ViewSchematic) if s.tour.is_some() => &icons::SHEETS,
         Target::Command(a) if super::gerbview::page_size_of(*a) == Some(s.gerbview.page_size) => &rune_kit::glyphs::CHECK_SMALL,
         Target::Command(a) => match s.keymap.binding(*a).group {
             "Layers" => &icons::LAYERS,
@@ -575,6 +603,7 @@ fn state_of(s: &State, hit: &Hit) -> Option<bool> {
 }
 
 fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
+    let guided = super::tour::search::highlight(s, &hit.target);
     let keys = match &hit.target {
         Target::Command(a @ Action::V3dViewportSwitcher) => {
             let chords = s.keymap.binding(*a).keys.chords();
@@ -583,7 +612,10 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
                 or.into_iter().chain([caps(c, &chord.keycaps_on(rune::KeyPlatform::current()))])
             })))
         }
-        Target::Command(a) => Some(caps(c, &s.keymap.caps(*a))),
+        Target::Command(a) => {
+            let keys = s.keymap.caps(*a);
+            (s.tour.is_none() || !keys.is_empty()).then(|| caps(c, &keys))
+        }
         Target::Menu(name) if s.keymap.preset == Preset::KiCad => Some(caps(c, &kicad_caps(name))),
         _ => None,
     };
@@ -594,7 +626,7 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
     };
     let mark = match grid {
         Some(active) => icon(&rune_kit::glyphs::CHECK_SMALL, 16.0).color(c.ink).opacity(if active { 1.0 } else { 0.0 }),
-        None => icon(glyph_for(s, &hit.target), 16.0).color(c.ink_muted),
+        None => icon(glyph_for(s, &hit.target), 16.0).color(if guided { c.accent } else { c.ink_muted }),
     };
     let chip = state_of(s, hit).filter(|_| grid.is_none()).map(|on| {
         el().h(18.0)
@@ -604,6 +636,7 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
             .fill(c.hover)
             .child(text(if on { "On" } else { "Off" }).font(ty::MICRO).color(c.ink_muted))
     });
+    let hide_group = s.tour.is_some() && matches!(hit.target, Target::Command(_));
     let line = row().key(format!("hit{index}"))
         .h(ITEM_H)
         .px(12.0)
@@ -616,14 +649,15 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
             s.ui.palette_index = index;
             activate(s, tx);
         })
+        .children(guided.then(|| super::tour::search::outline(s)))
         .child(mark)
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
-        .children((grid.is_none() || off).then(|| {
+        .children((off || (grid.is_none() && !hide_group)).then(|| {
             let meta = text(hit.meta.clone()).font(ty::LABEL).color(c.ink_muted).max_w(if off { 260.0 } else { 320.0 });
             if off && hit.target == Target::Command(Action::PageSettings) { meta.wrap() } else { super::chrome::cut(meta, &hit.meta, super::chrome::Cut::Tail) }
         }))
         .children(chip)
-        .children(keys.map(|k| row().min_w(84.0).justify_end().child(k)));
+        .children(keys.map(|k| if s.tour.is_some() { k } else { row().min_w(84.0).justify_end().child(k) }));
     match grid {
         Some(active) => line.role("radio").label(hit.label.clone()).checked(active),
         None => line,
@@ -632,10 +666,14 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
 
 pub fn activate(s: &mut State, tx: &mut Tx) {
     let Some(hit) = hits(s).into_iter().nth(s.ui.palette_index) else { return };
-    if hit.disabled.is_some() {
+    if hit.disabled.is_some() || (s.tour.is_some() && !super::tour::search::allows(s, &hit.target) && s.tour_closed()) {
         return;
     }
     if let Target::Engine(name) = hit.target {
+        if s.tour.is_some() {
+            super::tour::search::optimize(s, tx);
+            return;
+        }
         open_form(s, name);
         s.palette.form_from_list = true;
         if let Some(key) = s.palette.form.as_ref().and_then(form::Form::first_focus) {
@@ -657,6 +695,8 @@ pub fn activate(s: &mut State, tx: &mut Tx) {
             s.open_plugin(&id, tx);
         }
         Target::Engine(_) | Target::Menu(_) => {}
+        Target::Part(index) if s.tour.is_some() => s.tour_inspect_part(index),
+        Target::Net(code) if s.tour.is_some() => s.tour_inspect_net(code),
         Target::Part(index) => s.travel_to_component(index, true),
         Target::Violation(id) => {
             s.travel_to_violation(id);
@@ -681,20 +721,21 @@ fn footer(s: &State, selected: Option<&Hit>, c: &Colors) -> El {
     let hint = |keys: &[&str], words: String| {
         row().gap(crate::theme::step::S1H).items_center().child(caps(c, &keys.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>())).child(Cut::Tail.text(words).font(ty::LABEL).color(c.ink_muted))
     };
-    let reason = selected.and_then(|h| h.disabled).filter(|_| scope_of(&s.ui.query.text).0 == Some('/'));
+    let reason = selected.and_then(|h| h.disabled).filter(|_| scope(s).0 == Some('/'));
     let selected = selected.filter(|h| h.disabled.is_none());
     let nets = if nets_reachable(s) { "   # nets" } else { "" };
     let checks = if s.doc.violations.is_empty() { "" } else { "   ! checks" };
-    let scopes = s.ui.query.text.is_empty().then(|| text(format!("> commands   / menus   @ parts{nets}{checks}")).font(ty::MONO).color(c.ink_muted.alpha(0.8)));
+    let scopes = (s.ui.query.text.is_empty() && s.tour.is_none()).then(|| text(format!("> commands   / menus   @ parts{nets}{checks}")).font(ty::MONO).color(c.ink_muted.alpha(0.8)));
     row().h(ITEM_H)
         .px(12.0)
         .gap(16.0)
         .items_center()
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .children(selected.map(|h| hint(&["Enter"], verb(s, h))))
-        .child(hint(&["\u{2191}", "\u{2193}"], "Move".into()))
+        .children(s.tour.is_some().then(spacer))
+        .child(hint(&["\u{2191}", "\u{2193}"], if s.tour.is_some() { "Navigate".into() } else { "Move".into() }))
         .children(reason.map(|r| Cut::Tail.text(r).font(ty::LABEL).color(c.ink_muted)))
-        .child(spacer())
+        .children(s.tour.is_none().then(spacer))
         .children(scopes)
 }
 
@@ -750,7 +791,7 @@ fn list(s: &State, window_h: f32) -> El {
     let groups = search(s);
     let total: usize = groups.iter().map(|g| g.hits.len()).sum();
     let index = s.ui.palette_index.min(total.saturating_sub(1));
-    if scope_of(&s.ui.query.text).0 == Some('/') {
+    if scope(s).0 == Some('/') {
         let (results, selected) = tree(s, groups, index, window_h);
         let results = if s.partly_translated() {
             col().w_full().child(results).child(row().px(12.0).pb(8.0).child(text(super::language::PARTLY_TRANSLATED).font(ty::LABEL).color(c.ink_muted)))
@@ -765,8 +806,10 @@ fn list(s: &State, window_h: f32) -> El {
     let mut selected = None;
     let mut highlight_y = 0.0;
     for g in &groups {
-        rows.push(row().h(GROUP_H).px(12.0).items_center().child(text(g.title.clone()).font(ty::MICRO).color(c.ink_muted)));
-        y += GROUP_H;
+        if s.tour.is_none() || groups.len() > 1 {
+            rows.push(row().h(GROUP_H).px(12.0).items_center().child(text(g.title.clone()).font(ty::MICRO).color(c.ink_muted)));
+            y += GROUP_H;
+        }
         for hit in &g.hits {
             if n == index {
                 selected = Some(hit);
@@ -783,7 +826,7 @@ fn list(s: &State, window_h: f32) -> El {
             .pin(Some(0.0), Some(highlight_y), Some(0.0), None)
             .h(ITEM_H)
             .radius(radius::SHEET_ROW)
-            .fill(c.active)
+            .fill(if selected.is_some_and(|hit| super::tour::search::highlight(s, &hit.target)) { c.accent_wash } else { c.active })
             .motion(motion::AT_ONCE)
     });
     let results = el()
@@ -802,8 +845,11 @@ fn list(s: &State, window_h: f32) -> El {
 }
 
 fn empty(s: &State) -> El {
+    if let Some(row) = super::tour::search::empty(s) {
+        return row;
+    }
     let view = s.ui.view.name();
-    let hint = match scope_of(&s.ui.query.text) {
+    let hint = match scope(s) {
         (Some('>'), q) => format!("No command of the {view} view matches \u{201c}{q}\u{201d}."),
         (Some('/'), q) => format!("No item of the {view} editor\u{2019}s menus matches \u{201c}{q}\u{201d}."),
         (None, _) if !s.doc.components.is_empty() => "No matches. Type a reference such as R1, or > for commands.".to_owned(),
@@ -820,7 +866,7 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
         .single_line()
         .autofocus()
         .grow(1.0)
-        .placeholder("Search commands and parts", c.ink_muted)
+        .placeholder(if s.tour.is_some() { "Search commands, parts and nets" } else { "Search commands and parts" }, c.ink_muted)
         .caret(c.accent, c.accent_wash)
         .on_edit(|s: &mut State| &mut s.ui.query)
         .on_input_change(|s: &mut State, tx| {
@@ -842,11 +888,12 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
         });
     col().key("palette-list")
         .w_full()
-        .child(row().h(44.0).px(12.0).gap(12.0).items_center().child(icon(&rune_kit::glyphs::SEARCH, 16.0).color(c.ink_muted)).child(mode::mode_pill(s, c)).child(query).child(caps(c, &["Esc".into()])))
+        .child(row().h(44.0).px(12.0).gap(12.0).items_center().child(icon(&rune_kit::glyphs::SEARCH, 16.0).color(c.ink_muted)).children(s.tour.is_none().then(|| mode::mode_pill(s, c))).child(query).child(caps(c, &["Esc".into()])))
         .child(el().h(0.5).fill(c.rule).my(crate::theme::step::HALF))
+        .children(super::tour::search::help(s))
         .child(results)
         .children(empty)
-        .child(footer(s, selected, c).mt(crate::theme::step::HALF))
+        .children((s.tour.is_none() || selected.is_some()).then(|| footer(s, selected, c).mt(if s.tour.is_some() { space::ROW_PAD } else { crate::theme::step::HALF })))
 }
 
 pub const DIALOG_TOP: f32 = 0.08;
@@ -899,7 +946,7 @@ pub fn view(s: &State, window_h: f32) -> El {
     }
     let sheet = col()
         .key("palette")
-        .w(WIDTH)
+        .w(if s.tour.is_some() { 500.0 } else { WIDTH })
         .max_w(window[0] - 2.0 * space::EDGE)
         .max_h(window_h - 2.0 * space::EDGE)
         .padding(radius::SHEET_INSET)

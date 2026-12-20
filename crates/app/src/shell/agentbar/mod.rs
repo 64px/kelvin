@@ -194,7 +194,7 @@ pub(crate) enum Offer {
 }
 
 pub(crate) fn agent_offer(s: &mut State, now: f64, tx: &mut rune::Tx) -> bool {
-    if !s.ui.ai { return false; }
+    if !crate::ai_switch::on(s) { return false; }
     let Some(offer) = &s.receipt.offer else { return false };
     if s.agent_bar.open || s.agent_bar.sent || s.first_run.is_some() || s.engine.is_none() {
         s.receipt.offer = None;
@@ -246,6 +246,13 @@ pub(crate) fn onboarding_preview(s: &State, width: f32) -> Option<rune::El> {
 }
 
 pub fn toggle(s: &mut State) {
+    if s.tour_agent_intro() {
+        s.agent_bar.open = !s.agent_bar.open;
+        return;
+    }
+    if s.tour_closed() {
+        return;
+    }
     if s.agent_bar.open {
         close(s);
         return;
@@ -287,6 +294,10 @@ pub(in crate::shell) fn show_mode_menu(s: &mut State) {
 pub fn close(s: &mut State) {
     s.agent_bar.open = false;
     s.agent_bar.menu = None;
+}
+
+pub(super) fn edits_open(s: &State) -> bool {
+    s.agent_bar.menu == Some(Menu::Edits)
 }
 
 fn toggle_menu(s: &mut State, menu: Menu) {

@@ -1,0 +1,16 @@
+[
+ {"t":0.5,"type":"key","name":"k","cmd":true},
+ {"t":1.0,"type":"type","text":"tour"},
+ {"t":1.6,"type":"key","name":"Enter"},
+ {"t":4.2,"type":"tap","key":"agent-ask"},
+ {"t":5.5,"type":"tap","key":"agent-send"},
+ {"t":6.8,"type":"tap","key":"agent-summary"},
+ {"t":7.5,"type":"tap","key":"agent-edit-1"},
+ {"t":8.2,"type":"tap","key":"agent-preview"},
+ {"t":8.9,"type":"tap","key":"agent-preview"},
+ {"t":9.6,"type":"tap","key":"agent-accept"},
+ {"t":10.5,"type":"tap","key":"tour-search"},
+ {"t":11.4,"type":"tap","key":"hit0"},
+ {"t":12.8,"type":"tap","key":"agent-accept"},
+ {"t":14.1,"type":"tap","key":"checks-run"}
+]
