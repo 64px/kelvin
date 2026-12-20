@@ -501,7 +501,7 @@ mod tests {
 
     #[test]
     fn pcbway_prices_a_track_under_five_mil_on_one_ounce_outer_copper() {
-        let items = [track(1, 5.0, 0.12, "F.Cu"), track(2, 8.0, 0.13, "F.Cu"), track(3, 11.0, 0.1, "In1.Cu")];
+        let items = [track(1, 5.0, 0.12, "F.Cu"), track(2, 8.0, 0.13, "F.Cu"), track(3, 11.0, 0.11, "In1.Cu")];
         let (_, board) = fixture("cliff-width-pcbway", "pcbway-4", &items);
         let found = of(House::Pcbway, Kind::Width, &board);
         assert_eq!(found.iter().map(|cliff| cliff.ids.clone()).collect::<Vec<_>>(), vec![vec![uuid(1)]], "{found:#?}");
