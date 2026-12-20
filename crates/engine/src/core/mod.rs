@@ -28,8 +28,6 @@ mod named;
 pub use named::Named;
 mod edit_log;
 pub use edit_log::{EditNote, EditsAfter};
-mod open_error;
-pub use open_error::{OpenError, SaveError};
 mod write_targets;
 mod effects;
 pub use effects::{Effect, FileArg, ReadScope};
