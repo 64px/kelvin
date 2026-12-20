@@ -143,7 +143,7 @@ class _PendingFile:
         self._discard = weakref.finalize(self, _remove_if_present, self.temp)
         self.parts = []
 
-    def commit(self, text):
+    def _write_pending(self, text):
         try:
             _files.write(self.path, text)
         finally:
@@ -174,7 +174,7 @@ class FILE_OUTPUTFORMATTER(OUTPUTFORMATTER):
 
     def Finish(self):
         if self._pending is not None:
-            self._pending.commit("".join(self._pending.parts))
+            self._pending._write_pending("".join(self._pending.parts))
             self._pending = None
         return True
 
