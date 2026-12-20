@@ -282,11 +282,10 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     let examined = plan.as_ref().map_or(0, Plan::examined);
     let noted = match (narrowing, &plan) {
         (Some((_, base)), Some(plan)) => {
-            let merged = plan.merge(&base.noted, fresh);
-            if !merge::within_limits(&merged, &capped, &drc.design, base) {
-                return Ok(Ran { result: None, noted: Vec::new(), capped, renetted, reach, examined });
+            match plan.merge(&base.noted, fresh) {
+                Some(merged) if merge::within_limits(&merged, &capped, &drc.design, base) => merged,
+                _ => return Ok(Ran { result: None, noted: Vec::new(), capped, renetted, reach, examined }),
             }
-            merged
         }
         _ => fresh,
     };

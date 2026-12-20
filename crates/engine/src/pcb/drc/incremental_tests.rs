@@ -58,7 +58,17 @@ fn more_call(kind: &str, board: &Board, dice: &mut Dice) -> Option<Value> {
 
 type Listed = (Vec<String>, String);
 
-fn listed(context: &ReportContext, markers: &DrcMarkers) -> Listed {
+struct Run {
+    markers: DrcMarkers,
+    board: String,
+    listed: Listed,
+}
+
+fn in_order(markers: &DrcMarkers, board: &str) -> Vec<String> {
+    markers.violations().iter().map(|violation| format!("{:?} {} {:?}", violation.code, violation.serialize(), violation.position).replace(board, "BOARD")).collect()
+}
+
+fn listed(context: &ReportContext, markers: &DrcMarkers) -> Run {
     let board = context.board_uuid.to_string();
     let plain = |text: String| text.replace(&board, "BOARD");
     let mut rows: Vec<String> = markers
@@ -68,10 +78,10 @@ fn listed(context: &ReportContext, markers: &DrcMarkers) -> Listed {
         .collect();
     rows.sort();
     let summary = format!("errors {} {} warnings {} {} exclusions {} ignored {:?}", markers.errors, markers.errors_overflowed, markers.warnings, markers.warnings_overflowed, markers.exclusions, markers.ignored);
-    (rows, summary)
+    Run { markers: markers.clone(), board, listed: (rows, summary) }
 }
 
-fn reference(engine: &Engine, wanted: Wanted) -> Listed {
+fn reference(engine: &Engine, wanted: Wanted) -> Run {
     let mut input = DrcInput::new(engine).unwrap();
     if wanted.refill {
         input.refill_zones_reporting(&ProgressReporter::new(0));
@@ -80,7 +90,7 @@ fn reference(engine: &Engine, wanted: Wanted) -> Listed {
     input.run(options, None, |context, checker, violations, parity| listed(context, &DrcMarkers::new(context, checker, violations, parity))).unwrap()
 }
 
-fn incremental(engine: &Engine, wanted: Wanted, base: Option<&Checked>) -> (Listed, Checked, Taken) {
+fn incremental(engine: &Engine, wanted: Wanted, base: Option<&Checked>) -> (Run, Checked, Taken) {
     let sequential = std::env::var_os("KELVIN_DRC_SEQUENTIAL").map(|_| ProgressReporter::new(super::run::phase_count()));
     let outcome = DrcInput::new(engine).unwrap().check_after_edit(base, wanted, sequential.as_ref(), |context, checker, violations| listed(context, &DrcMarkers::new(context, checker, violations, false))).unwrap();
     (outcome.result, outcome.checked.expect("an uncancelled check gives a base"), outcome.taken)
@@ -155,7 +165,7 @@ fn walk(path: PathBuf, edits: usize, seed: u64, wanted: Wanted, tally: &mut Tall
         let (got, checked, taken) = incremental(&engine, wanted, Some(&base));
         let seconds = started.elapsed().as_secs_f64();
         let started = Instant::now();
-        let wanted_list = if timing.is_some() { got.clone() } else { reference(&engine, wanted) };
+        let full = timing.is_none().then(|| reference(&engine, wanted));
         tally.reference_seconds.push(started.elapsed().as_secs_f64());
         if std::env::var_os("KELVIN_EDIT_LOG").is_some() {
             eprintln!("edit {about} {applied} {kind}: {taken:?} {seconds:.3} s");
@@ -171,15 +181,23 @@ fn walk(path: PathBuf, edits: usize, seed: u64, wanted: Wanted, tally: &mut Tall
                 tally.updated_seconds.push(seconds);
             }
         }
-        tally.markers += wanted_list.0.len();
         tally.held_bytes = tally.held_bytes.max(checked.held_bytes());
-        if got != wanted_list {
-            tally.mismatches += 1;
-            let only_got: Vec<&String> = got.0.iter().filter(|row| !wanted_list.0.contains(row)).collect();
-            let only_wanted: Vec<&String> = wanted_list.0.iter().filter(|row| !got.0.contains(row)).collect();
-            eprintln!("MISMATCH {about} seed {seed:#x} edit {applied} ({kind}, {taken:?}): only incremental {only_got:#?}; only full {only_wanted:#?}; summaries {} / {}", got.1, wanted_list.1);
-        }
         base = checked;
+        let Some(full) = full else { continue };
+        let (got_list, wanted_list) = (&got.listed, &full.listed);
+        tally.markers += wanted_list.0.len();
+        if got_list != wanted_list {
+            tally.mismatches += 1;
+            let only_got: Vec<&String> = got_list.0.iter().filter(|row| !wanted_list.0.contains(row)).collect();
+            let only_wanted: Vec<&String> = wanted_list.0.iter().filter(|row| !got_list.0.contains(row)).collect();
+            eprintln!("MISMATCH {about} seed {seed:#x} edit {applied} ({kind}, {taken:?}): only incremental {only_got:#?}; only full {only_wanted:#?}; summaries {} / {}", got_list.1, wanted_list.1);
+            continue;
+        }
+        let (merged, exact) = (in_order(&got.markers, &got.board), in_order(&full.markers, &full.board));
+        if merged != exact {
+            tally.mismatches += 1;
+            eprintln!("MISORDERED {about} seed {seed:#x} edit {applied} ({kind}, {taken:?}): {merged:#?} / {exact:#?}");
+        }
     }
     eprintln!(
         "{about}: {} edits, {} mismatches, {} updated, full {:?}, median update {:.3} s, median full-path {:.3} s, median reference {:.3} s, held {} bytes",
