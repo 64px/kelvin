@@ -36,4 +36,8 @@ fn the_fourteen_layout_calls_of_the_motor_driver_run_are_one_call_and_one_undo_s
     let engine = replay.session.engine.as_ref().expect("a design is open");
     assert_eq!(replay.rows.len() - calls, 1);
     assert_eq!(engine.undo_depth(), depth + 1, "{layout}");
+    let flag = replay.call("do", json!({"code": "const spot = kelvin.inspect({checks: ['erc']}).erc; return spot", "verify": "none"}));
+    println!("ERC\n{flag}");
+    let state = replay.call("do", json!({"code": "const d = kelvin.inspect({refill: true, checks: ['drc']}).drc; return {drc: d, opens: kelvin.board.opens({limit: 0}).total, widths: [...new Set(kelvin.find({kind: 'track', fields: ['net', 'width'], limit: 1000}).filter(t => ['/VM', '/OUT1', '/OUT2'].includes(t.net)).map(t => t.width))], pours: kelvin.find({kind: 'zone', fields: ['net', 'layers'], limit: 10})}", "verify": "none"}));
+    println!("STATE\n{state}");
 }
