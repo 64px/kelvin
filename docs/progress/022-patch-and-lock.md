@@ -32,6 +32,10 @@ Branch `022-patch-and-lock`, from `main` at 620a30841. Plan: `docs/plans/2026-12
 
 `cargo check --workspace --all-targets` ok; `comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size` 0; `agent-text` ok (tools/list 3,435 B, instructions 1,236 B); `021-size-check.py` 0 over. Tests: engine `ax::` 188 passed, `undo` 98, `draft` 20; plugins 447; ax 294 + 3; cli bin 142, `--test mcp` 14; app `shell::attach` 70.
 
+## Merge of main (6c8ccb461, agent-context), 2026-12-20
+
+Conflicts in `engine/src/ax/mod.rs` (both exports kept), `text-changes.md` (both entries kept) and the pin (regenerated: tools/list 3,448 B, instructions 1,236 B, always-on 4,684 B). The wait wording of the `do` description lost five bytes ("default: limit, clamped 45–300"), because the two lanes together were 3 B over the tools/list ceiling. Main had split `OpenError` out of `core/mod.rs` as `file_errors.rs`, the same fix as my `open_error.rs`; mine is dropped. `do_tool.rs` came to 1,002 lines; the guard call moved into `do_tool/revision.rs` (1,000). Two stale allow-list entries on main (`keymap.rs`, `tools/mod.rs`) were lowered to their present length. Gates and tests on seat-ax: `ax::` 190, plugins 452, ax 296 + 3, cli bin 142, `--test mcp` 14, `shell::attach` 70, `shell::agentbar` 25.
+
 ## Break-checks
 
 `~/kelvin-build/022/patch-and-lock/break-checks.md`: every kept test fails when its one line is changed. A test and its code (`forget_after` in `take_back`) were deleted because no test could fail: `apply_with` refuses while a draft is open.
