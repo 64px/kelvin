@@ -1,9 +1,17 @@
 version = "0.2.1"
 
 [[item]]
+id = "optimize-tracks"
+title = "Optimize tracks"
+sentence = "Shorten routes on selected nets or across the board. Undo the whole pass in one step."
+button = "Optimize tracks"
+action = "board.optimize_tracks"
+view = "board"
+
+[[item]]
 id = "rotate-by-angle"
 title = "Rotate by any angle"
-sentence = "Drag the dial to try it here. On your board, select a part and type the exact angle to preview the rotation."
+sentence = "Preview an exact rotation before applying it to your selection."
 button = "Rotate selection"
 action = "kelvin.Edit.rotateByAngle"
 
@@ -23,14 +31,6 @@ button = "Router settings"
 action = "pcbnew.InteractiveRouter.SettingsDialog"
 view = "board"
 focus = "arg-orthogonal_pad_entry"
-
-[[item]]
-id = "optimize-tracks"
-title = "Optimize tracks"
-sentence = "Straighten a few nets or the whole board in one undo step."
-button = "Optimize tracks"
-action = "board.optimize_tracks"
-view = "board"
 
 [[item]]
 id = "fabrication-notes"

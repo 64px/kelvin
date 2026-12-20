@@ -249,6 +249,8 @@ fn unavailable_actions_keep_the_release_notes_and_offer_only_the_example() {
     let mut rt = board_with_the_list((1440.0, 900.0));
     assert!(rt.find("whats-new-try-rotate-by-angle").is_none());
     let revision = rt.state.engine.as_ref().unwrap().revision();
+    press(&mut rt, "preview-after");
+    press(&mut rt, "preview-rotate-by-angle");
     press(&mut rt, "preview-angle-45");
     assert!(rt.find("whats-new-item-rotate-by-angle").is_some());
     assert_eq!(rt.state.engine.as_ref().unwrap().revision(), revision, "the example does not edit the open project");
@@ -258,10 +260,10 @@ fn unavailable_actions_keep_the_release_notes_and_offer_only_the_example() {
 #[test]
 fn each_item_points_at_its_own_command() {
     let expected: [(&str, Resolved, Option<&str>); 9] = [
+        ("optimize-tracks", Resolved::Engine("board.optimize_tracks"), None),
         ("rotate-by-angle", Resolved::Keymap(Action::Command("kelvin.Edit.rotateByAngle")), None),
         ("auto-pan", Resolved::Keymap(Action::RouteSingleTrack), None),
         ("pad-exits", Resolved::Keymap(Action::RouteSettings), Some("arg-orthogonal_pad_entry")),
-        ("optimize-tracks", Resolved::Engine("board.optimize_tracks"), None),
         ("fabrication-notes", Resolved::Plugin("fab-bundle".to_owned()), None),
         ("trusted-agent", Resolved::Keymap(Action::AgentMode), Some("agent-mode-trusted")),
         ("manual", Resolved::Keymap(Action::GettingStarted), None),

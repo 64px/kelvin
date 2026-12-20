@@ -123,6 +123,8 @@ pub(crate) enum Notice {
 }
 
 pub(crate) struct Held {
+    rotation: bool,
+    optimized: bool,
     angle: i16,
     snap: bool,
     restore: u8,
@@ -133,7 +135,7 @@ pub(crate) struct Held {
 
 impl Default for Held {
     fn default() -> Self {
-        Held { angle: 30, snap: false, restore: 0, offset: Live::new(0.0), thumb: Live::new([0.0; 2]), shown: Live::new(0.0) }
+        Held { rotation: false, optimized: false, angle: 30, snap: false, restore: 0, offset: Live::new(0.0), thumb: Live::new([0.0; 2]), shown: Live::new(0.0) }
     }
 }
 

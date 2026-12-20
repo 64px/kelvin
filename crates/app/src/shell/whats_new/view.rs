@@ -123,21 +123,29 @@ fn item_row(s: &State, item: &'static Item, width: f32) -> El {
     });
     let key = format!("whats-new-item-{}", item.id);
     let shortcut = (!keys.is_empty()).then(|| caps(c, &keys));
-    if item.id == "rotate-by-angle" {
+    let rotation = item.id == "rotate-by-angle";
+    let demo = rotation || item.id == "optimize-tracks";
+    if demo && s.whats_new_held.rotation == rotation {
+        let (picture, controls) = if rotation {
+            (super::dial::preview(s), super::dial::presets(s))
+        } else {
+            (super::dial::route(s), super::dial::comparison(s))
+        };
         let copy = col().items_start().min_w(0.0).grow(1.0).gap(step::S2)
             .child(row().items_center().gap(step::S3).flex_wrap().child(text(item.title.clone()).font(ty::TITLE).color(c.ink).wrap()).children(shortcut))
             .child(text(item.sentence.clone()).font(ty::BODY).color(c.ink_muted).wrap())
-            .child(super::dial::presets(s))
+            .child(controls)
             .children(go);
         let layout = if width >= 496.0 { row().items_center() } else { col().items_center() };
         return layout.key(key).gap(step::S4).pb(step::S4)
             .border_sides([0.0, 0.0, 0.5, 0.0], c.edge)
-            .child(super::dial::preview(s)).child(copy);
+            .child(picture).child(copy);
     }
     let glyph = match item.id.as_str() {
         "auto-pan" => &icons::MOVE_RIGHT,
         "pad-exits" => &icons::PAD,
         "optimize-tracks" => &icons::ROUTE,
+        "rotate-by-angle" => &icons::ROTATE_Z_CCW,
         "fabrication-notes" => &icons::PACKAGE,
         "trusted-agent" => &icons::RAYS,
         "manual" => &icons::SHEETS,
@@ -150,13 +158,21 @@ fn item_row(s: &State, item: &'static Item, width: f32) -> El {
     let words = col().gap(step::HALF).grow(1.0).min_w(0.0)
         .child(title)
         .child(text(item.sentence.clone()).font(ty::LABEL).color(c.ink_muted).wrap());
+    let preview = demo.then(|| chrome::button(&s.theme.kit, format!("preview-{}", item.id), "Preview", Weight::Secondary)
+        .label(format!("Preview {}", item.title))
+        .on_press_tx(move |s: &mut State, tx| {
+            tx.instant();
+            s.whats_new_held.rotation = rotation;
+            let focus = if rotation { "preview-dial" } else if s.whats_new_held.optimized { "preview-after" } else { "preview-before" };
+            tx.focus_when_shown(focus, tx.by_keys());
+        }));
     let content = if width >= 440.0 { row().items_center() } else { col().items_start() };
     let line = row().key(key).gap(step::S3).py(step::S2H).items_start()
         .child(icon(glyph, 20.0).color(c.ink_muted))
-        .child(content.grow(1.0).min_w(0.0).gap(step::S2).child(words).children(go));
+        .child(content.grow(1.0).min_w(0.0).gap(step::S2).child(words).children(preview).children(go));
     match reason {
-        Some(reason) => line.help(reason),
-        None => line,
+        Some(reason) if !demo => line.help(reason),
+        _ => line,
     }
 }
 
@@ -180,7 +196,13 @@ pub(in crate::shell) fn list(s: &State, free: [f32; 4]) -> Option<El> {
         .child(spacer())
         .child(icon_button(c, "whats-new-close".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false).label("Close What's new").help("Close").on_press(|s: &mut State| close(s)));
     let rows = match release {
-        Some(release) => col().px(inset).pb(step::S4).children(release.items.iter().map(|item| item_row(s, item, width))),
+        Some(release) => {
+            let mut items: Vec<_> = release.items.iter().collect();
+            if s.whats_new_held.rotation {
+                items.sort_by_key(|item| item.id != "rotate-by-angle");
+            }
+            col().px(inset).pb(step::S4).children(items.into_iter().map(|item| item_row(s, item, width)))
+        }
         None => col().px(inset).pb(step::S4).child(text(format!("Kelvin {version} has no list of changes.")).font(ty::BODY).color(c.ink).wrap()),
     };
     let held = &s.whats_new_held;
