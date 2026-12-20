@@ -17,7 +17,7 @@ use crate::pcb::layer::{
 };
 use crate::pcb::pad::{Pad, PadAttrib, PadProp};
 use crate::pcb::shape::{FillType, Shape, ShapeType};
-use crate::pcb::text::{FieldId, HAlign, Text, VAlign};
+use crate::pcb::text::{Field, FieldId, HAlign, Text, VAlign};
 use crate::pcb::trigo::{ANGLE_0, EdaAngle};
 use crate::pcb::units::mm_to_iu;
 use crate::pcb::zone::Zone;
@@ -76,11 +76,24 @@ pub fn build(component: &Component, naming: &Naming, notes: &mut Vec<String>) ->
     klc::window_exposed_pads(&mut footprint, notes);
     klc::clear_holes(&mut footprint, notes);
     let motion = klc::orient(&mut footprint, naming.layout, notes);
+    record_turn(&mut footprint, motion);
     clip_silk(&mut footprint, notes);
     mark_first_pad(&mut footprint, notes);
     mark_mechanical_tabs(&mut footprint, component);
     finish(&mut footprint, &name, naming.description, naming.keywords, COURTYARD_MARGIN_MM, notes);
     Ok(Drawn { footprint, motion, source_pads_mm })
+}
+
+fn record_turn(footprint: &mut Footprint, motion: Motion) {
+    if motion.quarters == 0 {
+        return;
+    }
+    let mut text = Text::new_in_footprint(footprint.pos, footprint.layer);
+    text.base.text = format!("{}", motion.degrees());
+    text.base.visible = false;
+    text.layer = F_FAB;
+    let field = Field { text, id: FieldId::User, ordinal: footprint.next_field_ordinal(), name: "ft_rotation_offset".to_string() };
+    footprint.fields.push(field);
 }
 
 fn pad_extent_mm(footprint: &Footprint) -> ([f64; 2], [f64; 2]) {

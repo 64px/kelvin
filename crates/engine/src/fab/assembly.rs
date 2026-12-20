@@ -543,6 +543,16 @@ mod tests {
     }
 
     #[test]
+    fn imported_parts_turn_by_their_own_offset_not_the_table() {
+        let mut imported = part("U1", 0.0, false, "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL");
+        assert_eq!(jlc_placement(&imported).unwrap().rotation, 180.0);
+        imported.library = crate::parts::LIBRARY_NICKNAME.into();
+        assert_eq!(jlc_placement(&imported).unwrap().rotation, 0.0);
+        imported.fields.insert(normalized("ft_rotation_offset"), "270".into());
+        assert_eq!(jlc_placement(&imported).unwrap().rotation, 270.0);
+    }
+
+    #[test]
     fn part_numbers_are_read_in_the_toolkits_order() {
         let mut part = part("R1", 0.0, false, "R_0402_1005Metric");
         let found = |part: &mut Part, named: &[(&str, &str)]| {

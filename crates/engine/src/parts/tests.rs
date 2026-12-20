@@ -143,6 +143,9 @@ fn footprints_take_the_orientation_of_kicads_libraries() {
     assert!(!exposed.padstack.layer_set.contains(F_PASTE), "the paste of the exposed pad is windowed");
     let windows = turned.pads.iter().filter(|pad| pad.number.is_empty() && pad.padstack.layer_set.contains(F_PASTE)).count();
     assert_eq!(windows, 9);
+    let turn = |footprint: &Footprint| footprint.fields.iter().find(|field| field.name() == "ft_rotation_offset").map(|field| field.text.base.text.clone());
+    let turns: Vec<Option<String>> = [&led, &fet, &mcu, &header].iter().map(|part| turn(&bench.footprint(&part.footprint_id))).collect();
+    assert_eq!(turns, [Some("180"), Some("270"), Some("270"), Some("270")].map(|turn| turn.map(String::from)));
 }
 
 #[test]

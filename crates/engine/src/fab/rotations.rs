@@ -79,12 +79,22 @@ fn entries() -> &'static [Entry] {
     })
 }
 
+fn drawn_by_kelvin(library: &str) -> bool {
+    library == crate::parts::LIBRARY_NICKNAME
+}
+
 pub fn matched(footprint: &str, library: &str) -> bool {
+    if drawn_by_kelvin(library) {
+        return true;
+    }
     let find = |text: &str| entries().iter().any(|entry| entry.matcher.matches(text));
     find(footprint) || (!library.is_empty() && find(library))
 }
 
 pub fn lookup(footprint: &str, library: &str) -> Option<Correction> {
+    if drawn_by_kelvin(library) {
+        return None;
+    }
     let find = |text: &str| entries().iter().find(|entry| entry.matcher.matches(text)).map(|entry| entry.correction);
     find(footprint).or_else(|| (!library.is_empty()).then(|| find(library)).flatten())
 }
@@ -115,5 +125,13 @@ mod tests {
         assert_eq!(rotation("SOP-18_7.5x11.6mm"), Some(0.0));
         assert_eq!(rotation("SOP-8_3.9x4.9mm"), Some(270.0));
         assert_eq!(rotation("R_0402_1005Metric"), None);
+    }
+
+    #[test]
+    fn footprints_kelvin_imported_are_left_to_their_own_offset() {
+        let library = crate::parts::LIBRARY_NICKNAME;
+        assert_eq!(lookup("SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL", library), None);
+        assert!(matched("SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL", library));
+        assert_eq!(lookup("SOT-23-6", "Package_TO_SOT_SMD").map(|c| c.rotation), Some(180.0));
     }
 }
