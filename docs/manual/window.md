@@ -120,11 +120,11 @@ From a terminal, `kelvin update --check` only looks for a newer release. See [Co
 
 ### What's new
 
-After you update, Kelvin shows one quiet line in the row above the canvas, for example **Updated to 0.2.1 · 9 new things**, with **See what's new** and a close button. It appears once, when you have not started working yet, and it leaves by itself on your first edit, tool, check run or change of view. A fresh install shows nothing.
+After an update, choose **See what's new** above the canvas. The notice appears once and goes away when you start working. You can reopen it from **Help > What's new** or [Search](#search-and-the-command-palette).
 
-**See what's new** opens a list card, **What's new in 0.2.1**, that does not dim the board. Each item has a sentence and a **Try it** button that runs the feature, for example by opening its command or its settings. When a feature cannot run where you are, for example because it needs the board editor or a selection, the button is greyed out and the card says why. Press `Esc` or the close button to close the card.
+In 0.2.1, choose an angle to rotate the example part. This preview works without an open project and leaves your design untouched. To rotate a part on your board, select it and choose **Rotate selection**.
 
-To open the list again at any time, choose **Help > What's new** or search for `what's new` in the [command palette](#search-and-the-command-palette).
+The available buttons depend on your editor and selection. For example, **Router settings** opens the straight pad entry option on a board. Press `Esc` or click the close button to dismiss the panel.
 
 ## View controls
 

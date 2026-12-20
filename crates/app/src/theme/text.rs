@@ -29,3 +29,4 @@ pub const LEAD: TextStyle = TextStyle::new(16.0, 400.0).lh(24.0);
 pub const HEADING: TextStyle = TextStyle::new(16.0, 600.0).lh(24.0);
 pub const QUERY: TextStyle = TextStyle::new(15.0, 400.0).lh(22.0);
 pub const SPECIMEN: TextStyle = TextStyle::new(11.0, 400.0).lh(14.0).mono();
+pub const TITLE: TextStyle = TextStyle::new(22.0, 600.0).lh(28.0).tracking(-0.45);

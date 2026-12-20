@@ -3,20 +3,23 @@ version = "0.2.1"
 [[item]]
 id = "rotate-by-angle"
 title = "Rotate by any angle"
-sentence = "Preview an exact rotation before applying it to selected board items."
+sentence = "Drag the dial to try it here. On your board, select a part and type the exact angle to preview the rotation."
+button = "Rotate selection"
 action = "kelvin.Edit.rotateByAngle"
 
 [[item]]
 id = "auto-pan"
-title = "Pan while you route"
-sentence = "Start a track and move toward the canvas edge to pan faster."
+title = "Pan while routing"
+sentence = "Move toward the edge of the canvas to pan faster as you route."
+button = "Start routing"
 action = "pcbnew.InteractiveRouter.SingleTrack"
 view = "board"
 
 [[item]]
 id = "pad-exits"
 title = "Straight pad exits"
-sentence = "Tracks leave and enter pads along the pad axis where clearance allows, and you can turn that off with Leave and enter pads straight."
+sentence = "Tracks now follow the pad axis where clearance allows."
+button = "Router settings"
 action = "pcbnew.InteractiveRouter.SettingsDialog"
 view = "board"
 focus = "arg-orthogonal_pad_entry"
@@ -24,37 +27,43 @@ focus = "arg-orthogonal_pad_entry"
 [[item]]
 id = "optimize-tracks"
 title = "Optimize tracks"
-sentence = "Shorten and straighten tracks across the board or on selected nets, with one undo."
+sentence = "Straighten a few nets or the whole board in one undo step."
+button = "Optimize tracks"
 action = "board.optimize_tracks"
 view = "board"
 
 [[item]]
 id = "fabrication-notes"
-title = "Ordering notes in the fab bundle"
-sentence = "The fab bundle includes ordering settings, a file list and instructions for reviewing production files."
+title = "Fabrication notes"
+sentence = "The fab bundle now includes order settings, a file list and a review guide."
+button = "Fab bundle"
 action = "fab-bundle"
 
 [[item]]
 id = "trusted-agent"
-title = "Trusted agent mode"
-sentence = "Trusted mode lets an agent apply edits and save inside your project without asking, and edits from a connected agent apply faster."
+title = "Trusted mode"
+sentence = "Let an agent edit and save inside your project without asking first."
+button = "Agent modes"
 action = "kelvin.Agent.mode"
 focus = "agent-mode-trusted"
 
 [[item]]
 id = "manual"
-title = "The Kelvin manual in Help"
-sentence = "Open the Kelvin manual in your browser to look up commands and shortcuts."
+title = "Kelvin manual"
+sentence = "Look up commands and shortcuts from the Help menu."
+button = "Open manual"
 action = "common.SuiteControl.gettingStarted"
 
 [[item]]
 id = "report-a-problem"
-title = "Report a problem from Kelvin"
-sentence = "Describe what went wrong, let your agent draft the issue if you like, and review exactly what is sent before it goes to GitHub."
+title = "Report a problem"
+sentence = "Review the full report before sending it to GitHub."
+button = "New report"
 action = "common.SuiteControl.reportBug"
 
 [[item]]
 id = "automatic-updates"
-title = "Kelvin updates itself"
-sentence = "Kelvin checks the signature of each new version and installs it when you restart, never while you work. Choose how in Packages and Updates."
+title = "Automatic updates"
+sentence = "Kelvin verifies each update and installs it on restart."
+button = "Preferences"
 action = "common.SuiteControl.openPreferences"
