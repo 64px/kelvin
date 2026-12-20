@@ -6,7 +6,9 @@ use super::fetch::{Freshness, Request};
 use super::{Fetcher, PartError, PartNumber};
 use crate::geom::vector2d::V2D;
 
-const COMPONENT_URL: &str = "https://easyeda.com/api/products";
+const PRODUCT_URL: &str = "https://easyeda.com/api/products";
+const COMPONENT_URL: &str = "https://easyeda.com/api/components";
+const SYMBOL_DOC_TYPE: u64 = 2;
 const MODEL_URL: &str = "https://modules.easyeda.com/qAxj6KHrDKw4blvCG8QJPs7Y";
 pub const UNIT_MM: f64 = 0.254;
 const STEP_END: &[u8] = b"END-ISO-10303-21;";
@@ -60,12 +62,29 @@ pub struct Component {
 
 pub fn component(fetcher: &Fetcher, number: &PartNumber) -> Result<Component, PartError> {
     let key = format!("component/{number}.json");
-    let url = format!("{COMPONENT_URL}/{number}/components?version=6.4.19.5");
     let what = format!("the drawing of {number}");
+    let request = || Ok(Request::Get(format!("{COMPONENT_URL}/{}?version=6.4.19.5", symbol_uuid(fetcher, number)?)));
     fetcher
-        .fetch(&key, &what, Freshness::Forever, Request::Get(&url), |bytes| parse_component(bytes, number))
+        .fetch(&key, &what, Freshness::Forever, request, |bytes| parse_component(bytes, number))
         .map(|(component, _)| component)
         .map_err(|error| error.recover(&format!("kelvin lib import {number} --refresh")))
+}
+
+fn symbol_uuid(fetcher: &Fetcher, number: &PartNumber) -> Result<String, PartError> {
+    let key = format!("uuids/{number}.json");
+    let what = format!("the drawing list of {number}");
+    let request = || Ok(Request::Get(format!("{PRODUCT_URL}/{number}/svgs")));
+    fetcher.fetch(&key, &what, Freshness::Forever, request, |bytes| parse_symbol_uuid(bytes, number)).map(|(uuid, _)| uuid)
+}
+
+fn parse_symbol_uuid(bytes: &[u8], number: &PartNumber) -> Result<String, PartError> {
+    let root: Value = serde_json::from_slice(bytes).map_err(|error| PartError::BadResponse { what: format!("the drawing list of {number}"), message: error.to_string() })?;
+    let symbol = root["result"].as_array().into_iter().flatten().find(|drawing| drawing["docType"].as_u64() == Some(SYMBOL_DOC_TYPE));
+    let uuid = symbol.and_then(|drawing| drawing["component_uuid"].as_str()).filter(|uuid| !uuid.is_empty() && uuid.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+    match uuid {
+        Some(uuid) if root["success"].as_bool() == Some(true) => Ok(uuid.to_string()),
+        _ => Err(PartError::NotFound(number.to_string())),
+    }
 }
 
 pub fn model_step(fetcher: &Fetcher, model: &ModelRef) -> Result<std::path::PathBuf, PartError> {
@@ -75,7 +94,7 @@ pub fn model_step(fetcher: &Fetcher, model: &ModelRef) -> Result<std::path::Path
     let key = format!("model/{}.step", model.uuid);
     let url = format!("{MODEL_URL}/{}", model.uuid);
     let what = format!("the 3D model {}", model.title);
-    fetcher.fetch(&key, &what, Freshness::Forever, Request::Get(&url), |bytes| {
+    fetcher.fetch(&key, &what, Freshness::Forever, || Ok(Request::Get(url)), |bytes| {
         let tail = &bytes[bytes.len().saturating_sub(STEP_TAIL)..];
         if !bytes.starts_with(b"ISO-10303-21") {
             Err(PartError::BadResponse { what: what.clone(), message: "the file is not a STEP file".to_string() })
@@ -183,4 +202,20 @@ fn model_of(footprint: &Sheet) -> Option<ModelRef> {
         })
         .filter(|model| !model.uuid.is_empty())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_drawing_list_names_the_symbol_to_fetch() {
+        let number = PartNumber::parse("C5423").unwrap();
+        let list = br#"{"success":true,"code":0,"result":[{"docType":2,"component_uuid":"bc21625e"},{"docType":6,"component_uuid":"d638e2f9"},{"docType":4,"component_uuid":"71450838"}]}"#;
+        assert_eq!(parse_symbol_uuid(list, &number).unwrap(), "bc21625e");
+        let undrawn = br#"{"success":false,"code":422,"message":"not drawn"}"#;
+        assert!(matches!(parse_symbol_uuid(undrawn, &number), Err(PartError::NotFound(_))));
+        let odd = br#"{"success":true,"result":[{"docType":2,"component_uuid":"../x"}]}"#;
+        assert!(matches!(parse_symbol_uuid(odd, &number), Err(PartError::NotFound(_))));
+    }
 }
