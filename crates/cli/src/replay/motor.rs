@@ -49,7 +49,7 @@ fn the_fourteen_layout_calls_of_the_motor_driver_run_are_a_dsl_call_and_a_power_
     assert!(after.contains("drc=0 erc=0 opens=0 power_widths=0.5 pours=GND@F.Cu,GND@B.Cu") || after.contains("drc=0 erc=0 opens=0 power_widths=0.5 pours=GND@B.Cu,GND@F.Cu"), "{after}");
     assert_eq!(replay.rows.len() - calls, 3, "the layout call, the flag call and one read");
     let listed = replay.call("open", json!({"path": dir.join("motor.kicad_pro"), "format": "dsl"}));
-    for line in ["board 50x40mm 2L (F.Cu,B.Cu) opens=0", "U1(", "Power(w=0.5,clr=0.2:VM,OUT1,OUT2)"] {
+    for line in ["board 50x40mm 2L (F.Cu,B.Cu) opens=0", "U1(", "Power(w=0.5,clr=0.2:OUT1,OUT2,VM)"] {
         assert!(listed.contains(line), "open with format dsl lacks {line}: {listed}");
     }
     assert!(listed.contains("zones: GND[F.Cu,B.Cu]") || listed.contains("zones: GND[B.Cu,F.Cu]"), "{listed}");
