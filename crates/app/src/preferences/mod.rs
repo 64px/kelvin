@@ -19,6 +19,8 @@ pub(crate) mod pages;
 #[cfg(test)]
 mod common_tests;
 #[cfg(test)]
+mod persist_tests;
+#[cfg(test)]
 mod dialogs_extra_tests;
 #[cfg(test)]
 mod eeschema_tests;
@@ -372,43 +374,34 @@ impl Preferences {
     fn put(&mut self, file: File, path: &'static str, value: Value) {
         match file {
             File::Common => {
-                self.common.doc.set(path, value);
-                self.common.load();
+                self.common.edit(path, value);
             }
             File::Pcbnew => {
-                self.pcbnew.doc.set(path, value);
-                self.pcbnew.load();
+                self.pcbnew.edit(path, value);
             }
             File::Eeschema => {
-                self.eeschema.doc.set(path, value);
-                self.eeschema.load();
+                self.eeschema.edit(path, value);
             }
             File::Viewer3d => {
-                self.viewer3d.doc.set(path, value);
-                self.viewer3d.load();
+                self.viewer3d.edit(path, value);
                 if !self.changed_viewer3d.contains(&path) {
                     self.changed_viewer3d.push(path);
                 }
             }
             File::SymbolEditor => {
-                self.symbol_editor.doc.set(path, value);
-                self.symbol_editor.load();
+                self.symbol_editor.edit(path, value);
             }
             File::Gerbview => {
-                self.gerbview.doc.set(path, value);
-                self.gerbview.load();
+                self.gerbview.edit(path, value);
             }
             File::Kicad => {
-                self.kicad.doc.set(path, value);
-                self.kicad.load();
+                self.kicad.edit(path, value);
             }
             File::FootprintEditor => {
-                self.footprint_editor.doc.set(path, value);
-                self.footprint_editor.load();
+                self.footprint_editor.edit(path, value);
             }
             File::DrawingSheetEditor => {
-                self.pl_editor.doc.set(path, value);
-                self.pl_editor.load();
+                self.pl_editor.edit(path, value);
             }
         }
         self.touched[file as usize] = true;
@@ -520,13 +513,14 @@ pub(crate) fn not_saved(failure: &str) -> String {
 }
 
 fn save_viewer3d_options(preferences: &Preferences, dir: &std::path::Path) -> Result<(), String> {
-    let mut file = loaded(new_eda_3d_viewer_settings);
+    let mut file = new_eda_3d_viewer_settings();
+    let _ = file.load_from_file(Some(dir));
+    file.store();
     for path in &preferences.changed_viewer3d {
         if let Some(value) = preferences.viewer3d.doc.get_json(path) {
-            file.doc.set(path, value.clone());
+            file.edit(path, value.clone());
         }
     }
-    file.load();
     file.try_save_to_file(Some(dir), false).map(|_| ()).map_err(|error| error.to_string())
 }
 

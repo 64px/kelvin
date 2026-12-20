@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::path::{Path, PathBuf};
 
 use super::drawing_sheet::DrawingSheet;
+use crate::library::tables::add_common_settings;
 use super::env_vars::{Environment, KICAD_MAJOR_VERSION, stock_data_dir};
 use super::library_table::{LibraryTable, LibraryTableError, LibraryTableType};
 use super::local_settings::LocalSettings;
@@ -144,6 +145,14 @@ fn load_table(path: &Path, scope: LibraryScope, expected: LibraryTableType) -> R
     Ok(Some(LoadedTable { path: path.to_path_buf(), scope, table }))
 }
 
+fn add_project_variables(environment: &mut Environment, dir: &Path, name: &str, file: &ProjectFile) {
+    environment.set("KIPRJMOD", &dir.to_string_lossy());
+    environment.set("PROJECTNAME", name);
+    for (variable, value) in file.text_variables() {
+        environment.variables.insert(variable, value);
+    }
+}
+
 fn drawing_sheet_path(dir: &Path, environment: &Environment, name: String) -> Option<PathBuf> {
     (!name.is_empty() && !name.starts_with(EMBED_PREFIX)).then(|| dir.join(environment.expand(&name, true)))
 }
@@ -180,6 +189,13 @@ impl Project {
         changed
     }
 
+    pub fn reload_environment(&mut self, settings_dir: Option<&Path>) {
+        let mut environment = Environment::from_process();
+        add_common_settings(&mut environment, settings_dir);
+        add_project_variables(&mut environment, self.dir(), &self.name, &self.file);
+        self.environment = environment;
+    }
+
     pub fn open(project_file: &Path) -> Result<Project, ProjectError> {
         Project::open_with(project_file, Environment::from_process(), user_settings_dir(), stock_data_dir())
     }
@@ -196,11 +212,8 @@ impl Project {
         let dir = project_file.parent().unwrap_or(Path::new("")).to_path_buf();
         let name = project_file.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
 
-        environment.set("KIPRJMOD", &dir.to_string_lossy());
-        environment.set("PROJECTNAME", &name);
-        for (variable, value) in file.text_variables() {
-            environment.variables.insert(variable, value);
-        }
+        add_common_settings(&mut environment, settings_dir.as_deref());
+        add_project_variables(&mut environment, &dir, &name, &file);
 
         let local_path = dir.join(format!("{name}.kicad_prl"));
         let mut problems = Vec::new();
