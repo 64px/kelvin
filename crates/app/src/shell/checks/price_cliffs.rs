@@ -28,6 +28,19 @@ impl State {
     }
 }
 
+pub(in crate::shell) fn scene(s: &mut State) {
+    use kelvin_engine::core::Call;
+    use kelvin_engine::fab::stackup::Preset;
+    if let Some(project) = s.engine.as_mut().and_then(|engine| engine.project.as_mut()) {
+        choice::write(&mut project.file, Preset::find("jlcpcb-2").expect("the JLCPCB 2 layer preset"));
+    }
+    let via = "(via (at 60 40) (size 0.4) (drill 0.15) (layers \"F.Cu\" \"B.Cu\") (net \"\") (uuid \"eeeeeeee-0000-4000-8000-000000000601\"))";
+    s.engine_call(Call { command: "item.add".into(), args: serde_json::json!({ "document": "pic_programmer.kicad_pcb", "text": via }) });
+    crate::shell::workspace::scenes::split_checks(s);
+    let wanted = Kiid::parse("eeeeeeee-0000-4000-8000-000000000601").expect("a uuid");
+    s.ui.selected_violation = s.doc.violations.iter().find(|violation| violation.ids.contains(&wanted)).map(|violation| violation.id);
+}
+
 #[cfg(test)]
 mod tests {
     use kelvin_engine::core::Call;
