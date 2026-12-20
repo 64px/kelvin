@@ -23,24 +23,17 @@ fn shortened(item: &str) -> String {
     if item.chars().count() <= SECOND_LINE {
         return item.to_owned();
     }
-    let (mut depth, mut cut, mut any) = (0usize, None, None);
-    for (at, letter) in item.char_indices() {
-        if at > SECOND_LINE {
-            break;
-        }
+    let (mut depth, mut spaces) = (0usize, Vec::new());
+    for (at, letter) in item.char_indices().take_while(|(at, _)| *at <= SECOND_LINE) {
         match letter {
             '(' => depth += 1,
             ')' => depth = depth.saturating_sub(1),
-            ' ' => {
-                any = Some(at);
-                if depth == 0 {
-                    cut = Some(at);
-                }
-            }
+            ' ' if depth == 0 => spaces.push(at),
             _ => {}
         }
     }
-    match cut.or(any) {
+    let ends_on_number = |at: usize| item[..at].rsplit(' ').next().is_some_and(|word| word.parse::<f64>().is_ok());
+    match spaces.into_iter().rev().find(|at| !ends_on_number(*at)) {
         Some(at) => format!("{}\u{2026}", &item[..at]),
         None => item.to_owned(),
     }
@@ -107,7 +100,7 @@ mod tests {
     fn a_cliff_row_is_titled_by_its_kind_and_its_second_line_stops_at_a_word_not_inside_a_coordinate() {
         assert_eq!(rule("Warning", "Warning: Price cliff: small holes: via at (60, 40). Why"), "Price cliff: small holes");
         assert_eq!(rule("Warning", "Warning: Something else"), "Warning");
-        assert_eq!(shortened("via at (60, 40) with a 0.15 mm drill and 0.4 mm pad"), "via at (60, 40) with a 0.15 mm drill and 0.4\u{2026}");
+        assert_eq!(shortened("via at (60, 40) with a 0.15 mm drill and 0.4 mm pad"), "via at (60, 40) with a 0.15 mm drill and\u{2026}");
         assert_eq!(shortened("track on F.Cu from (221.756, 99.26) to (222.36, 99.26), 0.1 mm wide"), "track on F.Cu from (221.756, 99.26) to\u{2026}");
         assert_eq!(shortened("board outline 160.02 x 99.06 mm"), "board outline 160.02 x 99.06 mm");
         let violation = crate::shell::model::Violation {
