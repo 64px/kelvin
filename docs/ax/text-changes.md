@@ -66,4 +66,4 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 
 - a9d08bba78f0020f96d41f92bb656cb2140bb93bfc78d4f35f292651bcc25d55 lets `render` take look:"grid" beside look:"text": the description says look:"grid" is a free space map as text and the schema enum gains "grid"; tools/list 3,440 bytes, instructions unchanged at 1,206.
 
-- 5e0539a1249d4df5366259db757277b3acecd3b1b5fe66226de2c4b5ddb7f56f shows `kelvin.patch` with an example in the instructions in place of the single-move example, so that many edits take one call and no search, and names `if_revision` among the `do` arguments. Tools/list is 3,435 bytes and the instructions 1,236.
+- 7747652872e17d8141c546d64fc3379ea1c0a9e2a19d3a1eed58751ed93ffdee is the merge of the render look:"grid" pin above with `kelvin.patch`: the instructions show `kelvin.patch` with an example in place of the single-move example, so that many edits take one call and no search, and `do` names `if_revision` among its arguments. The wait wording, "default: limit, clamped 45–300", is five bytes shorter so that tools/list stays at 3,448 bytes; the instructions use 1,236.
