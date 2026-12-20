@@ -1848,7 +1848,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("simulator-tran", crate::simulator::scenes::tran),
     ("simulator-power", crate::simulator::scenes::power),
     ("simulator-ac", crate::simulator::scenes::ac),
-    ("simulator-failed", crate::simulator::scenes::failed),
+    ("simulator-failed", crate::simulator::scenes::failed), ("simulator-failed-model", crate::simulator::scenes::failed_model), ("simulator-failed-ground", crate::simulator::scenes::failed_ground), ("simulator-split", crate::simulator::scenes::split),
     ("simulator-dark", crate::simulator::scenes::dark),
     ("simulator-missing", crate::simulator::scenes::missing),
     ("simulator-focus", crate::simulator::scenes::focus),
