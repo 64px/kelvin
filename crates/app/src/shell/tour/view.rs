@@ -4,14 +4,20 @@ use rune::{Cursor, El, LineCap, Shape, canvas, col, el, row, text};
 use super::super::chrome::{self, Weight};
 use super::super::frame::Frame;
 use super::super::keymap::Action;
-use super::super::{BOARD, SHEET, State, View, stage};
+use super::super::{BOARD, SHEET, State, View, agentbar, stage};
 use super::facts::{self, Check, Link};
+use super::review::Review;
 use super::reveal::{self, Reveal};
 use crate::theme::{motion, radius, space, step, text as ty};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Phase {
     Drawing,
+    Review,
+    Return,
+    Declined,
+    Cleanup,
+    Verify,
     Search,
     Gap,
     Locate,
@@ -25,6 +31,26 @@ pub(super) enum Phase {
 }
 
 pub(super) fn phase(s: &State) -> Phase {
+    if s.tour.as_ref().is_some_and(|tour| tour.review.is_some()) {
+        if s.ui.view == View::Schematic {
+            return Phase::Return;
+        }
+        if s.reviewing_sample() || s.agents.proposing.is_some() {
+            return Phase::Review;
+        }
+        if let Some(facts) = s.tour_facts().filter(|f| !f.routing && !f.armed) {
+            return match facts.link {
+                Link::Open => Phase::Declined,
+                Link::Unknown => Phase::Unknown,
+                Link::Joined if s.tour_detour() => Phase::Cleanup,
+                Link::Joined => match facts.check {
+                    Check::Fresh { errors: 0, warnings: 0 } => Phase::Done,
+                    Check::Fresh { .. } => Phase::Remaining,
+                    _ => Phase::Verify,
+                }
+            };
+        }
+    }
     let Some(facts) = s.tour_facts().filter(|_| s.ui.view == View::Board) else { return Phase::Drawing };
     match (facts.link, facts.routing, facts.armed, facts.check) {
         (_, true, ..) => Phase::Routing,
@@ -43,20 +69,29 @@ pub(super) fn phase(s: &State) -> Phase {
 
 fn lesson(s: &State, phase: Phase) -> (usize, &'static str, &'static str) {
     match phase {
-        Phase::Drawing => (1, "Follow a net across views", "Use the view switch above to find the highlighted net on the board."),
-        Phase::Search => (2, "Run a command from Search", "Type “drc” in Search and press Enter. Look for the missing connection in Checks."),
+        Phase::Drawing => (1, "Review a routing proposal", "Inspect three edits on the highlighted net and see their DRC impact before they land. This example runs locally."),
+        Phase::Return => (2, "Cross-probe the same net", "The schematic keeps the net highlighted. Return to Board to continue the copper review."),
+        Phase::Review if s.tour.as_ref().and_then(|t| t.review) == Some(Review::Optimize) => (3, "Compare the copper", ""),
+        Phase::Review if agentbar::edits_open(s) => (2, "Inspect edits in place", ""),
+        Phase::Review if s.ui.ai => (1, "Review an agent’s routing proposal", ""),
+        Phase::Review => (1, "Review a routing proposal", ""),
+        Phase::Declined => (2, "The net is still open", "Replay the local proposal or route the same net from a finding in Checks."),
+        Phase::Cleanup => (3, "Remove the detour on one net", ""),
+        Phase::Verify => (4, "Check the whole board", ""),
+        Phase::Done if s.tour.as_ref().is_some_and(|tour| tour.review.is_some()) => (4, "No errors or warnings", ""),
+        Phase::Search => (2, "Trace a DRC finding to copper", "Run DRC from Search. Checks keeps the finding in view while you route."),
         Phase::Gap => (2, "Refresh the findings", "Choose Run DRC in Checks to see what changed."),
-        Phase::Locate if s.tour.as_ref().is_some_and(|tour| tour.keyboard) => (3, "Route the missing connection", "Use Route from R1 to start at the pad flagged in Checks."),
-        Phase::Locate => (3, "Route the missing connection", "Right-click pad 2 of R1 and choose Route, or start here."),
-        Phase::Armed => (3, "Start the route", "The bottom palette shows the active tool. Click pad 2 of R1."),
+        Phase::Locate if s.tour.as_ref().is_some_and(|tour| tour.keyboard) => (3, "Route from Checks", "Route from R1 picks up the net at the flagged pad. The finding stays open for comparison."),
+        Phase::Locate => (3, "Route from Checks", "R1.2 → D1.2 · Route directly from the flagged pad without closing Checks."),
+        Phase::Armed => (3, "Route from the finding", "R1.2 → D1.2 · F.Cu"),
         Phase::Routing => (3, "Preview the route", match s.tour_keys() {
-            Some(false) => "Preview the track to D1 before placing it.",
-            Some(true) => "Choose Connect to D1 to place the track.",
-            None => "Move to pad 2 of D1 to preview the track. Click to place it.",
+            Some(false) => "R1.2 → D1.2 · F.Cu · Preview only",
+            Some(true) => "R1.2 → D1.2 · F.Cu · Ready to commit",
+            None => "R1.2 → D1.2 · F.Cu · Checks retains the previous result until you rerun DRC.",
         }),
-        Phase::Prove => (4, "Check your edit", "Choose Run DRC in Checks to verify the new track."),
+        Phase::Prove => (4, "Compare against the last run", "Checks flags the result as stale after edits. Rerun DRC to update it in place."),
         Phase::Remaining => (4, "Inspect the remaining findings", "Select a finding in Checks to locate it on the board."),
-        Phase::Done => (4, "DRC passed", "Undo to try another route, or return to your work. This copy won’t be saved."),
+        Phase::Done => (4, "No errors or warnings", "Checks tracks the last run alongside the board. This temporary copy closes when you leave."),
         Phase::Unexpected if s.tour_facts().is_some_and(|facts| facts.link == Link::Open) =>
             (2, "Check the open net", "The last check missed the gap. Run DRC again."),
         Phase::Unexpected => (3, "Restore the missing connection", "Undo the route and run DRC before placing the track."),
@@ -106,7 +141,7 @@ fn undo(s: &State) -> El {
 }
 
 pub(super) fn run_is_primary(s: &State) -> bool {
-    matches!(phase(s), Phase::Gap | Phase::Prove | Phase::Remaining | Phase::Unexpected)
+    matches!(phase(s), Phase::Gap | Phase::Prove | Phase::Verify | Phase::Remaining | Phase::Unexpected)
 }
 
 pub(super) fn search_is_primary(s: &State) -> bool {
@@ -115,11 +150,28 @@ pub(super) fn search_is_primary(s: &State) -> bool {
 
 fn action(s: &State, phase: Phase) -> Vec<El> {
     match (phase, s.tour_keys()) {
-        (Phase::Drawing, _) => vec![primary(s, "tour-show-board", "Switch to Board").autofocus().on_press_tx(|s: &mut State, tx| {
-            tx.instant();
-            s.tour_show_board(tx.by_keys());
-            tx.focus_when_shown("search", tx.by_keys());
-        })],
+        (Phase::Drawing | Phase::Declined, _) => vec![
+            primary(s, "tour-review", if phase == Phase::Drawing { "Review 3 edits" } else { "Review again" }).autofocus().on_press_tx(|s: &mut State, tx| {
+                tx.instant();
+                s.review_sample(Review::Route);
+                tx.focus_when_shown("agent-summary", tx.by_keys());
+            }),
+            secondary(s, "tour-show-board", "Route manually").on_press_tx(|s: &mut State, tx| {
+                if let Some(tour) = s.tour.as_mut() {
+                    tour.review = None;
+                    tour.checks_shown = false;
+                }
+                tx.instant();
+                s.tour_show_board(tx.by_keys());
+                tx.focus_when_shown("search", tx.by_keys());
+            }),
+        ],
+        (Phase::Return, _) => vec![primary(s, "tour-return-board", "Back to board").on_press(|s: &mut State| s.tour_show_board(true))],
+        (Phase::Cleanup, _) => vec![
+            primary(s, "tour-optimize", "Optimize tracks").autofocus().on_press_tx(super::search::optimize),
+            undo(s),
+        ],
+        (Phase::Verify, _) => vec![undo(s)],
         (Phase::Locate, _) => vec![primary(s, "tour-route-from", "Route from R1").label("Route from R1, pad 2").autofocus().on_press_tx(|s: &mut State, tx| {
             tx.instant();
             s.tour_route_from_r1(tx.by_keys());
@@ -172,7 +224,12 @@ pub fn margin(s: &State, frame: &Frame) -> Option<El> {
     let phase = phase(s);
     let c = &s.theme.c;
     let (number, heading, instruction) = lesson(s, phase);
-    let words = s.tour_noted().map_or_else(|| instruction.to_owned(), |note| {
+    let words = s.tour_noted().map_or_else(|| match phase {
+        Phase::Review => s.sample_status(),
+        Phase::Verify | Phase::Cleanup => s.copper_status(),
+        Phase::Done if s.tour.as_ref().is_some_and(|tour| tour.review.is_some()) => s.copper_status(),
+        _ => instruction.to_owned(),
+    }, |note| {
         match s.tour.as_ref().and_then(|tour| tour.slip.as_ref()) {
             Some(slip) => format!("{slip} {}", note.words()),
             None => note.words().to_owned(),
@@ -223,7 +280,7 @@ pub fn title(s: &State, room: f32) -> El {
         .max_w(room)
         .gap(8.0)
         .items_center()
-        .child(text(if compact { "Tour · Temporary copy" } else { "Tour · Lamp" }).font(ty::BODY_STRONG).color(c.ink))
+        .child(text(if compact { "Tour · Local example" } else { "Tour · Routing review" }).font(ty::BODY_STRONG).color(c.ink))
         .children((!compact).then(|| text("Temporary copy").font(ty::BODY).color(c.ink_muted)))
         .children(edited.then(|| text("Edited").font(ty::BODY).color(c.ink_muted)))
 }

@@ -597,7 +597,7 @@ fn the_two_reference_designators_keep_full_emphasis_beside_the_highlighted_net()
 }
 
 #[test]
-fn choosing_take_the_tour_in_search_enters_the_tour_with_a_project_and_with_none() {
+fn search_opens_a_local_review_with_each_segment_identifiable_and_no_edits_until_accept() {
     for with_project in [true, false] {
         let mut s = State::blank();
         s.ui.window_size = [1440.0, 900.0];
@@ -609,8 +609,27 @@ fn choosing_take_the_tour_in_search_enters_the_tour_with_a_project_and_with_none
         s.ui.palette_index = 0;
         crate::shell::palette::activate(&mut s, &mut rune::Tx::default());
         assert!(s.tour.is_some(), "with_project: {with_project}");
-        assert_eq!(s.ui.view, View::Schematic);
+        assert_eq!(s.ui.view, View::Board);
         assert!(!s.ui.palette_open);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while s.agents.ghost.is_none() && std::time::Instant::now() < deadline {
+            s.agent_events();
+            std::thread::yield_now();
+        }
+        let ghost = s.agents.ghost.as_ref().expect("the tour previews the route without a connected agent");
+        let owners = ghost.owners.as_ref().expect("each edit must highlight its own copper");
+        assert_eq!(owners.len(), 3);
+        let tracks: std::collections::HashSet<_> = owners.iter().flatten().copied().collect();
+        assert_eq!(tracks.len(), 3);
+        assert_eq!(tracks, ghost.ids.added.iter().copied().collect());
+        assert!(s.agents.sessions.is_empty());
+        assert_eq!(s.tour_copper(), (0, 0));
+        s.run(crate::shell::keymap::Action::AcceptProposal);
+        assert_eq!(s.tour_copper(), (3, 15_330_256));
+        s.run(crate::shell::keymap::Action::Undo);
+        assert_eq!(s.tour_copper(), (0, 0));
+        s.leave_tour();
+        assert_eq!(s.engine.is_some(), with_project);
     }
 }
 

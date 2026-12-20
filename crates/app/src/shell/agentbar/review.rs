@@ -53,6 +53,9 @@ fn author_like(s: &State, author: &str) -> Option<Like> {
 
 pub(super) fn edit_lines(s: &State) -> Vec<String> {
     let Some(proposal) = s.doc.agent.proposal.as_ref() else { return Vec::new() };
+    if let Some(lines) = s.sample_edits() {
+        return lines;
+    }
     match s.agents.pending.as_ref().map(|pending| (&pending.change, &pending.asked)) {
         Some((Change::Calls(calls), asked)) => {
             let shown = if asked.len() == calls.len() { asked } else { calls };
@@ -236,7 +239,7 @@ pub(super) fn details(s: &State, width: f32, room: f32) -> Option<El> {
         }
     }
     let nothing = stale.is_none() && !previewable(s) && ghost.is_none_or(|ghost| ghost.fields.is_empty()) && kind(s) == Kind::Edits && s.agents.ghost_job.is_none() && s.agents.proposing.is_none();
-    let author = format!("Proposal from {}", proposal.author);
+    let author = if s.reviewing_sample() { "Local example · F.Cu".into() } else { format!("Proposal from {}", proposal.author) };
     let head = row()
         .gap(8.0)
         .items_center()

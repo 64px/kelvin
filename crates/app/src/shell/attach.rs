@@ -857,7 +857,7 @@ impl State {
         let author = self.agent_name(session);
         let (commands, files) = outside::card_lines(self, &calls, &asked, SUMMARY_COMMANDS);
         self.doc.agent.proposal = Some(Proposal {
-            title: describe(&calls),
+            title: self.sample_title().map_or_else(|| describe(&calls), str::to_owned),
             author: author.clone(),
             summary: format!("{} added, {} changed, {} removed.", diff.added.len(), diff.modified.len(), diff.removed.len()),
             commands,
@@ -964,10 +964,12 @@ impl State {
             Change::File(tool, args) => return self.settle_file_call(session, &tool, args, reply, named, accept),
         };
         let reply = reply.expect("an agent's calls carry its reply");
-        let title = describe(&calls);
+        let title = self.sample_title().map_or_else(|| describe(&calls), str::to_owned);
         if !accept {
             let _ = reply.send(Err(refused(named, "the user rejected the proposal", "ask the user what to change, or propose something else")));
-            self.say(Kind::Info, "Proposal rejected", title);
+            if self.tour.is_none() {
+                self.say(Kind::Info, "Proposal rejected", title);
+            }
             self.rebuild_sheet();
             return;
         }
@@ -982,8 +984,10 @@ impl State {
             Ok((answer, applied)) => {
                 let board = self.board_change(&applied.diff);
                 let _ = reply.send(Ok(answer));
-                crate::ledger::record(crate::ledger::Event::Agent { stage: "first_accepted".into() });
-                self.say(Kind::HiddenEdit { undo: !applied.diff.is_empty() }, "Proposal accepted", format!("{title}, by {author}."));
+                if self.tour.is_none() {
+                    crate::ledger::record(crate::ledger::Event::Agent { stage: "first_accepted".into() });
+                    self.say(Kind::HiddenEdit { undo: !applied.diff.is_empty() }, "Proposal accepted", format!("{title}, by {author}."));
+                }
                 board
             }
             Err((answer, cause)) => {

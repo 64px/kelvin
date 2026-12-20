@@ -153,7 +153,7 @@ fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
     });
     let mut all: Vec<Runnable> = actions.chain(commands).chain(natives(s)).collect();
     if s.tour.is_some() {
-        all.retain(|r| super::tour::search::allows(&r.target));
+        all.retain(|r| super::tour::search::allows(s, &r.target));
     }
     all
 }
@@ -534,6 +534,7 @@ fn part_meta(s: &State, p: &ComponentEntry) -> String {
 pub(super) fn verb(s: &State, hit: &Hit) -> String {
     match &hit.target {
         Target::Command(a) => s.keymap.binding(*a).name.clone(),
+        Target::Engine("board.optimize_tracks") if s.tour.is_some() => "Preview on this net".into(),
         Target::Engine(_) => "Fill in the arguments".into(),
         Target::Menu(_) => String::new(),
         Target::Language(_) => "Set the language".into(),
@@ -647,10 +648,14 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
 
 pub fn activate(s: &mut State, tx: &mut Tx) {
     let Some(hit) = hits(s).into_iter().nth(s.ui.palette_index) else { return };
-    if hit.disabled.is_some() || (s.tour.is_some() && !super::tour::search::allows(&hit.target) && s.tour_closed()) {
+    if hit.disabled.is_some() || (s.tour.is_some() && !super::tour::search::allows(s, &hit.target) && s.tour_closed()) {
         return;
     }
     if let Target::Engine(name) = hit.target {
+        if s.tour.is_some() {
+            super::tour::search::optimize(s, tx);
+            return;
+        }
         open_form(s, name);
         s.palette.form_from_list = true;
         if let Some(key) = s.palette.form.as_ref().and_then(form::Form::first_focus) {

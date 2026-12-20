@@ -5,6 +5,7 @@ mod guard;
 mod lamp;
 mod pad;
 mod reveal;
+mod review;
 pub(super) mod search;
 pub(super) mod scenes;
 mod view;
@@ -59,6 +60,7 @@ pub struct Tour {
     outcomes: Vec<&'static str>,
     slip: Option<String>,
     proving: bool,
+    review: Option<review::Review>,
 }
 
 impl State {
@@ -99,7 +101,7 @@ impl State {
         match self.tour_posed() {
             Ok((anchors, layout)) => {
                 self.apply_layout(&anchors, &layout);
-                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None, held: None, keyboard: false, found: None, revealed: false, completed: false, checks_shown: false, outcomes: Vec::new(), slip: None, proving: false }));
+                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None, held: None, keyboard: false, found: None, revealed: false, completed: false, checks_shown: false, outcomes: Vec::new(), slip: None, proving: false, review: None }));
                 let discs = self.tour_pad_discs();
                 self.pcb.as_mut().iter_mut().for_each(|pcb| pcb.ratsnest_trim = discs.clone());
                 self.apply_board_display();
@@ -274,10 +276,15 @@ pub(super) fn poll(s: &mut State, now: f64, tx: &mut rune::Tx) -> bool {
             dock::toggle_checks(s);
         }
     }
-    let proving = s.ui.view == View::Board && view::phase(s) == view::Phase::Prove;
+    let proving = s.ui.view == View::Board && matches!(view::phase(s), view::Phase::Prove | view::Phase::Verify);
     let entering = s.tour.as_mut().is_some_and(|tour| !std::mem::replace(&mut tour.proving, proving) && proving);
-    if entering && !dock::checks_open(s) {
-        dock::toggle_checks(s);
+    if entering {
+        if !dock::checks_open(s) {
+            dock::toggle_checks(s);
+        }
+        if s.tour.as_ref().is_some_and(|tour| tour.review.is_some()) {
+            tx.focus_when_shown("checks-run", tx.by_keys());
+        }
     }
     let connected = s.tour_facts().is_some_and(|facts| facts.armed && !facts.routing && facts.link == facts::Link::Joined);
     if connected {

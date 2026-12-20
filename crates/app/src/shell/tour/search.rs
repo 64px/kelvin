@@ -11,8 +11,24 @@ use crate::theme::text as ty;
 
 const ALLOWED: [Action; 7] = [Action::RunDrc, Action::ViewBoard, Action::ViewSchematic, Action::ToggleChecks, Action::RouteSingleTrack, Action::Undo, Action::Redo];
 
-pub fn allows(target: &Target) -> bool {
-    matches!(target, Target::Part(_) | Target::Net(_)) || matches!(target, Target::Command(action) if ALLOWED.contains(action))
+fn cleanup(s: &State) -> bool {
+    s.ui.view == super::super::View::Board && super::view::phase(s) == super::view::Phase::Cleanup
+}
+
+pub fn optimize(s: &mut State, tx: &mut rune::Tx) {
+    if !cleanup(s) {
+        return;
+    }
+    tx.instant();
+    s.ui.palette_open = false;
+    s.review_sample(super::review::Review::Optimize);
+    tx.focus_when_shown("agent-summary", tx.by_keys());
+}
+
+pub fn allows(s: &State, target: &Target) -> bool {
+    matches!(target, Target::Part(_) | Target::Net(_))
+        || matches!(target, Target::Command(action) if ALLOWED.contains(action))
+        || (matches!(target, Target::Engine("board.optimize_tracks")) && cleanup(s))
 }
 
 pub fn allows_pick(pick: &Pick) -> bool {
@@ -22,6 +38,9 @@ pub fn allows_pick(pick: &Pick) -> bool {
 pub fn help(s: &State) -> Option<El> {
     s.tour.as_ref()?;
     let c = &s.theme.c;
+    if cleanup(s) {
+        return Some(text("Optimize tracks will preview changes on R1 → D1 only.").font(ty::LABEL).color(c.ink_muted).px(12.0).py(8.0));
+    }
     let empty = s.ui.query.text.is_empty();
     Some(
         row()
@@ -41,6 +60,9 @@ pub fn empty(s: &State) -> Option<El> {
         return Some(el().h(0.0));
     }
     let c = &s.theme.c;
+    if cleanup(s) {
+        return Some(text("No match. Search for “Optimize tracks”.").font(ty::BODY).color(c.ink_muted).px(12.0).py(8.0));
+    }
     Some(row().h(56.0).px(12.0).gap(12.0).items_center().child(text("No match. Try a command, a part such as R1, or a net.").font(ty::BODY).color(c.ink_muted)).child(try_drc(s)))
 }
 

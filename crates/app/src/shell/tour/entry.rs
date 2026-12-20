@@ -11,6 +11,7 @@ use super::super::frame::{BAR_H, Frame};
 use super::super::open::{self, Opened};
 use super::super::State;
 use super::lamp;
+use super::review::Review;
 use crate::ledger::{self, Event, Hint, HintCounts};
 use crate::theme::text as ty;
 
@@ -121,8 +122,9 @@ impl State {
         }
         let Some(waker) = self.waker.clone() else {
             self.tour_entry = Some(Entry::Withdrawn);
-            if let Err(reason) = self.begin_tour() {
-                self.say(Kind::Info, "Tour", reason);
+            match self.begin_tour() {
+                Ok(()) => self.review_sample(Review::Route),
+                Err(reason) => self.say(Kind::Info, "Tour", reason),
             }
             return;
         };
@@ -210,8 +212,11 @@ impl State {
                 self.tour_entry = Some(Entry::Withdrawn);
                 if let Some(reason) = self.tour_entry_refusal() {
                     self.say(Kind::Info, "Tour", format!("{reason} Take the tour again afterwards."));
-                } else if let Err(reason) = self.enter_tour(scratch, opened) {
-                    self.say(Kind::Info, "Tour", reason);
+                } else {
+                    match self.enter_tour(scratch, opened) {
+                        Ok(()) => self.review_sample(Review::Route),
+                        Err(reason) => self.say(Kind::Info, "Tour", reason),
+                    }
                 }
                 true
             }
@@ -255,7 +260,7 @@ pub(super) fn line(s: &State, frame: &Frame) -> Option<El> {
         ),
         Entry::Invite(_) => (
             "tour-invite",
-            "Explore Search and Checks on a temporary board.",
+            "Review a routing proposal and optimize one net on a temporary board.",
             vec![
                 go("tour-invite-go", "Take the tour").on_press_tx(|s: &mut State, tx| {
                     tx.instant();

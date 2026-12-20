@@ -1,0 +1,8 @@
+[
+ {"t":1.2,"type":"key","name":"Enter","cmd":true},
+ {"t":2.5,"type":"key","name":"k","cmd":true},
+ {"t":3.1,"type":"type","text":"optimize tracks"},
+ {"t":4.0,"type":"key","name":"Enter"},
+ {"t":5.4,"type":"key","name":"Enter","cmd":true},
+ {"t":6.6,"type":"key","name":"Enter"}
+]

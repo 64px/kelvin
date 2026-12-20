@@ -54,6 +54,9 @@ impl State {
             self.tour_refit();
             return true;
         }
+        if self.reviewing_sample() && matches!(a, Action::AcceptProposal | Action::RejectProposal) {
+            return false;
+        }
         if permits(a) {
             return false;
         }

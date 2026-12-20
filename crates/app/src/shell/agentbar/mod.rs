@@ -292,6 +292,10 @@ pub fn close(s: &mut State) {
     s.agent_bar.menu = None;
 }
 
+pub(super) fn edits_open(s: &State) -> bool {
+    s.agent_bar.menu == Some(Menu::Edits)
+}
+
 fn toggle_menu(s: &mut State, menu: Menu) {
     let bar = &mut s.agent_bar;
     bar.menu = if bar.menu == Some(menu) { None } else { Some(menu) };

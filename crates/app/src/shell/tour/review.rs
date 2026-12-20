@@ -1,0 +1,121 @@
+use kelvin_engine::core::Call;
+use kelvin_engine::pcb::drc::describe::track_length;
+use kelvin_engine::pcb::track::BoardTrack;
+use serde_json::json;
+
+use super::super::ghost_diff::Drc;
+use super::super::keymap::Action;
+use super::super::model::AgentMode;
+use super::super::{State, agentbar};
+use super::facts::{Check, NET};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Review {
+    Route,
+    Optimize,
+}
+
+impl State {
+    pub(crate) fn reviewing_sample(&self) -> bool {
+        self.tour.as_ref().is_some_and(|tour| tour.review.is_some()) && self.agents.pending.is_some()
+    }
+
+    pub(in crate::shell) fn sample_title(&self) -> Option<&'static str> {
+        match self.tour.as_ref()?.review? {
+            Review::Route => Some("R1 → D1"),
+            Review::Optimize => Some("Optimize tracks"),
+        }
+    }
+
+    pub(in crate::shell) fn sample_edits(&self) -> Option<Vec<String>> {
+        if self.tour.as_ref()?.review != Some(Review::Route) { return None; }
+        let [a, b] = self.tour_pads()?;
+        let bend = (b.x - a.x) / 4;
+        let leg = mm((f64::from(bend) * std::f64::consts::SQRT_2).round() as i64);
+        Some(vec![format!("R1.2 to first bend · {leg} mm"), format!("Horizontal segment · {} mm", mm(i64::from(b.x - a.x - bend * 2))), format!("Last bend to D1.2 · {leg} mm")])
+    }
+
+    pub(super) fn review_sample(&mut self, review: Review) {
+        if self.tools.active.is_some() || self.agents.pending.is_some() || self.agents.proposing.is_some() {
+            return;
+        }
+        let Some([a, b]) = self.tour_pads() else { return };
+        let calls = match review {
+            Review::Route => {
+                let bend = (b.x - a.x) / 4;
+                let points = [[a.x, a.y], [a.x + bend, a.y + bend], [b.x - bend, b.y + bend], [b.x, b.y]];
+                points.windows(2).map(|pair| Call {
+                    command: "board.add_track".into(),
+                    args: json!({"layer": "F.Cu", "width": 500_000, "start": pair[0], "end": pair[1]}),
+                }).collect()
+            }
+            Review::Optimize => vec![Call { command: "board.optimize_tracks".into(), args: json!({"nets": [NET]}) }],
+        };
+        let Some(tour) = self.tour.as_mut() else { return };
+        tour.review = Some(review);
+        tour.checks_shown = true;
+        tour.note = None;
+        self.tour_show_board(true);
+        self.doc.agent.mode = AgentMode::Review;
+        self.agent_bar.edit_at = 0;
+        self.agent_bar.preview_off = None;
+        let (reply, _) = std::sync::mpsc::channel();
+        self.propose(0, calls, None, None, reply);
+    }
+
+    pub(super) fn tour_copper(&self) -> (usize, i64) {
+        let Some(net) = self.doc.nets.iter().find(|net| net.name == NET) else { return (0, 0) };
+        let Some(engine) = self.engine.as_ref() else { return (0, 0) };
+        let mut length = 0.0;
+        let mut count = 0;
+        for item in &engine.design().pcb().tracks {
+            if let BoardTrack::Track(track) = item && track.net == net.code {
+                count += 1;
+                length += track_length(track);
+            }
+        }
+        (count, length.round() as i64)
+    }
+
+    pub(super) fn tour_detour(&self) -> bool {
+        self.tour_pads().is_some_and(|[a, b]| self.tour_copper().1 > i64::from(b.x - a.x))
+    }
+
+    pub(super) fn sample_status(&self) -> String {
+        if agentbar::preview_hidden(self) {
+            return "Original copper. Use the eye in the review bar to restore the overlay.".into();
+        }
+        let Some(ghost) = &self.agents.ghost else { return "Building the preview on a copy of the board…".into() };
+        match &ghost.drc {
+            Drc::Checking => "Checking the proposed copper against the current board…".into(),
+            Drc::Delta { new, .. } if !new.is_empty() => format!("{} new DRC findings. Open the review bar for details before you decide.", new.len()),
+            Drc::Delta { .. } if self.tour.as_ref().and_then(|t| t.review) == Some(Review::Optimize) =>
+                "Red marks the tracks to remove. Toggle the eye to compare the replacement against the current route.".into(),
+            Drc::Delta { .. } if agentbar::edits_open(self) =>
+                "Select an edit to highlight its copper. The eye toggles the full batch. Accept groups all three into one undo step.".into(),
+            Drc::Delta { .. } =>
+                "Open R1 → D1 in the review bar to inspect the three edits and their DRC impact. This is a local example.".into(),
+            _ => "The local DRC comparison is unavailable. Run a full check after applying the change.".into(),
+        }
+    }
+
+    pub(super) fn copper_status(&self) -> String {
+        let (count, length) = self.tour_copper();
+        let current = mm(length);
+        if self.tour_pads().is_some_and(|[a, b]| length > i64::from(b.x - a.x)) {
+            return format!("{count} segments · {current} mm. Search for Optimize Tracks to target specific nets. Preview it here on R1 → D1.");
+        }
+        if let Some(facts) = self.tour_facts() && matches!(facts.check, Check::Fresh { errors: 0, warnings: 0 }) {
+            let keys = self.keymap.caps(Action::AgentBar).join(" ");
+            if self.ui.ai && !keys.is_empty() {
+                return format!("On your own board, open the agent bar with {keys} and choose Review to inspect each batch before it lands.");
+            }
+            return "Find Optimize Tracks in Search. Scope it to named nets or run it across the board. One Undo restores the original routing.".into();
+        }
+        format!("{current} mm on F.Cu. The preview checked the edited area. Run DRC in Checks for the whole board.")
+    }
+}
+
+fn mm(nm: i64) -> String {
+    kelvin_engine::plot::fmt::fixed(nm as f64 / 1e6, 2)
+}
