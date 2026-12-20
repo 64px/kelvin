@@ -24,6 +24,7 @@ pub struct SymbolFields<'a> {
     pub description: &'a str,
     pub datasheet: &'a str,
     pub category: &'a str,
+    pub class: &'a str,
     pub footprint: &'a str,
 }
 
@@ -439,6 +440,7 @@ pub fn set_fields(symbol: &mut LibSymbol, fields: &SymbolFields, dress: &Dress) 
         field.text.font = String::new();
     }
     add_user_field(symbol, "LCSC", fields.number);
+    add_user_field(symbol, "JLCPCB Class", fields.class);
     add_user_field(symbol, "MPN", fields.mpn);
     add_user_field(symbol, "Manufacturer", fields.manufacturer);
     add_user_field(symbol, "Package", fields.package);

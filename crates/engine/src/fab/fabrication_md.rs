@@ -11,6 +11,7 @@ use crate::project::project_file::ProjectFile;
 use super::advice::via_pad_hits;
 use super::assembly::Assembly;
 use super::checks::{millimetres, smallest};
+use super::cliffs::Cliff;
 use super::house::{ounces, Copper, House};
 use super::order_sheet::order_sheet;
 use super::stackup::{Preset, PRESETS};
@@ -40,6 +41,7 @@ pub struct Input<'a> {
     pub settings: &'a NetSettings,
     pub project: Option<&'a ProjectFile>,
     pub assembly: &'a Assembly,
+    pub cliffs: &'a [Cliff],
     pub written: Written,
 }
 
@@ -467,11 +469,33 @@ pub fn render(input: &Input) -> String {
         }
         text.push_str("\nQuery any change to these features before you approve production.\n");
     }
+    if let Some(section) = price_cliffs(input.cliffs) {
+        text.push_str("\n## Price cliffs\n\n");
+        text.push_str(&section);
+    }
     if let Some(parts) = assembly_table(input) {
         text.push_str("\n## Assembly\n\n");
         text.push_str(&parts);
     }
     text
+}
+
+fn price_cliffs(cliffs: &[Cliff]) -> Option<String> {
+    if cliffs.is_empty() {
+        return None;
+    }
+    let mut kinds: Vec<_> = cliffs.iter().map(|cliff| cliff.kind).collect();
+    kinds.sort();
+    kinds.dedup();
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for kind in kinds {
+        let of: Vec<&Cliff> = cliffs.iter().filter(|cliff| cliff.kind == kind).collect();
+        rows.extend(of.iter().take(LISTED).map(|cliff| vec![cliff.item.clone(), cliff.why.clone(), cliff.back.clone()]));
+        if of.len() > LISTED {
+            rows.push(vec![format!("{} more like these", of.len() - LISTED), of[0].why.clone(), of[0].back.clone()]);
+        }
+    }
+    Some(format!("Each item below puts the order past the fab's standard price. Change it to drop back.\n\n{}", table(&["Item", "Why it costs more", "To drop back to the standard price"], &rows)))
 }
 
 fn same_preset(input: &Input) -> bool {
@@ -490,10 +514,14 @@ mod tests {
         {"signal_layer":"B.Cu","top_reference_layer":"In2.Cu","bottom_reference_layer":"UNDEFINED","width":100000,"diff_pair_gap":150000,"delay":0}],"via_overrides":[]}]}}"#;
 
     fn render_for(board: &Board, project: Option<&ProjectFile>) -> String {
+        render_with(board, project, &[])
+    }
+
+    fn render_with(board: &Board, project: Option<&ProjectFile>, cliffs: &[Cliff]) -> String {
         let settings = NetSettings::load(project, &board.legacy);
         let name = |text: &str| text.to_string();
         let written = Written { zip: name("t-jlcpcb-gerbers.zip"), zipped: 9, bom: name("t-jlcpcb-bom.csv"), cpl: name("t-jlcpcb-cpl.csv"), order: name("t-jlcpcb-order.txt"), preflight: name("t-jlcpcb-preflight.png"), sides: [name("t-jlcpcb-top.png"), name("t-jlcpcb-bottom.png")], report: name("t-jlcpcb-report.json"), fabrication: name("t-jlcpcb-FABRICATION.md") };
-        render(&Input { house: House::Jlcpcb, board, board_name: "t.kicad_pcb", settings: &settings, project, assembly: &Assembly::default(), written })
+        render(&Input { house: House::Jlcpcb, board, board_name: "t.kicad_pcb", settings: &settings, project, assembly: &Assembly::default(), cliffs, written })
     }
 
     #[test]
@@ -527,5 +555,21 @@ mod tests {
         assert!(text.contains("| Layers and thickness | **4 layers, 1.6 mm** |"), "{text}");
         assert!(text.contains("| Copper weight | **1 oz outer, 0.5 oz inner** |"), "{text}");
         assert!(text.contains("| Surface finish | **ENIG** | 1 part with pads at 0.5 mm pitch or finer (finest U1); a flat finish keeps those pads even. The board sets HAL lead-free, which leaves them uneven |"), "{text}");
+    }
+
+    #[test]
+    fn the_price_cliffs_section_lists_each_item_with_its_reason_and_way_back_and_is_absent_without_one() {
+        let via = "(via (at 5 5) (size 0.4) (drill 0.15) (layers \"F.Cu\" \"B.Cu\") (net \"A\") (uuid \"eeeeeeee-0000-4000-8000-000000000301\"))";
+        let (_, board) = board("fabmd-cliffs", Some("jlcpcb-2"), &[via]);
+        let cliffs = crate::fab::cliffs::price_cliffs(House::Jlcpcb, &board);
+        let text = render_with(&board, None, &cliffs);
+        assert!(text.contains("## Price cliffs"), "{text}");
+        let row = text.lines().find(|line| line.starts_with("| via at (5, 5)")).unwrap_or_else(|| panic!("no via row in\n{text}"));
+        assert!(row.contains("0.15 mm drill") && row.contains("small-via price") && row.contains("a drill of 0.3 mm or more"), "{row}");
+        assert!(!render_for(&board, None).contains("Price cliffs"));
+        let many: Vec<Cliff> = (0..12).map(|_| cliffs[0].clone()).collect();
+        let text = render_with(&board, None, &many);
+        assert_eq!(text.matches("| via at (5, 5)").count(), LISTED, "{text}");
+        assert!(text.contains("| 4 more like these |"), "{text}");
     }
 }

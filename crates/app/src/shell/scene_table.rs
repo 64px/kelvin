@@ -843,7 +843,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("draw-rule-area-settings", |s| tools::draw_scene(s, "rule-area", "settings")),
     ("technical", stage::technical),
     ("point-editor-zone", stage::zone_corner),
-    ("checks", |s| s.run(Action::RunErc)),
+    ("checks", |s| s.run(Action::RunErc)), ("checks-price-cliffs", checks::price_cliffs::scene),
     ("compare-symbol", stage::compare_symbol),
     ("compare-footprint", stage::compare_footprint),
     ("compare-footprint-blend", |s| {
