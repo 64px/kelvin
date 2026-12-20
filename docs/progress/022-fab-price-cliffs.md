@@ -43,4 +43,17 @@ Branch `022-fab-price-cliffs`, seat `seat-eng3`. Plan: section 8 of `docs/plans/
 
 ## Evidence
 
-(filled in as the runs finish)
+All runs on `seat-eng3`, 2026-12-20, debug profile.
+
+- `cargo te fab::`: 75 passed, 1 ignored (the ignored one is older). 14 new tests in `fab::cliffs::tests` and 1 in `fab::fabrication_md::tests`. `cargo te parts::`: 35 passed after the import field. `cargo test -p kelvin-app price_cliff`: 1 passed.
+- Break checks (one changed line per test, all applied at once, restored): all 14 cliff tests and the app test failed; the FABRICATION.md test failed with its section guard removed (the eight-row cap was changed in the same run and is not seen failing on its own).
+- Gates at the last commit: `cargo check --workspace --all-targets` finished, `xtask comments` 0, `dead-pub` 0, `dup-fn` 0, `swallow` 0, `test-bar` 0, `agent-text` ok, `theme-check` 0, size check 0 over.
+- Demo corpus probe (`D:/kelvin/ref/kicad/demos`, every board, all three fabs; a throwaway test, not committed). CLEAN for every fab: complex_hierarchy, ecc83-pp, ecc83-pp_v2, RoyalBlue54L-NFC-Antenna, sonde xilinx (all 2 layers). OSH Park is clean on every demo. Each other flag names a real item, for example: pic_programmer, interf_u, microwave, multichannel 2L boards are past 102 mm (JLCPCB board size); StickHub 2L has 681 gaps of 0.15 mm (PCBWay wants 0.1524 mm); One-Air-Max 4L has 213 gaps under 6 mil (PCBWay); jetson 10L has 3258 vias with a 0.1 mm drill. Two probe findings fixed before the final commit: a board with no stackup of its own no longer gets a copper weight cliff (default KiCad copper is 1 oz everywhere), and a via whose drill comes from a net class (not on the board) is no longer a zero-drill hole.
+- Real exports (`kelvin pcb fab`, copies of demos): pic_programmer for JLCPCB gives the `Price cliff: board size` row and a `## Price cliffs` table row `board outline 160.02 x 99.06 mm`; StickHub for PCBWay gives `Price cliff: track spacing`, 681 items with positions; One-Air-Max for JLCPCB gives `Price cliff: copper weight` (inner 1 oz), for PCBWay the spacing row (213). Files: `~/kelvin-build/022/fab-price-cliffs/e2e/`.
+- Snapshot judged: `~/kelvin-build/022/fab-price-cliffs/checks-price-cliffs.png` (scene `checks-price-cliffs`: pic_programmer with JLCPCB chosen and a 0.15 mm via added). The Checks panel keeps its layout; the cliff is a warning row, selected, with the full text (item, reason, way back), the position and Zoom to issue. A cliff without an item (board size) shows as `Warning` with its position, and its text shows in the detail block when selected.
+
+## Known limits
+
+- The Checks panel rows read `Warning` plus the item text, because the cliff is listed as a generic warning marker (`GenericWarning`); a cliff with no item has no item text on its row.
+- Track spacing for PCBWay is computed by a second DRC run (preflight and `FABRICATION.md` only).
+- `JLCPCB Class` is read from the board footprint, so a board shows extended parts after the schematic is updated into the board with that field.
