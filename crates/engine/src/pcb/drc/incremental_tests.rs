@@ -209,7 +209,7 @@ fn incremental_checks_after_random_edits_equal_full_checks() {
     let mut mismatches = 0;
     let mut edits = 0;
     for (folder, stem, count) in BOARDS {
-        if only.as_deref().is_some_and(|only| only != stem) {
+        if only.as_deref().is_some_and(|only| !only.split(',').any(|name| name == stem)) {
             continue;
         }
         let mut tally = Tally::default();
