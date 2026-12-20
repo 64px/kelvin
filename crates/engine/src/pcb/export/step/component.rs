@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::geom::V2;
-use crate::jobs::ExportPcb3d;
+use crate::jobs::{Export3dFormat, ExportPcb3d};
 use crate::libeval::units::wild_compare_string;
 use crate::pcb::board::Board;
 use crate::pcb::footprint::{Footprint, Model3d, FP_SMD, FP_THROUGH_HOLE};
@@ -14,10 +14,14 @@ use crate::pcb::model3d::s3d_model::S3dModel;
 use super::mesh::{Point, Triangle};
 use std::rc::Rc;
 
+use super::exact::read_exact;
 use super::model::{Body, Instance, Material, Part};
+use crate::pcb::export::Severity;
 use super::zplace::ZPlacement;
 
 const BOARD_OFFSET: f64 = 0.05;
+
+const COMPONENT_MATERIAL: Material = Material { name: "component", color: [0.6, 0.6, 0.6, 1.0], metallic: 0.0, roughness: 0.0 };
 
 const SUBSTITUTE_EXTENSIONS: &[&str] = &["stp", "step", "STP", "STEP", "Stp", "Step", "stpz", "stpZ", "STPZ", "step.gz", "stp.gz", "iges", "IGES", "igs", "IGS"];
 
@@ -92,6 +96,22 @@ fn is_vrml(path: &Path) -> bool {
     matches!(extension(path).to_lowercase().as_str(), "wrl" | "wrz")
 }
 
+fn is_step_extension(path: &Path) -> bool {
+    matches!(extension(path).to_lowercase().as_str(), "stp" | "step" | "stpz" | "gz")
+}
+
+fn reader_name(path: &Path) -> &'static str {
+    match extension(path).to_lowercase().as_str() {
+        "wrl" | "wrz" => "readVRML",
+        "igs" | "iges" => "readIGES",
+        _ => "readSTEP",
+    }
+}
+
+fn exact_format(params: &ExportPcb3d) -> bool {
+    matches!(params.format, Export3dFormat::Step | Export3dFormat::Stpz)
+}
+
 fn substitute(path: &Path) -> Option<PathBuf> {
     let directory = path.parent()?;
     let stem = path.file_stem()?.to_string_lossy().into_owned();
@@ -158,7 +178,7 @@ pub struct ComponentSettings<'a> {
 
 enum ModelSource {
     Missing,
-    VrmlWithoutMesh(PathBuf),
+    VrmlWithoutMesh,
     File(PathBuf, [f64; 3]),
 }
 
@@ -172,7 +192,7 @@ fn model_source(cache: &ModelCache, settings: &ComponentSettings<'_>, model: &Mo
     match if settings.params.subst_models { substitute(&main_path) } else { None } {
         Some(replacement) => ModelSource::File(replacement, [1.0; 3]),
         None if settings.mesh_format => ModelSource::File(main_path, model.scale),
-        None => ModelSource::VrmlWithoutMesh(main_path),
+        None => ModelSource::VrmlWithoutMesh,
     }
 }
 
@@ -184,8 +204,10 @@ pub fn prefetch_models(settings: &ComponentSettings<'_>, cache: &mut ModelCache)
     for footprint in &settings.board.footprints {
         let base_path = cache.footprint_library_path(footprint);
         for model in footprint.models.iter().filter(|model| model.show && !model.filename.is_empty()) {
-            if let ModelSource::File(file, _) = model_source(cache, settings, model, &base_path) {
-                files.push(file.to_string_lossy().into_owned());
+            if let ModelSource::File(file, scale) = model_source(cache, settings, model, &base_path) {
+                if !(exact_format(settings.params) && scale == [1.0; 3] && is_step_extension(&file)) {
+                    files.push(file.to_string_lossy().into_owned());
+                }
             }
         }
     }
@@ -193,7 +215,7 @@ pub fn prefetch_models(settings: &ComponentSettings<'_>, cache: &mut ModelCache)
     cache.preload(&requests);
 }
 
-pub fn add_components(settings: &ComponentSettings<'_>, cache: &mut ModelCache, footprint: &Footprint, bodies: &mut Vec<Body>, warnings: &mut Vec<String>) {
+pub fn add_components(settings: &ComponentSettings<'_>, cache: &mut ModelCache, footprint: &Footprint, bodies: &mut Vec<Body>, messages: &mut Vec<(Severity, String)>) {
     let params = settings.params;
     if footprint.attributes & (FP_THROUGH_HOLE | FP_SMD) == 0 && !params.include_unspecified {
         return;
@@ -216,31 +238,46 @@ pub fn add_components(settings: &ComponentSettings<'_>, cache: &mut ModelCache, 
     for model in footprint.models.iter().filter(|model: &&Model3d| model.show && !model.filename.is_empty()) {
         let (file, scale) = match model_source(cache, settings, model, &base_path) {
             ModelSource::Missing => {
-                warnings.push(format!("Could not add 3D model for {reference}.\nFile not found: {}\n", model.filename));
+                messages.push((Severity::Warning, format!("Could not add 3D model for {reference}.\nFile not found: {}\n", model.filename)));
                 continue;
             }
-            ModelSource::VrmlWithoutMesh(main_path) => {
-                warnings.push(format!("Cannot use VRML models when exporting to non-mesh formats.\nNo model for filename '{}'.\n", main_path.to_string_lossy()));
+            ModelSource::VrmlWithoutMesh => {
+                messages.push((Severity::Error, "Cannot use VRML models when exporting to non-mesh formats.\n".to_string()));
                 continue;
             }
             ModelSource::File(file, scale) => (file, scale),
         };
-        let Some(loaded) = cache.get_model(&file.to_string_lossy(), "") else {
-            warnings.push(format!("readSTEP() failed on filename '{}'.\n", file.to_string_lossy()));
-            continue;
-        };
         let rotation_radians = model.rotation.map(f64::to_radians);
         let matrix = model_location(&settings.z, footprint.layer == B_CU, position, footprint.orient.as_radians(), model.offset, rotation_radians);
         let key = format!("{}_{}_{}_{}", file.to_string_lossy(), scale[0], scale[1], scale[2]);
-        let local = match bodies.iter().find_map(|body| body.instance.as_ref().filter(|instance| instance.key == key)) {
+        let name = if reference.is_empty() { base_name(&model.filename).to_string() } else { reference.clone() };
+        let product = base_name(&model.filename).to_string();
+        let known = bodies.iter().find_map(|body| body.instance.as_ref().filter(|instance| instance.key == key));
+        let exact = match known {
+            Some(instance) => instance.exact.clone(),
+            None if exact_format(params) && scale == [1.0; 3] => read_exact(&file).ok().map(Rc::new),
+            None => None,
+        };
+        if let Some(exact) = exact {
+            bodies.push(Body { name, product, label: "Component", material: COMPONENT_MATERIAL, solids: Vec::new(), parts: Vec::new(), instance: Some(Instance { key, matrix, parts: Rc::new(Vec::new()), exact: Some(exact) }) });
+            continue;
+        }
+        let local = match known {
             Some(instance) => Rc::clone(&instance.parts),
-            None => Rc::new(local_parts(loaded, scale)),
+            None => {
+                let Some(loaded) = cache.get_model(&file.to_string_lossy(), "") else {
+                    let path = file.to_string_lossy();
+                    messages.push((Severity::Error, format!("{}() failed on filename '{path}'.\n", reader_name(&file))));
+                    messages.push((Severity::Error, format!("No model for filename '{path}'.\n")));
+                    continue;
+                };
+                Rc::new(local_parts(loaded, scale))
+            }
         };
         let parts = placed(&local, &matrix);
         if parts.is_empty() {
             continue;
         }
-        let name = if reference.is_empty() { base_name(&model.filename).to_string() } else { reference.clone() };
-        bodies.push(Body { name, product: base_name(&model.filename).to_string(), label: "Component", material: parts[0].material, solids: Vec::new(), parts, instance: Some(Instance { key, matrix, parts: local }) });
+        bodies.push(Body { name, product, label: "Component", material: parts[0].material, solids: Vec::new(), parts, instance: Some(Instance { key, matrix, parts: local, exact: None }) });
     }
 }

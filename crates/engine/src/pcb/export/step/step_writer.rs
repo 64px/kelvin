@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use super::component::Affine;
+use super::exact::ExactModel;
 use super::mesh::{Point, Triangle};
 use super::model::{Body, Material, Solid};
 use super::prism::{prism_faces, triangle_specs, ArcEdge, Corner, Cylinder, FaceSpec};
@@ -168,8 +169,17 @@ fn solid_faces(topology: &mut Topology<'_>, solid: &Solid, origin: V2) -> (Vec<u
     (specs.iter().map(|spec| topology.face(spec)).collect(), flat)
 }
 
-fn triangle_faces(topology: &mut Topology<'_>, triangles: &[Triangle]) -> Vec<usize> {
-    triangle_specs(triangles).iter().map(|spec| topology.face(spec)).collect()
+fn triangle_faces(topology: &mut Topology<'_>, triangles: &[Triangle]) -> (Vec<usize>, bool) {
+    let specs = triangle_specs(triangles);
+    let mut directed: HashMap<([i64; 3], [i64; 3]), usize> = HashMap::new();
+    for spec in &specs {
+        let corners = &spec.loops[0];
+        for (index, corner) in corners.iter().enumerate() {
+            *directed.entry((key(corner.point), key(corners[(index + 1) % corners.len()].point))).or_default() += 1;
+        }
+    }
+    let closed = !directed.is_empty() && directed.iter().all(|(&(a, b), &count)| count == 1 && directed.get(&(b, a)) == Some(&1));
+    (specs.iter().map(|spec| topology.face(spec)).collect(), !closed)
 }
 
 fn style(writer: &mut Writer, material: Material, item: usize) -> usize {
@@ -233,9 +243,9 @@ pub fn write_step(bodies: &[Body], origin: V2, names: &StepNames<'_>, generator:
             }
             let parts = body.instance.as_ref().map_or(&body.parts, |instance| &*instance.parts);
             for part in parts {
-                let faces = triangle_faces(&mut topology, &part.triangles);
+                let (faces, open) = triangle_faces(&mut topology, &part.triangles);
                 if !faces.is_empty() {
-                    shells.push((faces, true, part.material));
+                    shells.push((faces, open, part.material));
                 }
             }
             for (faces, open, material) in shells {
@@ -263,6 +273,24 @@ pub fn write_step(bodies: &[Body], origin: V2, names: &StepNames<'_>, generator:
         Some(made)
     };
 
+    let occurrence = |writer: &mut Writer, index: usize, name: &str, parent: Product, child: Product, placement: usize| {
+        let usage = writer.add(&format!("NEXT_ASSEMBLY_USAGE_OCCURRENCE('{0}','{1}','{1}',#{2},#{3},$)", index, quote(name), parent.definition, child.definition));
+        let shape = writer.add(&format!("PRODUCT_DEFINITION_SHAPE('','',#{usage})"));
+        let transformation = writer.add(&format!("ITEM_DEFINED_TRANSFORMATION('','',#{identity},#{placement})"));
+        let relation = writer.add(&format!("(REPRESENTATION_RELATIONSHIP('','',#{},#{})REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#{transformation})SHAPE_REPRESENTATION_RELATIONSHIP())", child.representation, parent.representation));
+        writer.add(&format!("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#{relation},#{shape})"));
+    };
+
+    let build_exact = |writer: &mut Writer, body: &Body, exact: &ExactModel| -> Product {
+        let wrapper = product(writer, &body.product, Vec::new(), false);
+        let (count, roots) = exact.copy_into(writer.next, &mut writer.text);
+        writer.next += count;
+        for (index, root) in roots.iter().enumerate() {
+            occurrence(writer, index + 1, &body.product, wrapper, Product { definition: root.definition, representation: root.representation }, identity);
+        }
+        wrapper
+    };
+
     let mut shared: HashMap<&str, Product> = HashMap::new();
     let mut children: Vec<(&str, Product, Option<Affine>)> = Vec::new();
     for body in bodies {
@@ -270,7 +298,12 @@ pub fn write_step(bodies: &[Body], origin: V2, names: &StepNames<'_>, generator:
         let made = match key.and_then(|key| shared.get(key)) {
             Some(made) => *made,
             None => {
-                let Some(made) = build(&mut writer, body) else { continue };
+                let exact = body.instance.as_ref().and_then(|instance| instance.exact.as_deref());
+                let built = match exact {
+                    Some(exact) => Some(build_exact(&mut writer, body, exact)),
+                    None => build(&mut writer, body),
+                };
+                let Some(made) = built else { continue };
                 if let Some(key) = key {
                     shared.insert(key, made);
                 }
@@ -281,8 +314,6 @@ pub fn write_step(bodies: &[Body], origin: V2, names: &StepNames<'_>, generator:
     }
     let root = product(&mut writer, &format!("{} 1", names.product_name), Vec::new(), false);
     for (index, (name, child, matrix)) in children.iter().enumerate() {
-        let usage = writer.add(&format!("NEXT_ASSEMBLY_USAGE_OCCURRENCE('{0}','{1}','{1}',#{2},#{3},$)", index + 1, quote(name), root.definition, child.definition));
-        let shape = writer.add(&format!("PRODUCT_DEFINITION_SHAPE('','',#{usage})"));
         let placement = match matrix {
             None => identity,
             Some(m) => {
@@ -292,9 +323,7 @@ pub fn write_step(bodies: &[Body], origin: V2, names: &StepNames<'_>, generator:
                 writer.add(&format!("AXIS2_PLACEMENT_3D('',#{location},#{z},#{x})"))
             }
         };
-        let transformation = writer.add(&format!("ITEM_DEFINED_TRANSFORMATION('','',#{identity},#{placement})"));
-        let relation = writer.add(&format!("(REPRESENTATION_RELATIONSHIP('','',#{},#{})REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#{transformation})SHAPE_REPRESENTATION_RELATIONSHIP())", child.representation, root.representation));
-        writer.add(&format!("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#{relation},#{shape})"));
+        occurrence(&mut writer, index + 1, name, root, *child, placement);
     }
     let header = format!(
         "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('KiCad electronic assembly'),'2;1');\nFILE_NAME('{}','{}',('Pcbnew'),('Kicad'),'{}','KiCad to STEP converter','Unknown');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\nENDSEC;\nDATA;\n",

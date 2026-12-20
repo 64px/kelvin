@@ -33,7 +33,7 @@ use crate::pcb::shape_hatch::transform_shape_to_poly_set;
 use crate::pcb::text_polygons::text_to_poly_set;
 use crate::pcb::text_vars::textbox_shown_text;
 use crate::pcb::track::{BoardTrack, Via};
-use crate::pcb::export::ExportError;
+use crate::pcb::export::{ExportError, Severity};
 
 use crate::pcb::model3d::cache::ModelCache;
 
@@ -50,7 +50,7 @@ const OUTLINE_SIMPLIFY: i32 = 3_000;
 pub struct Built {
     pub bodies: Vec<Body>,
     pub pad_points: Vec<super::model::PadPoint>,
-    pub warnings: Vec<String>,
+    pub messages: Vec<(Severity, String)>,
 }
 
 struct Collector<'a> {
@@ -63,7 +63,7 @@ struct Collector<'a> {
     poly_holes: BTreeMap<PcbLayerId, ShapePolySet>,
     cache: &'a mut ModelCache,
     components: Vec<Body>,
-    warnings: Vec<String>,
+    messages: Vec<(Severity, String)>,
     mesh_format: bool,
 }
 
@@ -104,7 +104,7 @@ pub fn build_board_3d_shapes(board: &Board, connectivity: &ConnectivityData, par
     );
     let mut model = model;
     model.fuse_shapes = params.fuse_shapes;
-    let mut collector = Collector { board, connectivity, params, layers, model, poly_shapes: BTreeMap::new(), poly_holes: BTreeMap::new(), cache, components: Vec::new(), warnings: Vec::new(), mesh_format };
+    let mut collector = Collector { board, connectivity, params, layers, model, poly_shapes: BTreeMap::new(), poly_holes: BTreeMap::new(), cache, components: Vec::new(), messages: Vec::new(), mesh_format };
     let settings = ComponentSettings { board, params, z: collector.model.z(), origin: origin_for(board, params), mesh_format };
     prefetch_models(&settings, collector.cache);
     for (index, footprint) in board.footprints.iter().enumerate() {
@@ -124,11 +124,11 @@ pub fn build_board_3d_shapes(board: &Board, connectivity: &ConnectivityData, par
     }
     collector.add_layer_polygons(&outlines_no_arcs);
     let components = std::mem::take(&mut collector.components);
-    let mut warnings = std::mem::take(&mut collector.warnings);
+    let mut messages = std::mem::take(&mut collector.messages);
     let mut collector_model = collector.model;
     let bodies = collector_model.create_pcb(&outlines, params.export_board_body, components);
-    warnings.extend(collector_model.warnings);
-    Ok(Built { bodies, pad_points: collector_model.pad_points, warnings })
+    messages.extend(collector_model.warnings.into_iter().map(|warning| (Severity::Warning, warning)));
+    Ok(Built { bodies, pad_points: collector_model.pad_points, messages })
 }
 
 impl Collector<'_> {
@@ -244,7 +244,7 @@ impl Collector<'_> {
             }
         }
         let settings = ComponentSettings { board, params: self.params, z: self.model.z(), origin: origin_for(board, self.params), mesh_format: self.mesh_format };
-        add_components(&settings, self.cache, footprint, &mut self.components, &mut self.warnings);
+        add_components(&settings, self.cache, footprint, &mut self.components, &mut self.messages);
         Ok(())
     }
 
