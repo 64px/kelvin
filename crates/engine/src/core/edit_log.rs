@@ -37,12 +37,6 @@ impl EditLog {
         }
     }
 
-    pub(super) fn forget_after(&mut self, revision: u64) {
-        while self.notes.back().is_some_and(|note| note.revision > revision) {
-            self.notes.pop_back();
-        }
-    }
-
     pub(super) fn credit_newest(&mut self, revision: u64, author: Author) {
         if let Some(note) = self.notes.back_mut().filter(|note| note.revision == revision) {
             note.author = Some(author);

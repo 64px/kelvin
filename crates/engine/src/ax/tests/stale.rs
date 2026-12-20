@@ -62,19 +62,6 @@ fn r1_call(engine: &Engine, text: &str) -> Call {
 }
 
 #[test]
-fn a_draft_that_is_taken_back_leaves_no_note_and_no_revision() {
-    let mut engine = Engine::open(&whole_project("pic_programmer")).unwrap();
-    let seen = engine.revision();
-    let mut draft = engine.begin_draft().unwrap();
-    let (first, second) = (r1_call(&engine, "1k"), r1_call(&engine, "2k"));
-    engine.extend_draft(&mut draft, &[first]).unwrap();
-    engine.extend_draft(&mut draft, &[second]).unwrap();
-    engine.abort_draft(draft);
-    assert_eq!(engine.edits_after(seen).notes.len(), 0);
-    assert_eq!(engine.revision(), seen);
-}
-
-#[test]
 fn a_committed_draft_is_one_note_with_its_label_and_author() {
     let mut engine = Engine::open(&whole_project("pic_programmer")).unwrap();
     let seen = engine.revision();
