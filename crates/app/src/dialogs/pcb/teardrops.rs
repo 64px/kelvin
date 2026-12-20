@@ -45,8 +45,8 @@ static CONTROLS: [Control; 20] = [
     target("smd_pads", "SMD pads"),
     Control::new(ArgDef::new("track_to_track", ArgKind::Bool, "").default("false"), "Track to track", "Scope")
         .help("Track-to-track teardrops follow the default values of Board Setup, so they take no specified values."),
-    Control::new(ArgDef::new("t_junctions", ArgKind::Bool, "").default("false"), "T-junctions", "Scope")
-        .help("Fillets in the inside corners where a track ends on another track. They follow the T-junction values of Board Setup, so they take no specified values."),
+    Control::new(ArgDef::new("t_junctions", ArgKind::Bool, "").default("false"), "T-junctions (entire board)", "Scope")
+        .help("Filters do not apply to T-junctions. KiCad 10 removes these teardrops when it refills zones."),
     Control::new(ArgDef::new("net", ArgKind::Text, ""), "Filter items by net", "Filter Items").help("Type to narrow the list.").picker(Picker::Net("Any net")),
     Control::new(ArgDef::new("netclass", ArgKind::Text, ""), "Filter items by net class", "Filter Items").picker(Picker::NetClass("Any net class")),
     Control::new(ArgDef::new("layer", ArgKind::Text, ""), "Filter items by layer", "Filter Items").picker(Picker::Copper("Any layer")),
@@ -78,17 +78,14 @@ pub static TEARDROPS: Dialog = Dialog {
 
 fn check(values: &Values) -> Option<(&'static str, String)> {
     let specified = values.get("action").and_then(Value::as_str) == Some("specified");
-    let on = |name: &str| values.get(name) == Some(&Value::Bool(true));
-    if specified && on("track_to_track") {
-        return Some(("track_to_track", "Track-to-track teardrops take no specified values.".to_owned()));
-    }
-    (specified && on("t_junctions")).then(|| ("t_junctions", "T-junction teardrops take no specified values.".to_owned()))
+    (specified && values.get("track_to_track") == Some(&Value::Bool(true))).then(|| ("track_to_track", "Track-to-track teardrops take no specified values.".to_owned()))
 }
 
 fn shown(values: &Values, name: &str) -> bool {
-    let specified = values.get("action").and_then(Value::as_str) == Some("specified");
+    let action = values.get("action").and_then(Value::as_str);
     match name {
-        "prefer_zone_connection" | "allow_two_tracks" | "width_to_size_filter_percent" | "length_percent" | "max_length" | "width_percent" | "max_width" | "curved_edges" => specified,
+        "t_junctions" => !matches!(action, Some("specified" | "remove_all")),
+        "prefer_zone_connection" | "allow_two_tracks" | "width_to_size_filter_percent" | "length_percent" | "max_length" | "width_percent" | "max_width" | "curved_edges" => action == Some("specified"),
         _ => true,
     }
 }
