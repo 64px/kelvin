@@ -108,8 +108,8 @@ fn holes(house: House, board: &Board) -> Vec<Cliff> {
             let back = "a drill of 0.3 mm or more, or a drill of 0.2 mm or more with a via pad of 0.45 mm or more";
             for item in board.tracks.iter() {
                 let BoardTrack::Via(via) = item else { continue };
-                let (drill, pad) = (via.padstack.drill.size.x, via.width(F_CU));
-                if drill < JLC_SMALL_HOLE && (drill < JLC_SMALL_HOLE_WITH_PAD || pad < JLC_SMALL_VIA_PAD) {
+                let (drill, pad) = (via.drill_value(&board.legacy, board.net_name(via.net)), via.width(F_CU));
+                if drill > 0 && drill < JLC_SMALL_HOLE && (drill < JLC_SMALL_HOLE_WITH_PAD || pad < JLC_SMALL_VIA_PAD) {
                     let label = format!("{} with a {} drill and {} pad", via_label(board, via), mm_text(drill), mm_text(pad));
                     found.push(cliff(Kind::Hole, label, vec![via.uuid], via.pos, why, back));
                 }
@@ -127,8 +127,8 @@ fn holes(house: House, board: &Board) -> Vec<Cliff> {
             let back = "a drill of 0.2 mm or more";
             for item in board.tracks.iter() {
                 let BoardTrack::Via(via) = item else { continue };
-                let drill = via.padstack.drill.size.x;
-                if drill < PCBWAY_SMALL_HOLE {
+                let drill = via.drill_value(&board.legacy, board.net_name(via.net));
+                if drill > 0 && drill < PCBWAY_SMALL_HOLE {
                     let label = format!("{} with a {} drill", via_label(board, via), mm_text(drill));
                     found.push(cliff(Kind::Hole, label, vec![via.uuid], via.pos, why, back));
                 }
@@ -292,6 +292,9 @@ fn hole_density(house: House, board: &Board) -> Vec<Cliff> {
 
 fn copper_weight(house: House, board: &Board, copper: Copper) -> Vec<Cliff> {
     let mut found = Vec::new();
+    if !board.design.has_stackup {
+        return found;
+    }
     let centre = {
         let (closed, set) = board_polygon_outlines(board, false);
         if closed && set.outline_count() > 0 {
@@ -568,6 +571,17 @@ mod tests {
         let found = of(House::Jlcpcb, Kind::CopperWeight, &board);
         assert_eq!(found.iter().map(|cliff| cliff.item.as_str()).collect::<Vec<_>>(), vec!["outer copper 2 oz", "inner copper 2 oz"]);
         assert!(of(House::Pcbway, Kind::CopperWeight, &board).is_empty());
+        board.design.has_stackup = false;
+        assert!(of(House::Jlcpcb, Kind::CopperWeight, &board).is_empty(), "a board with no stackup of its own names no weight to price");
+    }
+
+    #[test]
+    fn a_via_that_takes_its_drill_from_the_net_class_is_not_a_zero_drill_hole() {
+        let bare = format!("(via (at 5 5) (size 0.6) (layers \"F.Cu\" \"B.Cu\") (net \"A\") (uuid \"{}\"))", id(1));
+        let (_, board) = fixture("cliff-drill-class", "jlcpcb-2", &[bare]);
+        for house in [House::Jlcpcb, House::Pcbway] {
+            assert!(of(house, Kind::Hole, &board).is_empty(), "{house:?}");
+        }
     }
 
     #[test]
