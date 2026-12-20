@@ -68,9 +68,9 @@ Each test was seen failing with one changed line in the code under test, then th
 ## Gate runs (seat-eng, debug)
 
 - `cargo te pcb_place_near`: 14 passed (5 new). `cargo te core::`: 1305 passed, 0 failed. `cargo te ax::` after the discovery rows: the two failing discovery tests pass (`ax::reference` rerun).
-- `cargo test -p kelvin-plugins`: 447 passed, 1 ignored (before the last two layout.js edits; `tests_layout` 7 passed after them).
-- `cargo test -p kelvin-ax do_tool`: 69 passed. `cargo test -p kelvin-cli motor`: 1 passed.
-- `cargo xtask comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `agent-text`, `file-size`, `cargo check --workspace --all-targets`: see the end of this file for the last run.
+- Whole crates after the last code edit: `cargo test -p kelvin-plugins` 447 passed, 1 ignored; `cargo test -p kelvin-ax` 292 passed, 1 ignored; `cargo test -p kelvin-cli` 142 passed, 7 ignored (plus the integration test files, all passed).
+- A word in the `reroute` doc ("some nets") made the nonsense control `play some jazz` match; the doc says "chosen nets" now. Another doc that uses a common word can trip that control again.
+- `cargo xtask comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `agent-text`, `file-size`: 0 problems each. `cargo check --workspace --all-targets`: finished, no errors.
 - Mac: `python3 ~/kelvin-build/021-size-check.py`: 0 over.
 
 ## Not proven
