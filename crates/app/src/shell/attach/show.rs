@@ -3,7 +3,7 @@ use std::sync::mpsc::Sender;
 use kelvin_ax::ax::{Framed, MarkDraw, MarkKind, Out, Reply, Syntax, format_of, show_in_window, syntax_of};
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::box2::Box2I;
-use rune::{El, Key, KeyEvent, LineCap, Shape, Tx, canvas, el, oklch, row, text};
+use rune::{El, Key, KeyEvent, LineCap, Shape, Tx, canvas, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::{Value, json};
 
@@ -12,7 +12,7 @@ use crate::shell::chrome::{caps, lifted};
 use crate::shell::ghost_diff::to_screen;
 use crate::shell::tools::{board as board_tool, screen};
 use crate::shell::modal_open;
-use crate::theme::{kit, motion, radius, text as ty};
+use crate::theme::{kit, marks, motion, radius, step, text as ty};
 
 const FRAMING: [&str; 5] = ["focus", "view", "sheet", "box", "violation"];
 const HALO: f32 = 2.5;
@@ -105,19 +105,8 @@ pub(in crate::shell) fn on_key(s: &mut State, ev: &KeyEvent, tx: &Tx) -> bool {
     true
 }
 
-fn paint(index: usize) -> rune::Color {
-    match index % 6 {
-        0 => oklch(0.62, 0.21, 27.0),
-        1 => oklch(0.72, 0.17, 55.0),
-        2 => oklch(0.85, 0.16, 95.0),
-        3 => oklch(0.68, 0.17, 150.0),
-        4 => oklch(0.72, 0.12, 220.0),
-        _ => oklch(0.6, 0.22, 330.0),
-    }
-}
-
 fn stroke(shape: Shape, points: &[[f32; 2]], closed: bool, color: rune::Color) -> Shape {
-    let halo = oklch(0.1, 0.0, 0.0).alpha(0.55);
+    let halo = marks::agent_mark_halo();
     shape.stroke_with(points.to_vec(), closed, LINE + 2.0 * HALO, LineCap::Round, halo).stroke_with(points.to_vec(), closed, LINE, LineCap::Round, color)
 }
 
@@ -149,7 +138,7 @@ fn tag(s: &State, placed: &mut Vec<Placed>, key: String, anchor: [f32; 2], away:
     placed.push(Placed { rect: [x, y, w, h] });
     el().key(key)
         .pin(Some(x.round()), Some(y.round()), None, None)
-        .px(6.0)
+        .px(step::S1H)
         .radius(radius::KEYCAP)
         .fill(c.raised)
         .border(1.0, color)
@@ -168,7 +157,7 @@ pub(in crate::shell) fn overlay(s: &State) -> Vec<El> {
     let mut placed = Vec::new();
     let mut tags = Vec::new();
     for (k, mark) in held.marks.iter().enumerate() {
-        let color = paint(mark.color);
+        let color = marks::agent_mark(mark.color);
         let key = format!("agent-mark-{k}");
         match &mark.kind {
             MarkKind::At(at) => {

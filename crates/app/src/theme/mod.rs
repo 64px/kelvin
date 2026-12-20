@@ -5,6 +5,7 @@ mod colors;
 #[cfg(test)]
 mod ink_tests;
 mod layers;
+pub mod marks;
 pub mod motion;
 pub mod plot;
 pub mod schematic;

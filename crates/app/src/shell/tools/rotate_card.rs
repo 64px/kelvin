@@ -9,7 +9,7 @@ use super::super::feedback::Kind;
 use super::super::keymap::Action;
 use super::super::{State, View, bell, frame};
 use super::edit_keys;
-use crate::theme::{motion, radius, space, text as ty};
+use crate::theme::{motion, radius, space, step, text as ty};
 
 const CARD_W: f32 = 232.0;
 const CARD_PAD: f32 = 6.0;
@@ -277,7 +277,7 @@ pub fn view(s: &State) -> Option<rune::El> {
         .h(space::FIELD_H)
         .w(FIELD_W)
         .px(8.0)
-        .gap(6.0)
+        .gap(step::S1H)
         .items_center()
         .fill(c.hover)
         .radius(radius::ROW)
@@ -299,7 +299,7 @@ pub fn view(s: &State) -> Option<rune::El> {
                 row()
                     .gap(8.0)
                     .items_center()
-                    .px(2.0)
+                    .px(step::HALF)
                     .child(Cut::Tail.text(if card.invalid { "Type a number of degrees".into() } else { card.label.clone() }).font(ty::LABEL).color(if card.invalid { c.error } else { c.ink }).grow(1.0).min_w(0.0))
                     .child(field)
                     .child(enter),
