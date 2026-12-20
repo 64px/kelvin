@@ -265,7 +265,7 @@ pub fn labeled_tool_button(c: &Colors, key: String, glyph: &'static Icon, label:
 
 pub fn menu_chevron(c: &Colors, key: String, width: f32, open: bool) -> El {
     let face = button_face(c, key, width, false);
-    let face = if open { face.hover(Color::TRANSPARENT) } else { face };
+    let face = if open { face.hover(Color::TRANSPARENT).press(c.pressed) } else { face };
     face.expanded(open).child(choice_mark(c, open))
 }
 

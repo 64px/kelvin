@@ -4,7 +4,7 @@ use rune::{El, LineCap, Shape, col, text};
 
 use super::{CASING, LINE, TICK, centred_on, tidy};
 use crate::shell::State;
-use crate::shell::model::length_text;
+use crate::shell::model::{field_angle, length_text};
 use crate::shell::tools::draw_marks::{dashed, value_pill};
 use crate::shell::tools::screen;
 use crate::theme::{motion, radius, text as ty};
@@ -44,7 +44,7 @@ fn words(s: &State, slanted: &Slanted) -> Vec<String> {
         .map(|ray| match ray.kind {
             Slant::Diagonal => format!("45\u{b0} \u{b7} {}", said(s, apart(slanted.at, ray.through))),
             Slant::Bisector => format!("Equidistant \u{b7} {}", said(s, apart(slanted.at, first.unwrap_or(ray.through)))),
-            Slant::Axis => format!("A\u{2013}B \u{b7} {}\u{b0}", format!("{:.1}", degrees(ray)).trim_end_matches('0').trim_end_matches('.')),
+            Slant::Axis => format!("A\u{2013}B \u{b7} {}\u{b0}", field_angle((degrees(ray) * 10.0).round() / 10.0)),
         })
         .collect()
 }
