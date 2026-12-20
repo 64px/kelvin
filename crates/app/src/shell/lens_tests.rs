@@ -150,3 +150,15 @@ fn choosing_the_active_lens_again_turns_it_off_and_another_lens_replaces_it() {
     assert!(!s.lens_active());
     settle(&mut s);
 }
+
+#[test]
+fn the_palette_ranks_each_focus_lens_first_for_its_own_name() {
+    let mut s = State::blank();
+    s.set_view(View::Board);
+    s.ui.palette_open = true;
+    for (query, lens) in [("Focus power rails", Lens::PowerRails), ("Focus high-speed pairs", Lens::HighSpeedPairs), ("Focus unrouted nets", Lens::UnroutedNets), ("Focus missing 3D models", Lens::Missing3dModels)] {
+        s.ui.query = rune::TextEdit::new(query);
+        let hit = super::palette::hits(&s).into_iter().next().unwrap();
+        assert_eq!(hit.target, super::palette::Target::Command(Action::Focus(lens)), "{query}");
+    }
+}
