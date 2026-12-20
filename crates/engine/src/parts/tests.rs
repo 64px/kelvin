@@ -333,3 +333,20 @@ fn a_spec_that_disagrees_with_its_package_is_refused_by_name() {
     assert!(unknown.contains("mnp"), "{unknown}");
     assert!(!bench.library.symbol_file().exists());
 }
+
+#[test]
+fn a_pin_takes_the_number_easyeda_shows_and_links_to_its_pad() {
+    let pin = |spice: &str, shown: &str| format!("P~show~0~{spice}~370~290~180~rep9~0^^370~290^^M370,290 h10~#8D2323^^1~383~293~0~NAME~start~~~#8D2323^^1~374~289~0~{shown}~end~~~#8D2323^^0~377~290^^0~M 380 293 L 383 290 L 380 287");
+    let sheet = |shapes: Vec<String>| serde_json::json!({ "head": { "x": 0, "y": 0, "c_para": {} }, "shape": shapes });
+    let reply = serde_json::json!({
+        "success": true,
+        "result": {
+            "title": "socket",
+            "dataStr": sheet(vec![pin("9", "CD"), pin("2", "0"), pin("3", "3"), pin("4", "")]),
+            "packageDetail": { "title": "package", "dataStr": sheet(vec!["PAD~RECT~0~0~1~1~1~~CD~0~0 0~0~gge1~0~~Y~0~0~0.4~0,0".to_string()]) }
+        }
+    });
+    let component = super::easyeda::parse_component(reply.to_string().as_bytes(), &PartNumber::parse("C393941").unwrap()).unwrap();
+    let numbers: Vec<String> = component.units[0].pins().map(|pin| pin.number).collect();
+    assert_eq!(numbers, ["CD", "0", "3", "4"]);
+}
