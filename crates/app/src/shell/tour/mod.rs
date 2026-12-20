@@ -1,4 +1,5 @@
 mod align;
+mod cue;
 mod entry;
 mod facts;
 mod guard;
@@ -19,6 +20,7 @@ use kelvin_engine::threads::drop_later;
 use super::{State, View, dock, workspace};
 
 pub(crate) use entry::arm_invitation;
+pub(super) use cue::Cue;
 pub use entry::Entry;
 pub(super) use view::{leave_button, leave_over, margin, reveal_stage, title};
 pub(super) use pad::trim_into;
@@ -61,6 +63,7 @@ pub struct Tour {
     slip: Option<String>,
     proving: bool,
     review: Option<review::Review>,
+    pub(super) compared: bool,
 }
 
 impl State {
@@ -101,7 +104,7 @@ impl State {
         match self.tour_posed() {
             Ok((anchors, layout)) => {
                 self.apply_layout(&anchors, &layout);
-                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None, held: None, keyboard: false, found: None, revealed: false, completed: false, checks_shown: false, outcomes: Vec::new(), slip: None, proving: false, review: None }));
+                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None, held: None, keyboard: false, found: None, revealed: false, completed: false, checks_shown: false, outcomes: Vec::new(), slip: None, proving: false, review: None, compared: false }));
                 let discs = self.tour_pad_discs();
                 self.pcb.as_mut().iter_mut().for_each(|pcb| pcb.ratsnest_trim = discs.clone());
                 self.apply_board_display();

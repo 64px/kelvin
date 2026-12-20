@@ -357,7 +357,7 @@ fn run_bar(s: &State, k: &Kit, c: &Colors) -> El {
         .px(step::S3)
         .items_center()
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(run)
+        .child(run.children(super::super::tour::Cue::Run.mark(s)))
         .child(spacer())
         .children(s.tour.is_none().then(|| {
             icon_button(c, "checks-more".into(), &OPTIONS, space::ICON_BUTTON, s.checks.more_open)

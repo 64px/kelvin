@@ -1,0 +1,95 @@
+use rune::{Cursor, El, LineCap, Shadow, Shape, canvas, el, row, text};
+
+use super::super::{State, View, agentbar, dock, keymap::Action};
+use super::review::Review;
+use crate::theme::{motion, radius, space, step, stroke, text as ty};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::shell) enum Cue {
+    Summary,
+    Segment,
+    Eye,
+    Search,
+    Board,
+    Checks,
+    Run,
+}
+
+impl State {
+    pub(in crate::shell) fn review_cue(&self) -> Option<Cue> {
+        let tour = self.tour.as_ref()?;
+        if self.ui.view != View::Board || !self.reviewing_sample() || self.proposal_stale() {
+            return None;
+        }
+        if agentbar::preview_hidden(self) {
+            return Some(Cue::Eye);
+        }
+        if tour.compared {
+            return None;
+        }
+        Some(match tour.review? {
+            Review::Route if self.agent_bar.edit_at == 0 && !agentbar::edits_open(self) => Cue::Summary,
+            Review::Route if self.agent_bar.edit_at == 0 => Cue::Segment,
+            _ => Cue::Eye,
+        })
+    }
+}
+
+impl Cue {
+    pub(in crate::shell) fn mark(self, s: &State) -> Option<El> {
+        if s.tour.is_none() || s.ui.palette_open {
+            return None;
+        }
+        let active = match self {
+            Self::Summary | Self::Segment | Self::Eye => s.review_cue() == Some(self),
+            Self::Search => s.tour_search_primary(),
+            Self::Board => s.ui.view == View::Schematic && s.tour.as_ref()?.review.is_some(),
+            Self::Checks => !dock::checks_open(s) && s.tour_run_primary(),
+            Self::Run => s.checks.running.is_none() && s.tour_run_primary(),
+        };
+        if !active {
+            return None;
+        }
+        let c = &s.theme.c;
+        let edge = if self == Self::Segment { 0.0 } else { -step::HALF };
+        let mut ring = el().key("tour-cue").pin(Some(edge), Some(edge), Some(edge), Some(edge))
+            .radius(if matches!(self, Self::Summary | Self::Eye) { radius::FULL } else { radius::CHIP })
+            .border(stroke::RING, c.accent)
+            .fill(c.accent.alpha(0.07))
+            .transition(motion::at_once()).inert().a11y_hidden();
+        if matches!(self, Self::Summary | Self::Run) {
+            let mut arrow = Shape::new();
+            for (width, color) in [(6.0, c.panel), (3.0, c.accent)] {
+                for end in [[10.0, 3.0], [3.0, 12.0], [17.0, 12.0]] {
+                    arrow = arrow.line([10.0, 19.0], end, width, LineCap::Round, color);
+                }
+            }
+            ring = ring.child(row().pin(Some(0.0), Some(-28.0), Some(0.0), None).justify_center()
+                .child(canvas(arrow).size(20.0, 22.0)));
+        }
+        Some(ring)
+    }
+}
+
+pub(super) fn shortcut(s: &State) -> El {
+    let c = &s.theme.c;
+    let caps = s.keymap.caps(Action::Palette);
+    let label = if caps.is_empty() { "Open Search".to_owned() } else { format!("Open Search, {}", caps.join(" ")) };
+    let mut button = row().key("tour-search").items_center().gap(step::S1H)
+        .label(label).role("button").focusable(true).autofocus().cursor(Cursor::Pointer)
+        .radius(radius::CHIP).hover(c.hover).press(c.pressed).focus_ring(stroke::RING, step::S1, c.focus_ring)
+        .help("Open Search").help_keys(caps.clone())
+        .on_press_tx(|s: &mut State, tx| {
+            tx.instant();
+            s.run(Action::Palette);
+        });
+    for key in if caps.is_empty() { vec!["Search".to_owned()] } else { caps } {
+        let font = if key.chars().count() == 1 { ty::TITLE } else { ty::HEADING };
+        button = button.child(el().h(space::CONTROL + step::S1).min_w(space::CONTROL + step::S1)
+            .px(step::S2).center().radius(radius::CHIP).fill(c.overlay)
+            .border(1.0, c.edge)
+            .box_shadow(Shadow { y: step::HALF, color: c.ink.alpha(0.2), ..Shadow::default() })
+            .child(text(key).font(font).color(c.ink)).a11y_hidden());
+    }
+    button
+}

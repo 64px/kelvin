@@ -7,11 +7,11 @@ use super::super::keymap::Action;
 use super::super::palette::menu::{Pick, Row};
 use super::super::palette::Target;
 use super::super::State;
-use crate::theme::text as ty;
+use crate::theme::{radius, step, text as ty};
 
 const ALLOWED: [Action; 7] = [Action::RunDrc, Action::ViewBoard, Action::ViewSchematic, Action::ToggleChecks, Action::RouteSingleTrack, Action::Undo, Action::Redo];
 
-fn cleanup(s: &State) -> bool {
+pub(in crate::shell) fn cleanup(s: &State) -> bool {
     s.ui.view == super::super::View::Board && super::view::phase(s) == super::view::Phase::Cleanup
 }
 
@@ -36,10 +36,30 @@ pub fn allows_pick(pick: &Pick) -> bool {
 }
 
 pub fn help(s: &State) -> Option<El> {
-    s.tour.as_ref()?;
     let c = &s.theme.c;
-    if cleanup(s) {
-        return Some(text("Optimize tracks will preview changes on R1 → D1 only.").font(ty::LABEL).color(c.ink_muted).px(12.0).py(8.0));
+    if s.tour.as_ref()?.review.is_some() {
+        let filter = |key, label, prefix: &'static str| {
+            let active = s.ui.query.text.starts_with(prefix);
+            row().key(key).gap(step::S1H).items_center().px(8.0).h(28.0)
+                .radius(radius::ROW)
+                .fill(if active { c.accent_wash } else { rune::Color::TRANSPARENT })
+                .cursor(rune::Cursor::Pointer).hover(c.hover).press(c.pressed)
+                .focusable(true).role("button").label(format!("Search {label} with {prefix}"))
+                .child(chrome::caps(c, &[prefix.into()]))
+                .child(text(label).font(ty::LABEL_STRONG).color(c.ink))
+                .on_press_tx(move |s: &mut State, tx| {
+                    tx.instant();
+                    let query = s.ui.query.text.trim_start_matches(['>', '@', '#']).trim_start();
+                    s.ui.query = TextEdit::new(&format!("{}{query}", if active { "" } else { prefix }));
+                    s.ui.palette_index = 0;
+                    tx.focus_when_shown("query", false);
+                    tx.scroll_into_view_in("palette-tree", "hit0");
+                })
+        };
+        return Some(row().key("tour-search-help").px(8.0).gap(4.0).h(36.0).items_center()
+            .child(filter("tour-commands", "Commands", ">"))
+            .child(filter("tour-parts", "Parts", "@"))
+            .child(filter("tour-nets", "Nets", "#")));
     }
     let empty = s.ui.query.text.is_empty();
     Some(
@@ -55,13 +75,20 @@ pub fn help(s: &State) -> Option<El> {
 }
 
 pub fn empty(s: &State) -> Option<El> {
-    s.tour.as_ref()?;
+    let tour = s.tour.as_ref()?;
+    let c = &s.theme.c;
+    if tour.review.is_some() {
+        let hint = match s.ui.query.text.chars().next() {
+            None => "Try @R1 to select the footprint, or # to browse nets.",
+            Some('@') => "No matching part. Try @R1.",
+            Some('#') => "No matching net. Type # to browse all nets.",
+            _ if cleanup(s) => "No match. Try >optimize.",
+            _ => "No match. Try @R1 or # to explore the board.",
+        };
+        return Some(text(hint).font(ty::BODY).color(c.ink_muted).px(12.0).py(8.0));
+    }
     if s.ui.query.text.is_empty() {
         return Some(el().h(0.0));
-    }
-    let c = &s.theme.c;
-    if cleanup(s) {
-        return Some(text("No match. Search for “Optimize tracks”.").font(ty::BODY).color(c.ink_muted).px(12.0).py(8.0));
     }
     Some(row().h(56.0).px(12.0).gap(12.0).items_center().child(text("No match. Try a command, a part such as R1, or a net.").font(ty::BODY).color(c.ink_muted)).child(try_drc(s)))
 }

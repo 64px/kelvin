@@ -70,13 +70,14 @@ pub(super) fn phase(s: &State) -> Phase {
 fn lesson(s: &State, phase: Phase) -> (usize, &'static str, &'static str) {
     match phase {
         Phase::Drawing => (1, "Review a routing proposal", "Inspect three edits on the highlighted net and see their DRC impact before they land. This example runs locally."),
-        Phase::Return => (2, "Cross-probe the same net", "The schematic keeps the net highlighted. Return to Board to continue the copper review."),
+        Phase::Return => (if s.tour_detour() { 3 } else { 2 }, "Cross-probe the same net", "Kelvin keeps the net highlighted across views. Switch back to Board to continue."),
         Phase::Review if s.tour.as_ref().and_then(|t| t.review) == Some(Review::Optimize) => (3, "Compare the copper", ""),
-        Phase::Review if agentbar::edits_open(s) => (2, "Inspect edits in place", ""),
+        Phase::Review if s.tour.as_ref().is_some_and(|tour| tour.compared) => (2, "Decide on the batch", ""),
+        Phase::Review if agentbar::edits_open(s) || s.review_cue() == Some(super::Cue::Eye) => (2, "Inspect edits in place", ""),
         Phase::Review if s.ui.ai => (1, "Review an agent’s routing proposal", ""),
         Phase::Review => (1, "Review a routing proposal", ""),
         Phase::Declined => (2, "The net is still open", "Replay the local proposal or route the same net from a finding in Checks."),
-        Phase::Cleanup => (3, "Remove the detour on one net", ""),
+        Phase::Cleanup => (3, "Open the command palette", ""),
         Phase::Verify => (4, "Check the whole board", ""),
         Phase::Done if s.tour.as_ref().is_some_and(|tour| tour.review.is_some()) => (4, "No errors or warnings", ""),
         Phase::Search => (2, "Trace a DRC finding to copper", "Run DRC from Search. Checks keeps the finding in view while you route."),
@@ -145,7 +146,7 @@ pub(super) fn run_is_primary(s: &State) -> bool {
 }
 
 pub(super) fn search_is_primary(s: &State) -> bool {
-    matches!(phase(s), Phase::Search)
+    matches!(phase(s), Phase::Search | Phase::Cleanup)
 }
 
 fn action(s: &State, phase: Phase) -> Vec<El> {
@@ -166,11 +167,9 @@ fn action(s: &State, phase: Phase) -> Vec<El> {
                 tx.focus_when_shown("search", tx.by_keys());
             }),
         ],
-        (Phase::Return, _) => vec![primary(s, "tour-return-board", "Back to board").on_press(|s: &mut State| s.tour_show_board(true))],
-        (Phase::Cleanup, _) => vec![
-            primary(s, "tour-optimize", "Optimize tracks").autofocus().on_press_tx(super::search::optimize),
-            undo(s),
-        ],
+        (Phase::Return, _) => vec![chrome::button_caps(&s.theme.kit, &s.theme.c, "tour-return-board", "Board", s.keymap.caps(Action::ViewBoard), Weight::Primary)
+            .autofocus().on_press(|s: &mut State| s.tour_show_board(true))],
+        (Phase::Cleanup | Phase::Search, _) => vec![super::cue::shortcut(s)],
         (Phase::Verify, _) => vec![undo(s)],
         (Phase::Locate, _) => vec![primary(s, "tour-route-from", "Route from R1").label("Route from R1, pad 2").autofocus().on_press_tx(|s: &mut State, tx| {
             tx.instant();
@@ -239,9 +238,16 @@ pub fn margin(s: &State, frame: &Frame) -> Option<El> {
     let heading = row().gap(step::S3).items_center()
         .child(progress(s, number, phase == Phase::Done))
         .child(text(heading).font(ty::HEADING).color(c.ink).wrap());
+    let agent_keys = (phase == Phase::Done && s.ui.ai && s.tour_noted().is_none() && s.tour.as_ref()?.review.is_some())
+        .then(|| s.keymap.caps(Action::AgentBar)).filter(|keys| !keys.is_empty());
+    let message = text(words).font(ty::BODY).color(c.ink_muted).wrap();
     let copy = col().min_w(0.0).grow(1.0).gap(step::S1)
         .child(heading)
-        .child(text(words).font(ty::BODY).color(c.ink_muted).wrap());
+        .child(match agent_keys {
+            Some(keys) => row().items_center().gap(step::S2).role("group").label(format!("Agent bar, {}", keys.join(" ")))
+                .child(chrome::caps(c, &keys)).child(message.min_w(0.0).grow(1.0)),
+            None => message,
+        });
     let buttons = action(s, phase);
     let actions = (!buttons.is_empty()).then(|| row().gap(step::S2).items_center().children(buttons));
     let layout = if width < 520.0 { col().items_start() } else { row().items_center() };

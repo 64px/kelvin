@@ -53,6 +53,7 @@ impl State {
         };
         let Some(tour) = self.tour.as_mut() else { return };
         tour.review = Some(review);
+        tour.compared = false;
         tour.checks_shown = true;
         tour.note = None;
         self.tour_show_board(true);
@@ -83,32 +84,35 @@ impl State {
 
     pub(super) fn sample_status(&self) -> String {
         if agentbar::preview_hidden(self) {
-            return "Original copper. Use the eye in the review bar to restore the overlay.".into();
+            return "You’re looking at the original copper. Click the eye again to bring back the proposal.".into();
         }
         let Some(ghost) = &self.agents.ghost else { return "Building the preview on a copy of the board…".into() };
         match &ghost.drc {
             Drc::Checking => "Checking the proposed copper against the current board…".into(),
             Drc::Delta { new, .. } if !new.is_empty() => format!("{} new DRC findings. Open the review bar for details before you decide.", new.len()),
-            Drc::Delta { .. } if self.tour.as_ref().and_then(|t| t.review) == Some(Review::Optimize) =>
-                "Red marks the tracks to remove. Toggle the eye to compare the replacement against the current route.".into(),
-            Drc::Delta { .. } if agentbar::edits_open(self) =>
-                "Select an edit to highlight its copper. The eye toggles the full batch. Accept groups all three into one undo step.".into(),
-            Drc::Delta { .. } =>
-                "Open R1 → D1 in the review bar to inspect the three edits and their DRC impact. This is a local example.".into(),
+            Drc::Delta { .. } => match self.review_cue() {
+                Some(super::Cue::Summary) => "Open R1 → D1 in the review bar to inspect the proposed copper and its DRC impact. This example runs locally.".into(),
+                Some(super::Cue::Segment) => "Select the horizontal segment in the list. Kelvin highlights just that edit on the board.".into(),
+                Some(super::Cue::Eye) if self.tour.as_ref().and_then(|t| t.review) == Some(Review::Optimize) =>
+                    "Red marks the tracks to remove. Click the eye in the review bar to compare the original route.".into(),
+                Some(super::Cue::Eye) => "Click the eye to hide the entire proposal. The board stays untouched until you accept.".into(),
+                _ if self.tour.as_ref().and_then(|t| t.review) == Some(Review::Route) =>
+                    "Accept to try Optimize tracks next, or reject to route from Checks. You can undo all three edits together.".into(),
+                _ => "Accept to check the full board. Reject keeps the original route.".into(),
+            },
             _ => "The local DRC comparison is unavailable. Run a full check after applying the change.".into(),
         }
     }
 
     pub(super) fn copper_status(&self) -> String {
-        let (count, length) = self.tour_copper();
+        let (_, length) = self.tour_copper();
         let current = mm(length);
         if self.tour_pads().is_some_and(|[a, b]| length > i64::from(b.x - a.x)) {
-            return format!("{count} segments · {current} mm. Search for Optimize Tracks to target specific nets. Preview it here on R1 → D1.");
+            return format!("Open Search to run commands or jump to parts and nets. Try Optimize tracks on this {current} mm route.");
         }
         if let Some(facts) = self.tour_facts() && matches!(facts.check, Check::Fresh { errors: 0, warnings: 0 }) {
-            let keys = self.keymap.caps(Action::AgentBar).join(" ");
-            if self.ui.ai && !keys.is_empty() {
-                return format!("On your own board, open the agent bar with {keys} and choose Review to inspect each batch before it lands.");
+            if self.ui.ai && !self.keymap.caps(Action::AgentBar).is_empty() {
+                return "On your own board, open the agent bar and choose Review to inspect changes before they land.".into();
             }
             return "Find Optimize Tracks in Search. Scope it to named nets or run it across the board. One Undo restores the original routing.".into();
         }

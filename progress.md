@@ -1,8 +1,16 @@
 # Progress
 
+## 2026-12-20 · Guided controls and command palette
+
+The current ad hoc signed Mac preview is ~/kelvin-build/discovery021/guided/mac/Kelvin.app. Help → Take the tour starts a local proposal. A copper arrow and outline point to the review bar. The outline follows the middle segment, the eye, Search and Checks. Accepting the proposal now leads through the real command palette. Press the mapped shortcut or click its keycaps. Browse commands (>), parts (@) and nets (#), or preview Optimize tracks on R1 → D1. The schematic keeps the net highlighted and shows the key to return to Board. The finish screen shows the agent bar shortcut when available.
+
+Headless evidence in ~/kelvin-build/discovery021/guided. Replayed tools/motion/tour/review*.json from the signed package. Verified one cue at each of seven targets and none over the palette or after the tour. Pointer, keyboard, typed Search and filter replays ended with 0 errors, 0 warnings and 5 ignored. Escape restored the Search cue. The eye worked with the list expanded. Rejection and Leave returned to Projects. The first arrow render clipped at the bottom. Corrected its anchor and checked both sizes.
+
+Inspected pre.png, before.png, launch.png, arrow.png, edits.png, visible.png, noclose.png, batch.png, shortcut.png, panel.png, early.png, at.png, hash.png, prefix.png, cross.png, escape.png, darkkey.png, darkpanel.png, drc.png, kbd.png and leave.png. Grade A for the guided controls and palette in light and dark at 960×640 and 1440×900. 157 tests passed, 0 failed, 1 release timing test ignored (tests.log). The 12 theme findings are identical to the prior preview (theme.log). Used the existing Cargo fallback after the ARM NEON and CGRect failures. Native restoration, focus, timing and release integration remain open. No installer or release published.
+
 ## 2026-12-20 · Tour for experienced KiCad users
 
-Take the tour now opens directly on the board with a local three-edit proposal. Inspect any segment and its DRC impact in Kelvin’s review bar. Accept, reject, compare the original copper, or undo the whole batch. Optimize Tracks works from the button or Search and previews the change on the same net. The full DRC stays separate from the local comparison. The saved design, live agents and trust settings stay outside the temporary project. Manual routing is optional after rejection. The previous schematic walkthrough is no longer the default.
+Take the tour now opens directly on the board with a local three-edit proposal. Inspect any segment and its DRC impact in Kelvin’s review bar. Accept, reject, compare the original copper, or undo the whole batch. Optimize Tracks works from Search and previews the change on the same net. The full DRC stays separate from the local comparison. The saved design, live agents and trust settings stay outside the temporary project. Manual routing is optional after rejection. The previous schematic walkthrough is no longer the default.
 
 What’s New leads with the same 15.33 mm to 12.70 mm example. Rotation is a second interactive preview. The release sheet and the change that maps draft track IDs to proposed geometry are also in the main worktree. The tour is still separate on try-021.
 

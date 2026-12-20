@@ -179,6 +179,7 @@ fn checks_button(s: &State, window_w: f32) -> El {
         .fill(if live && super::dock::checks_open(s) { c.active } else { Color::TRANSPARENT })
         .role("button")
         .label(label)
+        .children(super::tour::Cue::Checks.mark(s))
         .child(icon(&icons::CHECKS, 16.0).color(c.ink_muted))
         .children((counted.is_none() || window_w >= 720.0).then(|| text("Checks").font(ty::BODY_MEDIUM).color(c.ink)))
         .children(counted.filter(|(errors, warnings)| errors + warnings > 0).map(|(errors, warnings)| row().gap(GAP).items_center().children((errors > 0).then(|| mark(Severity::Error, errors, c))).children((warnings > 0).then(|| mark(Severity::Warning, warnings, c)))));

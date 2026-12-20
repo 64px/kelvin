@@ -129,6 +129,7 @@ pub(super) fn switch(s: &State, width: f32) -> El {
                     }
                 })
                 .child(face)
+                .children(if view == View::Board { super::tour::Cue::Board.mark(s) } else { None })
                 .children(dot),
         );
     }
@@ -161,12 +162,6 @@ pub fn search_trigger(s: &State) -> El {
     let c = &s.theme.c;
     let named = s.tour.is_some();
     let caps = s.keymap.caps(Action::Palette);
-    if s.tour_search_primary() {
-        return super::chrome::button_caps(&s.theme.kit, c, "search", "Search", caps, super::chrome::Weight::Primary).min_h(32.0).help("Search or run a command").on_press_tx(|s: &mut State, tx| {
-            tx.instant();
-            s.run(Action::Palette);
-        });
-    }
     let button = row().key("search").h(space::ROW_H).gap(step::S1H).items_center().justify_center();
     let button = if named { button.px(step::S2) } else { button.w(space::ROW_H) };
     button
@@ -183,6 +178,7 @@ pub fn search_trigger(s: &State) -> El {
             tx.instant();
             s.run(Action::Palette);
         })
+        .children(super::tour::Cue::Search.mark(s))
         .child(icon(&glyphs::SEARCH, 16.0).color(c.ink_muted))
         .children(named.then(|| text("Search").font(ty::BODY_MEDIUM).color(c.ink)))
         .children(named.then(|| super::chrome::keycaps(c, &caps, c.ink_muted, c.ink.alpha(0.06))))

@@ -188,6 +188,9 @@ fn hit(s: &State, r: Runnable, score: i32, matched: Vec<usize>) -> Hit {
 }
 
 fn with_reason(s: &State, mut hit: Hit) -> Hit {
+    if s.tour.is_some() && hit.target == Target::Engine("board.optimize_tracks") {
+        hit.meta = "Preview on R1 → D1".into();
+    }
     hit.disabled = disabled(s, &hit.target);
     if let Some(reason) = hit.disabled {
         hit.meta = reason.to_owned();
@@ -385,7 +388,7 @@ fn fuzzy_matched(q: &Query, candidate: &str) -> Vec<usize> {
 
 fn scope(s: &State) -> (Option<char>, &str) {
     match scope_of(&s.ui.query.text) {
-        (Some(p @ ('@' | '#')), q) => (Some(p), q),
+        (Some(p @ ('@' | '#' | '>')), q) => (Some(p), q),
         _ if s.tour.is_some() => (None, s.ui.query.text.trim()),
         scoped => scoped,
     }
@@ -431,13 +434,17 @@ pub fn search(s: &State) -> Vec<Group> {
         let hits = all.into_iter().filter(|r| r.target == Target::Command(Action::TurnAiOn)).map(|r| hit(s, r, 0, Vec::new())).collect();
         return vec![Group { title: "Commands".to_owned(), hits }];
     }
-    if q.is_empty() && prefix.is_none() && s.tour.is_some() {
-        return Vec::new();
-    }
     if q.is_empty() && prefix.is_none() {
         let pick = |targets: &[Target]| -> Vec<Hit> {
             targets.iter().filter_map(|t| all.iter().find(|r| r.target == *t)).map(|r| hit(s, r.clone(), 0, Vec::new())).collect()
         };
+        if s.tour.is_some() {
+            if !super::tour::search::cleanup(s) {
+                return Vec::new();
+            }
+            let hits = pick(&[Target::Engine("board.optimize_tracks"), Target::Command(Action::RunDrc), Target::Command(Action::ViewSchematic)]);
+            return vec![Group { title: "Suggested".into(), hits }];
+        }
         let recent: Vec<Target> = s.palette.recent.iter().filter(|t| !matches!(t, Target::Engine(_))).cloned().collect();
         groups.push(Group { title: "Recent".to_owned(), hits: pick(&recent) });
         let coming = (s.keymap.preset == Preset::Kelvin && !s.palette.saw_kicad_keys).then_some(Action::ComingFromKicad);
@@ -545,6 +552,7 @@ pub(super) fn verb(s: &State, hit: &Hit) -> String {
             Some(Place::Board { .. }) => "Show on the board".into(),
             _ => "Show on the schematic".into(),
         },
+        Target::Net(_) if s.tour.is_some() => "Select pads on this net".into(),
         Target::Net(_) if s.ui.view == View::Schematic => "Highlight on the sheet".into(),
         Target::Net(_) => "Highlight on the board".into(),
     }
