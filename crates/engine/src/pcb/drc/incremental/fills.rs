@@ -3,19 +3,25 @@ use std::collections::{HashMap, HashSet};
 use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
 use crate::progress_reporter::ProgressReporter;
+use crate::project::project_file::ProjectFile;
 
 use super::super::super::board::Board;
 use super::super::super::board_bbox::zone_bbox;
-use super::super::super::footprint::Footprint;
+use super::super::super::design_settings::BoardDesignSettings;
 use super::super::super::layer::Lset;
 use super::super::super::shared::Shared;
 use super::super::super::track::BoardTrack;
 use super::super::super::zone::{TeardropType, Zone};
-use super::super::super::zone_fill::fill_board_zones_subset_with_progress;
+use super::super::super::zone_fill::fill_board_zones_subset_keeping_nets;
 use super::{Changes, Source};
 
-pub(super) fn has_teardrops(board: &Board) -> bool {
-    board.zones.iter().any(|zone| zone.teardrop_type != TeardropType::None)
+pub(super) fn teardrops_possible(board: &Board, project: Option<&ProjectFile>) -> bool {
+    let design = BoardDesignSettings::load(project, board);
+    design.teardrop_track.enabled
+        || design.teardrop_t_junction.enabled
+        || board.zones.iter().any(|zone| zone.teardrop_type != TeardropType::None)
+        || board.footprints.iter().any(|footprint| footprint.pads.iter().any(|pad| pad.teardrop.enabled))
+        || board.tracks.iter().any(|track| matches!(track, BoardTrack::Via(via) if via.teardrop.enabled))
 }
 
 pub(super) fn carry(board: &mut Board, checked: &Board, old_live: &Board, new_live: &Board) {
@@ -31,27 +37,6 @@ pub(super) fn carry(board: &mut Board, checked: &Board, old_live: &Board, new_li
         })
         .collect();
     board.zones = Shared::new(zones);
-    let old_footprints: HashMap<Kiid, &Shared<Footprint>> = old_live.footprints.iter().map(|footprint| (footprint.uuid, footprint)).collect();
-    let checked_footprints: HashMap<Kiid, &Shared<Footprint>> = checked.footprints.iter().map(|footprint| (footprint.uuid, footprint)).collect();
-    for (slot, live) in board.footprints.iter_mut().zip(new_live.footprints.iter()) {
-        if let (Some(&was), Some(&filled)) = (old_footprints.get(&live.uuid), checked_footprints.get(&live.uuid))
-            && (std::ptr::eq(&**was, &**live) || **was == **live)
-        {
-            *slot = filled.clone();
-        }
-    }
-    let old_tracks: HashMap<Kiid, &BoardTrack> = old_live.tracks.iter().map(|track| (track.uuid(), track)).collect();
-    let checked_tracks: HashMap<Kiid, &BoardTrack> = checked.tracks.iter().map(|track| (track.uuid(), track)).collect();
-    let tracks: Vec<BoardTrack> = new_live
-        .tracks
-        .iter()
-        .zip(board.tracks.iter())
-        .map(|(live, prepared)| match (old_tracks.get(&live.uuid()), checked_tracks.get(&live.uuid())) {
-            (Some(&was), Some(&filled)) if was == live => filled.clone(),
-            _ => prepared.clone(),
-        })
-        .collect();
-    board.tracks = Shared::new(tracks);
 }
 
 fn fill_changed(board: &Board, checked: &Board, zones: &[u32]) -> Vec<(Box2I, Lset)> {
@@ -88,7 +73,7 @@ pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: 
         zones.sort_unstable();
         *board = assembled.clone();
         let progress = ProgressReporter::new(0);
-        let report = fill_board_zones_subset_with_progress(board, source.path, source.project, &zones, &progress, source.rules, source.rules_file);
+        let report = fill_board_zones_subset_keeping_nets(board, source.path, source.project, &zones, &progress, source.rules, source.rules_file);
         if report.rules_error.is_some() || !report.refill_converged {
             return None;
         }

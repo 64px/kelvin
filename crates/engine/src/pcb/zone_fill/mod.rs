@@ -120,6 +120,21 @@ pub fn fill_board_zones_subset_with_progress(board: &mut Board, path: &Path, pro
     with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| fill(board, &FillRules { progress: Some(progress), ..*rules }, zones))
 }
 
+pub fn fill_board_zones_subset_keeping_nets(board: &mut Board, path: &Path, project: Option<&ProjectFile>, zones: &[u32], progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
+    with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| match validate_rules(board, rules) {
+        Ok(()) => {
+            let connectivity = ConnectivityData::build_keeping_nets(board);
+            fill_with_connectivity(board, &FillRules { progress: Some(progress), ..*rules }, zones, Some(connectivity))
+        }
+        Err(error) => FillReport::refusing(&error),
+    })
+}
+
+pub fn set_conditional_flashing(board: &mut Board, project: Option<&ProjectFile>) {
+    let max_error = BoardDesignSettings::load(project, board).max_error;
+    flashing::set_conditional_flashing(board, Lset::all_cu_mask(board.copper_layer_count), max_error);
+}
+
 pub fn fill_zones_with_project(board: &mut Board, path: &Path, project: &ProjectFile) -> FillReport {
     with_project_rules(board, path, Some(project.clone()), fill_every_zone)
 }

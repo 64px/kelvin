@@ -157,6 +157,9 @@ fn walk(path: PathBuf, edits: usize, seed: u64, wanted: Wanted, tally: &mut Tall
         let started = Instant::now();
         let wanted_list = if timing.is_some() { got.clone() } else { reference(&engine, wanted) };
         tally.reference_seconds.push(started.elapsed().as_secs_f64());
+        if std::env::var_os("KELVIN_EDIT_LOG").is_some() {
+            eprintln!("edit {about} {applied} {kind}: {taken:?} {seconds:.3} s");
+        }
         match taken {
             Taken::Full => {
                 *tally.full.entry(kind).or_default() += 1;
