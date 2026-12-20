@@ -66,4 +66,4 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 
 - a9d08bba78f0020f96d41f92bb656cb2140bb93bfc78d4f35f292651bcc25d55 lets `render` take look:"grid" beside look:"text": the description says look:"grid" is a free space map as text and the schema enum gains "grid"; tools/list 3,440 bytes, instructions unchanged at 1,206.
 
-- 9a163d81a44de60befa5d99c493dd9c37edd49412ed70cf04a09181ccedd5263 shows an existing board laid out in one dsl call (place, decouple, thermal=auto, converge) and adds the `format` argument to `open`, which lists the board as dsl text; tools/list 3,449 bytes, instructions 1,225 bytes.
+- 2a00e389a6caa98a81421aa1871bdf701bf4771e012ccb523da92268196d3b0f shows an existing board laid out in one dsl call (place, decouple, thermal=auto, converge), adds the `format` argument to `open`, which lists the board as dsl text, and trims `do` wording (parity, deliver, verify, wait) to fit the merge with the grid look; tools/list 3,436 bytes, instructions 1,225 bytes, always-on 4,661.
