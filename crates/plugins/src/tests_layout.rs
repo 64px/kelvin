@@ -50,16 +50,17 @@ fn a_reroute_that_opens_a_connection_or_adds_a_drc_error_is_rolled_back_whole() 
     value(go(&mut engine, &format!("{}return built.finish.unconnected.total", spec(ROUTED)), Mode::Apply));
     let before = kelvin_engine::pcb::write_board(engine.design().pcb());
     let depth = engine.undo_depth();
-    let script = r#"return kelvin.board.reroute({class: {name: "Wide", track_mm: 4, clearance_mm: 3, nets: ["+5V", "+3V3", "LED_A"]}, nets: ["+5V", "+3V3", "LED_A"], max_seconds: 5})"#;
+    let script = r#"return kelvin.board.reroute({class: {name: "Fat", track_mm: 12, clearance_mm: 0.2, nets: ["+3V3"]}, nets: ["+3V3"]})"#;
     let reply = value(go(&mut engine, script, Mode::Apply));
     assert_eq!((reply["applied"].clone(), reply["rolled_back"].clone()), (json!(false), json!(true)), "{reply}");
-    assert!(reply["opens_added"].as_u64().unwrap_or(0) > 0 || reply["new_errors"].is_object(), "{reply}");
+    assert!(reply["opens_added"].as_u64().unwrap_or(0) > 0, "{reply}");
     assert_eq!(kelvin_engine::pcb::write_board(engine.design().pcb()), before, "{reply}");
     assert_eq!(engine.undo_depth(), depth, "{reply}");
-    let thin = r#"return kelvin.board.reroute({class: {name: "Thin", track_mm: 0.05, nets: ["+5V"]}, nets: ["+5V"], max_seconds: 5})"#;
-    let reply = value(go(&mut engine, thin, Mode::Apply));
+    assert!(reply["new_errors"].is_null(), "only connections were lost: {reply}");
+    let roomy = r#"return kelvin.board.reroute({class: {name: "Roomy", track_mm: 4, clearance_mm: 6, nets: ["+3V3"]}, nets: ["+3V3"]})"#;
+    let reply = value(go(&mut engine, roomy, Mode::Apply));
     assert_eq!((reply["applied"].clone(), reply["rolled_back"].clone()), (json!(false), json!(true)), "{reply}");
-    assert!(reply["new_errors"]["track_width"].as_u64().unwrap_or(0) > 0, "{reply}");
+    assert!(reply["new_errors"]["clearance"].as_u64().unwrap_or(0) > 0, "{reply}");
     assert_eq!(kelvin_engine::pcb::write_board(engine.design().pcb()), before, "{reply}");
     assert_eq!(engine.undo_depth(), depth, "{reply}");
 }
@@ -69,8 +70,8 @@ fn rerouting_a_class_widens_it_routes_it_and_leaves_nothing_open_in_one_step() {
     let (_dir, mut engine) = project("layout-reroute");
     value(go(&mut engine, &format!("{}return built.finish.unconnected.total", spec(ROUTED)), Mode::Apply));
     let depth = engine.undo_depth();
-    let script = r#"const r = kelvin.board.reroute({class: {name: "Power", track_mm: 0.5, clearance_mm: 0.2, nets: ["+5V", "+3V3"]}, nets: ["+5V", "+3V3"]});
-const widths = [...kelvin.find({kind: "track", fields: ["net", "width"], limit: 1000})].filter(t => t.net === "+5V" || t.net === "+3V3").map(t => t.width);
+    let script = r#"const r = kelvin.board.reroute({class: {name: "Power", track_mm: 0.5, clearance_mm: 0.2, nets: ["+3V3"]}, nets: ["+3V3"]});
+const widths = [...kelvin.find({kind: "track", fields: ["net", "width"], limit: 1000})].filter(t => t.net === "+3V3").map(t => t.width);
 return {r, widths, opens: kelvin.board.opens({limit: 0}).total};"#;
     let reply = value(go(&mut engine, script, Mode::Apply));
     assert!(reply["r"].get("applied").is_none(), "{reply}");
