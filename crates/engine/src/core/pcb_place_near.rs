@@ -136,6 +136,10 @@ pub(super) fn target(board: &Board, value: &Value) -> Result<Target, CommandErro
     Ok(Target { name: text.to_string(), at, footprint: Some(footprint.uuid), net })
 }
 
+pub(super) fn point_target(at: V2) -> Target {
+    Target { name: format!("[{}, {}]", at.x, at.y), at, footprint: None, net: 0 }
+}
+
 struct Area {
     poly: ShapePolySet,
     bbox: Box2I,
