@@ -60,7 +60,7 @@ fn reached(board: &Board, boxes: &[(Box2I, Lset)], reach: i32) -> HashSet<u32> {
         .collect()
 }
 
-pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: &Changes, reach: i32) -> Option<usize> {
+pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: &Changes, reach: i32, progress: Option<&ProgressReporter>) -> Option<usize> {
     let mut wanted: HashSet<u32> = reached(board, &edit.copper, reach);
     wanted.extend(board.zones.iter().enumerate().filter(|(_, zone)| !zone.is_rule_area && edit.zones.contains(&zone.uuid)).map(|(index, _)| index as u32));
     if wanted.is_empty() {
@@ -72,9 +72,9 @@ pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: 
         let mut zones: Vec<u32> = wanted.iter().copied().collect();
         zones.sort_unstable();
         *board = assembled.clone();
-        let progress = ProgressReporter::new(0);
-        let report = fill_board_zones_subset_keeping_nets(board, source.path, source.project, &zones, &progress, source.rules, source.rules_file);
-        if report.rules_error.is_some() || !report.refill_converged {
+        let quiet = ProgressReporter::new(0);
+        let report = fill_board_zones_subset_keeping_nets(board, source.path, source.project, &zones, progress.unwrap_or(&quiet), source.rules, source.rules_file);
+        if report.rules_error.is_some() || !report.refill_converged || progress.is_some_and(ProgressReporter::is_cancelled) {
             return None;
         }
         let spread = reached(board, &fill_changed(board, checked, &zones), reach);

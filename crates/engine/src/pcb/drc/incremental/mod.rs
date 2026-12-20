@@ -187,7 +187,11 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
         fills::carry(&mut board, &base.checked, &base.live, live);
         set_conditional_flashing_for_fills(&mut board, source.project);
         let Some(edit) = changes(&base.checked, &board) else { return Ok(None) };
-        let Some(count) = fills::refill(&mut board, &base.checked, source, &edit, base.reach) else { return Ok(None) };
+        let refilled_zones = fills::refill(&mut board, &base.checked, source, &edit, base.reach, progress);
+        if progress.is_some_and(ProgressReporter::is_cancelled) {
+            return Err(Refused::Cancelled);
+        }
+        let Some(count) = refilled_zones else { return Ok(None) };
         refilled = count;
     }
     let diffing = phase("incremental: checked diff");

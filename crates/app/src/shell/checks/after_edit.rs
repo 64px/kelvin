@@ -7,6 +7,7 @@ use kelvin_engine::core::checks::DrcInput;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::drc::incremental::{Checked, Refused, Wanted};
 use kelvin_engine::pcb::drc::marker_list::DrcMarkers;
+use kelvin_engine::progress_reporter::ProgressReporter;
 
 use super::run::{Checker, Finished};
 use super::super::State;
@@ -15,12 +16,14 @@ struct Done {
     outcome: Result<(DrcMarkers, Option<Checked>), Refused>,
     base: Option<Checked>,
     seconds: f64,
+    cancelled: bool,
 }
 
 struct Job {
     of: Stamp,
     revision: u64,
     nonce: u64,
+    stop: Arc<ProgressReporter>,
     result: Receiver<Done>,
 }
 
@@ -43,16 +46,22 @@ impl AfterEdit {
 
     pub(super) fn forget(&mut self) {
         self.base = None;
-        self.job = None;
+        if let Some(job) = self.job.take() {
+            job.stop.cancel();
+        }
     }
 }
 
 impl State {
+    fn edit_in_progress(&self) -> bool {
+        self.engine.as_ref().is_some_and(|engine| engine.drafting()) || super::super::tools::gesture_active(self)
+    }
+
     fn after_edit_due(&self) -> bool {
         let Some(engine) = self.engine.as_ref() else { return false };
         let ran_for = self.checks.ran_for(Checker::Design);
         engine.design().board.is_some()
-            && !engine.drafting()
+            && !self.edit_in_progress()
             && self.away.is_none()
             && super::super::dock::checks_open(self)
             && self.checks.drc.is_some()
@@ -71,19 +80,21 @@ impl State {
         let base = self.checks.after_edit.base.take();
         let waker = self.waker.clone();
         let (send, result) = channel();
+        let stop = Arc::new(ProgressReporter::new(0));
+        let stopped = stop.clone();
         let started = kelvin_engine::threads::spawn_or_give_back("kelvin-checks-after-edit", move || {
             kelvin_engine::threads::lower_priority();
             let started = Instant::now();
-            let outcome = kelvin_engine::threads::background_pool().install(|| input.check_after_edit(base.as_ref(), wanted, None, |context, checker, violations| DrcMarkers::new(context, checker, violations, false)));
+            let outcome = kelvin_engine::threads::background_pool().install(|| input.check_after_edit(base.as_ref(), wanted, Some(&stopped), |context, checker, violations| DrcMarkers::new(context, checker, violations, false)));
             let outcome = outcome.map(|outcome| (outcome.result, outcome.checked));
-            if send.send(Done { outcome, base, seconds: started.elapsed().as_secs_f64() }).is_ok()
+            if send.send(Done { outcome, base, seconds: started.elapsed().as_secs_f64(), cancelled: stopped.is_cancelled() }).is_ok()
                 && let Some(waker) = waker
             {
                 waker();
             }
         });
         if started.is_ok() {
-            self.checks.after_edit.job = Some(Job { of, revision, nonce, result });
+            self.checks.after_edit.job = Some(Job { of, revision, nonce, stop, result });
         }
     }
 
@@ -99,8 +110,8 @@ impl State {
         };
         let Some(Job { of, revision, nonce, .. }) = self.checks.after_edit.job.take() else { return false };
         let (markers, checked) = match done.outcome {
-            Ok(result) => result,
-            Err(Refused::Rules(_)) | Err(Refused::Cancelled) => {
+            Ok(result) if !done.cancelled => result,
+            Ok(_) | Err(Refused::Rules(_)) | Err(Refused::Cancelled) => {
                 self.checks.after_edit.base = done.base;
                 return false;
             }
@@ -120,6 +131,11 @@ impl State {
     }
 
     pub(in crate::shell) fn poll_after_edit(&mut self) -> bool {
+        if let Some(job) = &self.checks.after_edit.job
+            && self.edit_in_progress()
+        {
+            job.stop.cancel();
+        }
         let shown = self.collect_after_edit();
         if self.after_edit_due() {
             self.start_after_edit();

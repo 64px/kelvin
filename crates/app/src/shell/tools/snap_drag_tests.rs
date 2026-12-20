@@ -274,17 +274,20 @@ fn drag_frames_on_jetson_while_the_checks_update() {
                 s.ui.pointer = Some(point);
                 let t = Instant::now();
                 super::super::moved(s, point, &mut Tx::default());
-                t.elapsed().as_secs_f64() * 1e3
+                let frame = t.elapsed().as_secs_f64() * 1e3;
+                s.poll_after_edit();
+                frame
             })
             .collect::<Vec<f64>>()
     };
+    s.poll_after_edit();
     let during = drag(&mut s);
     let dragged = started.elapsed().as_secs_f64();
-    assert!(s.wait_for_check_after_edit(), "the check after the edit finishes");
-    let job = s.checks.drc.as_ref().map_or(0.0, |finished| finished.seconds);
+    assert!(!s.wait_for_check_after_edit(), "the drag stops the check");
+    let stopped = started.elapsed().as_secs_f64();
     let after = drag(&mut s);
-    for (name, v) in [("during the check", during), ("after the check", after)] {
+    for (name, v) in [("right after the edit", during), ("later", after)] {
         eprintln!("drag {name}: p50 {:.3} p95 {:.3} max {:.3} ms", pct(v.clone(), 50.0), pct(v.clone(), 95.0), pct(v, 100.0));
     }
-    eprintln!("the drag ran {dragged:.2} s after the edit; the check took {job:.2} s");
+    eprintln!("the first drag ended {dragged:.2} s after the edit; the stopped check had ended by {stopped:.2} s");
 }
