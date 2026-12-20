@@ -13,6 +13,7 @@ Zones are refilled in memory before plotting and checking unless --no-refill is 
 Each preflight row reads pass, info (a fact, not a check), warn or FAIL. DRC errors under the project's own\n\
 rules and anything under the house's published limits are FAIL.\n\
 Advice rows (reference text, vias in pads, copper balance) read info or warn and never fail; they need DRC on.\n\
+Price cliff rows name each item (small via, thin track, board size, via in a pad, extended part) that moves the quote past the fab's standard price, and what to change; they warn and never fail.\n\
 Exit code 0: no row failed. Exit code 5: the files were written and at least one row failed.";
 
 pub(crate) fn failure(code: i32, message: String) -> Outcome {
