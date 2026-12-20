@@ -23,9 +23,10 @@ pub(super) struct Request {
     pub(super) key: Option<String>,
     pub(super) why: Option<String>,
     pub(super) exports: Vec<Value>,
+    pub(super) if_revision: Option<u64>,
 }
 
-const TAKES: [&str; 26] = ["setup", "code", "dsl", "plan", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "from", "stop", "discard", "why", "expected_rules", "deliver", "select", "snapshot", "drop_copper", "replace_missing", "look"];
+const TAKES: [&str; 27] = ["setup", "code", "dsl", "plan", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "from", "stop", "discard", "why", "expected_rules", "deliver", "select", "snapshot", "drop_copper", "replace_missing", "look", "if_revision"];
 
 pub const WHY_MAX: usize = 80;
 
@@ -72,7 +73,7 @@ fn kept_request(given: &Map<String, Value>) -> Result<Request, String> {
     if !kept_id(id) {
         return Err(format!("do: no job {id} here; a job is polled on the server that ran it"));
     }
-    let extra: Vec<&str> = ["setup", "code", "dsl", "plan", "plugin", "undo", "checkpoint", "save", "stop", "discard", "drop_copper", "replace_missing", "key", "why", "deliver", "expected_rules", "accept", "look", "preview"].into_iter().filter(|name| given.get(*name).is_some_and(|value| !value.is_null())).collect();
+    let extra: Vec<&str> = ["setup", "code", "dsl", "plan", "plugin", "undo", "checkpoint", "save", "stop", "discard", "drop_copper", "replace_missing", "key", "why", "deliver", "expected_rules", "accept", "look", "preview", "if_revision"].into_iter().filter(|name| given.get(*name).is_some_and(|value| !value.is_null())).collect();
     if !extra.is_empty() {
         return Err(format!("do: job {id} reads a kept result; give job with optional from and select, not {}", extra.join(", ")));
     }
@@ -81,7 +82,7 @@ fn kept_request(given: &Map<String, Value>) -> Result<Request, String> {
         Some(value) => usize::try_from(value.as_u64().ok_or_else(|| format!("do: from is a whole number, 0 or more, not {value}"))?).map_err(|_| format!("do: from is a whole number, 0 or more, not {value}"))?,
     };
     let select = given.get("select").filter(|v| !v.is_null()).map(crate::do_keys::Selection::parse).transpose()?;
-    Ok(Request { projection: None, action: Some(Action::Kept(id.to_owned(), from, select)), checkpoint: None, preview: false, verify: Verify::All, save: false, accept: Vec::new(), key: None, why: None, exports: Vec::new() })
+    Ok(Request { projection: None, action: Some(Action::Kept(id.to_owned(), from, select)), checkpoint: None, preview: false, verify: Verify::All, save: false, accept: Vec::new(), key: None, why: None, exports: Vec::new(), if_revision: None })
 }
 
 pub(super) fn parse(args: &Value) -> Result<Request, String> {
@@ -202,9 +203,16 @@ fn parse_request(args: &Value, create: bool) -> Result<Request, String> {
             .ok_or_else(|| format!("do: accept is a list of rules, capped and no_check, not {value}"))?,
     };
     let key = key_of(given)?;
+    let if_revision = match given.get("if_revision").filter(|value| !value.is_null()) {
+        None => None,
+        Some(value) => Some(value.as_u64().ok_or_else(|| format!("do: if_revision is the revision number the edit rests on, 0 or more, not {value}"))?),
+    };
+    if if_revision.is_some() && !matches!(action, Some(Action::Code(_) | Action::Plan(_) | Action::Setup | Action::Plugin(_))) {
+        return Err("do: if_revision goes with code, dsl, plan, setup or plugin; the edit it guards is what it waits for".into());
+    }
     let why = match given.get("why").filter(|value| !value.is_null()) {
         None => None,
         Some(value) => Some(value.as_str().ok_or_else(|| format!("do: why is a short text, not {value}"))?.chars().take(WHY_MAX).collect()),
     };
-    Ok(Request { action, projection, checkpoint, preview, verify, save, accept, key, why, exports })
+    Ok(Request { action, projection, checkpoint, preview, verify, save, accept, key, why, exports, if_revision })
 }

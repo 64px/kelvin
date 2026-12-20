@@ -14,6 +14,7 @@ mod parse;
 mod plan;
 mod saving;
 mod receipt;
+mod revision;
 mod setup;
 mod text;
 mod unsaved;
@@ -277,7 +278,17 @@ pub fn legacy_save<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: &mu
 }
 
 fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, can_read_pages: bool, encode: Encode) -> Result<Answer, String> {
-    let Request { action, projection, checkpoint, preview, verify, save, accept, key, why, exports } = parse(&args)?;
+    keys.ask_revision(args["if_revision"].as_u64());
+    let outcome = run_parsed(state, keys, inner, args, can_read_pages, encode);
+    keys.ask_revision(None);
+    outcome
+}
+
+fn run_parsed<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, can_read_pages: bool, encode: Encode) -> Result<Answer, String> {
+    let Request { action, projection, checkpoint, preview, verify, save, accept, key, why, exports, if_revision } = parse(&args)?;
+    if let (true, Some(saw)) = (keys.local, if_revision) {
+        revision::refuse_if_moved(state, inner, saw)?;
+    }
     if !preview && let Some(key) = key.as_deref()
         && let Some(answer) = keys.repeated(key, &args, || facts_of(state, inner).map(|facts| facts.stamp))?
     {

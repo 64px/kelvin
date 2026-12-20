@@ -128,7 +128,10 @@ impl mcp::Recover for Remote {
     }
 }
 
-pub(crate) fn forward(remote: &mut Remote, tool: &str, args: Value) -> Result<ToolOutput, String> {
+pub(crate) fn forward(remote: &mut Remote, tool: &str, mut args: Value) -> Result<ToolOutput, String> {
+    if let (Some(saw), true) = (remote.keys.asked_revision(), matches!(tool, "execute" | "plugin" | "edit" | "apply_batch")) {
+        args["if_revision"] = json!(saw);
+    }
     let request = json!({ "tool": tool, "args": args }).to_string();
     if request.len() > MAX_LINE_BYTES {
         return Err(format!("the call is {} bytes and the app takes at most {MAX_LINE_BYTES}; split it into smaller calls", request.len()));

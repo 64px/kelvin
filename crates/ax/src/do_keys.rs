@@ -94,6 +94,7 @@ pub struct Keys {
     pub(crate) rule_details: Option<(String, String)>,
     pub(crate) last_check: [Option<Value>; 2],
     pub(crate) local: bool,
+    asked_revision: Option<u64>,
     order: VecDeque<String>,
     held: BTreeMap<String, Held>,
     expired: BTreeSet<String>,
@@ -143,6 +144,14 @@ const EXPIRED: &str = "do: this key has expired, so its outcome is no longer kep
 impl Keys {
     pub fn local() -> Self {
         Self { local: true, ..Self::default() }
+    }
+
+    pub fn asked_revision(&self) -> Option<u64> {
+        self.asked_revision
+    }
+
+    pub(crate) fn ask_revision(&mut self, revision: Option<u64>) {
+        self.asked_revision = revision;
     }
 
     pub(crate) fn offer_hint(&mut self, call: String) -> bool {

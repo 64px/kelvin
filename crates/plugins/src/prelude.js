@@ -33,11 +33,13 @@
   };
   const settings = lazy(globalThis.__loadSetup);
   const inspection = lazy(globalThis.__loadInspect);
+  const patcher = lazy(globalThis.__loadPatch);
   const resultBytes = globalThis.__kelvinScriptBytes;
   delete globalThis.__kelvinScriptBytes;
   delete globalThis.__loadBuild;
   delete globalThis.__loadSetup;
   delete globalThis.__loadInspect;
+  delete globalThis.__loadPatch;
 
   class KelvinError extends Error {
     constructor(failure) {
@@ -981,6 +983,7 @@
     query,
     apply,
     attempt,
+    patch: (edits, options) => patcher().patch(edits, options),
     tryLabels: request => {
       const {candidates, labels, ...rest} = request ?? {};
       if (labels !== undefined) {

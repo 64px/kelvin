@@ -358,6 +358,7 @@ impl Engine {
             }
         }
         self.agent_run = current;
+        self.edits.note(self.revision, Some(author), label, &diff);
         Applied { revision: self.revision, description: label.to_string(), diff, output: Vec::new() }
     }
 
@@ -395,6 +396,7 @@ impl Engine {
         self.drc_rules_modified = draft.drc_rules_modified;
         self.pending_fill = None;
         self.revision = draft.revision;
+        self.edits.forget_after(self.revision);
         self.board_items.forget_after(self.revision);
         self.snap_index.forget_after(self.revision);
         self.board_children.forget_after(self.revision);
