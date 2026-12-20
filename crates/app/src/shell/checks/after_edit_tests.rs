@@ -23,7 +23,9 @@ fn a_finished_edit_updates_the_design_checks_and_an_edit_in_progress_waits() {
     let engine = s.engine.as_mut().unwrap();
     let track = engine.design().board.as_ref().unwrap().1.tracks.iter().find_map(|track| matches!(track, BoardTrack::Track(_)).then(|| track.uuid())).unwrap();
     let call = Call { command: "item.delete".into(), args: json!({ "ids": [track.to_string()] }) };
-    let draft = engine.begin_draft().unwrap();
+    let mut draft = engine.begin_draft().unwrap();
+    engine.extend_draft(&mut draft, std::slice::from_ref(&call)).unwrap();
+    assert!(s.checks_out_of_date(), "the edit in progress changed the board");
     s.poll_after_edit();
     assert!(!s.wait_for_check_after_edit(), "no check starts while an edit is in progress");
     let engine = s.engine.as_mut().unwrap();
