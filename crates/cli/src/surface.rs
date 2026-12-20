@@ -22,7 +22,7 @@ const DO_HEAD: &str = "Lays out, places, routes, checks and delivers KiCad board
 const DO_PATH: &str = "path opens a project or file; create:true makes one. save:true runs the checked save; deliver:{folder} writes the fab package there. setup: settings patch. To check Gerbers and drills, return kelvin.fab.check({folder:\"fab\"}). ";
 const DO_ATTACHED: &str = "The app holds the design. The user reviews proposals or the run. Run saves need approval. Stop in the app. setup: settings patch. ";
 const DO_DSL: &str = "dsl: one line each or after ;, mm. A whole layout in one call: ";
-const DO_TAIL: &str = ". Also class Power w=0.5 nets=VM,OUT*; width VM w=0.6; ripup VM|all; place U1 at=20,15; track layer=F.Cu w=0.4 x,y x,y; via x,y; lock|unlock U1,J1. undo: undo|redo|all|to:NAME. verify drc|erc|both|none, preview, plan, plugin, checkpoint, accept, expected_rules, key, snapshot, job+from+select (page a kept result), wait 1–300s (default limit, clamped 45–300), limit seconds. why: activity, 80 chars.";
+const DO_TAIL: &str = ". Also class Power w=0.5 nets=VM,OUT*; width VM w=0.6; ripup VM|all; place U1 at=20,15; track layer=F.Cu w=0.4 x,y x,y; via x,y; lock|unlock U1,J1. undo: undo|redo|all|to:NAME. verify drc|erc|both|none, preview, plan, plugin, checkpoint, accept, expected_rules, if_revision, key, snapshot, job+from+select (page a kept result), wait 1–300s (default: limit, clamped 45–300), limit seconds. why: activity, 80 chars.";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     let mut schema = json!({ "type": "object", "properties": properties });

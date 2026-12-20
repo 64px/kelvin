@@ -54,7 +54,8 @@ pub fn plugin_schema() -> Value {
     })
 }
 
-const SYNONYMS: [(&str, &str); 19] = [
+const SYNONYMS: [(&str, &str); 20] = [
+    ("kelvin.patch", "bulk many batch edit set change values resistors capacitors width diameter net lock move rotate several at once"),
     ("board.place_footprint", "add put place part component capacitor resistor decoupling bypass flip bottom back side"),
     ("board.route", "route connect wire trace track pad to pad"),
     ("board.route_diff_pair", "route differential pair usb diff pair length match"),

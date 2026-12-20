@@ -90,3 +90,6 @@ mod tests_layout;
 
 #[cfg(test)]
 mod tests_setup;
+
+#[cfg(test)]
+mod tests_patch;
