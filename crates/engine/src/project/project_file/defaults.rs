@@ -268,6 +268,47 @@ pub(crate) fn merge_missing(target: &mut Value, defaults: Value) {
     }
 }
 
+const LEGACY_TEARDROP_KEYS: [&str; 3] = ["td_allow_use_two_tracks", "td_curve_segcount", "td_on_pad_in_zone"];
+
+fn inherit_legacy_teardrop_options(document: &mut Value) {
+    let mut inherited = serde_json::Map::new();
+    if let Some(Value::Array(options)) = document.pointer("/board/design_settings/teardrop_options") {
+        for entry in options.iter().filter_map(Value::as_object) {
+            for key in LEGACY_TEARDROP_KEYS {
+                if let Some(value) = entry.get(key) {
+                    inherited.insert(key.to_string(), value.clone());
+                }
+            }
+        }
+    }
+    if inherited.is_empty() {
+        return;
+    }
+    let Some(Value::Object(settings)) = document.pointer_mut("/board/design_settings") else { return };
+    let Value::Array(defaults) = teardrop_parameters() else { return };
+    let present = settings.entry("teardrop_parameters").or_insert_with(|| json!([]));
+    let Some(entries) = present.as_array_mut() else { return };
+    for default in defaults {
+        let position = entries.iter().position(|entry| entry["td_target_name"] == default["td_target_name"]);
+        let entry = match position {
+            Some(position) => &mut entries[position],
+            None => {
+                let mut entry = default;
+                for (key, value) in &inherited {
+                    entry[key] = value.clone();
+                }
+                entries.push(entry);
+                continue;
+            }
+        };
+        if let Value::Object(entry) = entry {
+            for (key, value) in &inherited {
+                entry.entry(key.clone()).or_insert_with(|| value.clone());
+            }
+        }
+    }
+}
+
 fn complete_teardrop_targets(document: &mut Value) {
     let Some(slot) = document.pointer_mut("/board/design_settings/teardrop_parameters") else { return };
     let present = slot.as_array().cloned().unwrap_or_default();
@@ -350,6 +391,7 @@ impl ProjectFile {
     pub fn apply_defaults(&mut self, board: bool, schematic: bool) {
         merge_missing(&mut self.document, project());
         if board {
+            inherit_legacy_teardrop_options(&mut self.document);
             merge_missing(&mut self.document, json!({ "board": { "design_settings": board_design_settings() } }));
             complete_teardrop_targets(&mut self.document);
         }

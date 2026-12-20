@@ -111,6 +111,12 @@ impl State {
         self.native.watch = self.waker.clone().and_then(|waker| watch::Watch::start(registry, waker));
     }
 
+    pub(super) fn plugin_saved(&mut self, id: &str) {
+        let registry = Registry::new(self.native.project.as_deref());
+        self.native.watch.iter().for_each(watch::Watch::wake);
+        self.native.adopt(watch::Found::of(&registry, vec![id.to_owned()], Vec::new()));
+    }
+
     pub(super) fn plugins_poll(&mut self) -> bool {
         let found: Vec<watch::Found> = self.native.watch.as_ref().map(|watch| watch.found.try_iter().collect()).unwrap_or_default();
         let reread = !found.is_empty();

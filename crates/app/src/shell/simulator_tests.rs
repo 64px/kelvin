@@ -770,3 +770,25 @@ fn the_simulator_keys_work_in_the_full_view_and_in_a_clicked_dock() {
     assert!(sim(&mut rt.state).run.is_some(), "R runs after a click in the dock");
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn the_fix_buttons_of_a_failure_card_show_the_symbol_open_its_model_and_ground_the_circuit() {
+    use crate::simulator::failure::Fix;
+    use kelvin_engine::sch::screen::SchItem;
+    let (directory, mut s) = demo_copy("fixes");
+    s.open_simulator();
+    s.simulator_expand(true);
+    s.simulator_apply_fix(&Fix::ShowSymbol("R1".to_owned()));
+    let id = s.doc.components.iter().find(|component| component.reference == "R1").unwrap().symbols[0].id;
+    assert!(!s.simulator.as_ref().unwrap().expanded && s.ui.view == View::Schematic);
+    assert_eq!(s.selected.iter().copied().collect::<Vec<_>>(), vec![id]);
+    s.set_selection(Default::default());
+    s.simulator_apply_fix(&Fix::ChooseModel("R1".to_owned()));
+    assert!(s.sim_model_dialog.is_some() && s.selected.contains(&id));
+    s.close_sim_model_dialog();
+    let grounds = |s: &State| s.engine.as_ref().unwrap().design().schematic.as_ref().unwrap().screens.iter().flat_map(|entry| entry.screen.items.iter()).filter(|item| matches!(item, SchItem::Symbol(symbol) if symbol.lib_id.item_name == "GND")).count();
+    let before = grounds(&s);
+    s.simulator_apply_fix(&Fix::AddGround);
+    assert_eq!(grounds(&s), before + 1);
+    let _ = std::fs::remove_dir_all(&directory);
+}

@@ -245,7 +245,7 @@ impl State {
 
     pub(crate) fn owns_agent_event(&self, event: &Event) -> bool {
         match event {
-            Event::Connected { run: Some(run), .. } => self.agent_bar.running.as_ref().is_some_and(|running| &running.run == run),
+            Event::Connected { run: Some(run), .. } => super::agentbar::holds_run(self, run),
             _ => self.agents.serves(event),
         }
     }
@@ -367,7 +367,7 @@ impl State {
     }
 
     pub(super) fn stop_agent(&mut self) {
-        if self.agent_bar.running.is_some() {
+        if self.agent_bar.running.is_some() || self.agent_bar.warm.is_some() {
             super::agentbar::stop(self);
         } else if let Some(&(session, _, _)) = self.agents.sessions.last() {
             self.agents.denied.push(session);

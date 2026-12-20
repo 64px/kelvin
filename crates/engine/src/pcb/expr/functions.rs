@@ -218,7 +218,11 @@ fn search_footprints_near_item(
         _ => {}
     }
     let mut found = false;
-    board.query_courtyard_index(&board.bounding_box(item), |footprint| {
+    let mut near = board.bounding_box(item);
+    if let Some(replaced) = ctx.env.thin_edge(item) {
+        near.merge(&replaced.as_ref().as_ref().bbox(0));
+    }
+    board.query_courtyard_index(&near, |footprint| {
         if test_footprint_selector(board, footprint, selector) && test(footprint) {
             found = true;
             return false;
@@ -394,7 +398,10 @@ fn do_intersects_area(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>, 
             return;
         }
     }
-    let item_bbox = board.bounding_box(item);
+    let mut item_bbox = board.bounding_box(item);
+    if let Some(replaced) = ctx.env.thin_edge(item) {
+        item_bbox.merge(&replaced.as_ref().as_ref().bbox(0));
+    }
     let mut result = false;
     for area in search_areas(board, &selector, ctx).into_iter().flatten() {
         if is_area_of_item(area, item) {
@@ -466,7 +473,8 @@ fn enclosed_by_area(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
         return;
     };
     let layer = ctx.env.layer;
-    let transient = board.is_transient(item);
+    let candidate = ctx.env.thin_edge(item).filter(|shape| matches!(shape.as_ref(), Shape::PolySet(_)));
+    let transient = board.is_transient(item) || candidate.is_some();
     let memoize = !transient && selector != "A" && selector != "B";
     let key = (item, selector.clone(), layer, ctx.env.constraint);
     if memoize {
@@ -476,7 +484,10 @@ fn enclosed_by_area(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
         }
     }
     let max_error = board.design.max_error;
-    let item_bbox = board.bounding_box(item);
+    let mut item_bbox = board.bounding_box(item);
+    if let Some(candidate) = &candidate {
+        item_bbox.merge(&candidate.as_ref().as_ref().bbox(0));
+    }
     let item_type = item.kicad_type(board.board);
     let result = search_areas(board, &selector, ctx).into_iter().flatten().any(|area| {
         if is_area_of_item(area, item) {
@@ -493,6 +504,11 @@ fn enclosed_by_area(ctx: &mut PcbContext, vref: Option<&dyn VarRef<PcbExpr>>) {
         }
         let mut item_shape = ShapePolySet::new();
         match item {
+            _ if candidate.is_some() => {
+                if let Some(Shape::PolySet(poly)) = candidate.as_deref() {
+                    item_shape = (**poly).clone();
+                }
+            }
             ItemId::Footprint(footprint) => {
                 for test_layer in area.layer_set(board.board).seq() {
                     footprint_to_poly_set(board, footprint, test_layer, max_error, &mut item_shape);

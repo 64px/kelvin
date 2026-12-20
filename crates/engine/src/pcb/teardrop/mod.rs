@@ -4,12 +4,14 @@ mod edit;
 mod polygon;
 #[cfg(test)]
 mod tests;
+mod tjunction;
 mod utils;
 
 pub use edit::{teardrop_anchors, track_links, update_teardrops_after_edit, DirtyCopper, TeardropEdit, ZoneAnchors};
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use crate::geom::box2::Box2I;
 use crate::geom::corner_strategy::CornerStrategy;
 use crate::geom::seg::Seg;
 use crate::geom::shape_arc::ShapeArc;
@@ -24,10 +26,12 @@ use super::board_connected_item::ItemRef;
 use super::connectivity::ConnectivityData;
 use super::drc::cache::max_clearance_value;
 use super::drc::describe::track_length;
-use super::drc::engine::DrcEngine;
+use super::drc::edge_clearance::Edge;
+use super::drc::engine::{DrcEngine, RulesError};
 use super::drc::geometry::zone_outline_poly_set;
 use super::drc::rtree::DrcRtree;
 use super::expr::item::ItemId;
+use super::item::Drawing;
 use super::expr::{ExprBoard, ExprState};
 use super::layer::{Lset, PcbLayerId, B_MASK, F_CU, F_MASK};
 use super::padstack::Teardrop;
@@ -35,7 +39,7 @@ use super::polyline::LineChain;
 use super::track::{BoardTrack, Track};
 use super::units::mm_to_iu;
 use super::zone::{HatchStyle, IslandRemovalMode, TeardropType, Zone, ZoneConnection, ZoneFill};
-use super::zone_fill::{expr_board, FillRules};
+use super::zone_fill::{expr_board, validate_rules, FillRules};
 
 const MAGIC_TEARDROP_ZONE_ID: u32 = 30000;
 
@@ -57,23 +61,34 @@ struct TeardropManager<'r> {
     tracks_rtree: DrcRtree,
     track_lookup_list: BTreeMap<i32, Vec<u32>>,
     created_td_list: Vec<u32>,
+    foreign_ids: HashSet<Kiid>,
     copper_rtree: Option<DrcRtree>,
     zone_connection_cache: HashMap<(u32, PcbLayerId), Vec<BTreeSet<ItemRef>>>,
     pair_clearance_cache: HashMap<(u32, ItemId, PcbLayerId), i32>,
+    track_keepouts: Vec<(Lset, Box2I, ShapePolySet)>,
+    edges: Vec<Edge>,
+    edge_shapes: Vec<crate::geom::shape::Shape>,
+    edge_bound: i32,
+    edge_clearance_cache: HashMap<(u32, usize), Option<i32>>,
     caches: Option<ExprState>,
 }
 
-pub fn update_teardrops(board: &mut Board, rules: &FillRules) -> Option<ConnectivityData> {
+pub fn update_teardrops(board: &mut Board, rules: &FillRules) -> Result<Option<ConnectivityData>, RulesError> {
+    update_teardrops_with(board, rules, &BTreeSet::new())
+}
+
+pub fn update_teardrops_with(board: &mut Board, rules: &FillRules, other_ids: &BTreeSet<Kiid>) -> Result<Option<ConnectivityData>, RulesError> {
+    validate_rules(board, rules)?;
     if board.legacy_teardrops {
-        return None;
+        return Ok(None);
     }
     let zones = board.zones.len();
     board.zones.retain(|zone| !zone.is_teardrop_area());
     let unchanged = board.zones.len() == zones;
-    rebuild(board, rules, None).filter(|_| unchanged)
+    Ok(rebuild(board, rules, None, rules.design.teardrop_t_junction.enabled.then_some(other_ids)).filter(|_| unchanged))
 }
 
-pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&TeardropEdit>) -> Option<ConnectivityData> {
+fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&TeardropEdit>, t_junctions: Option<&BTreeSet<Kiid>>) -> Option<ConnectivityData> {
     let connectivity = ConnectivityData::build(board);
     let (engine, max_clearance, caches) = {
         let expr = expr_board(board, rules, &connectivity);
@@ -91,9 +106,15 @@ pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&Teard
         tracks_rtree: DrcRtree::new(),
         track_lookup_list: BTreeMap::new(),
         created_td_list: Vec::new(),
+        foreign_ids: t_junctions.map_or_else(HashSet::new, |other_ids| board_item_ids(board).into_iter().chain(other_ids.iter().copied()).collect()),
         copper_rtree: None,
         zone_connection_cache: HashMap::new(),
         pair_clearance_cache: HashMap::new(),
+        track_keepouts: Vec::new(),
+        edges: Vec::new(),
+        edge_shapes: Vec::new(),
+        edge_bound: 0,
+        edge_clearance_cache: HashMap::new(),
         caches: Some(caches),
     };
     manager.build_track_caches(board);
@@ -123,8 +144,48 @@ pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&Teard
         manager.add_teardrops_on_tracks(board, dirty.map(|dirty| &dirty.tracks));
     }
     manager.set_teardrop_priorities(board);
-    let created = !manager.created_td_list.is_empty();
+    let mut created = !manager.created_td_list.is_empty();
+    if t_junctions.is_some() {
+        manager.created_td_list.clear();
+        let first = board.zones.len();
+        manager.add_teardrops_on_t_junctions(board);
+        for zone in &mut board.zones[first..] {
+            zone.t_junction = true;
+        }
+        manager.set_teardrop_priorities(board);
+        created |= !manager.created_td_list.is_empty();
+    }
     (!created).then_some(connectivity)
+}
+
+fn board_item_ids(board: &Board) -> HashSet<Kiid> {
+    let mut ids: HashSet<Kiid> = HashSet::new();
+    ids.extend(board.tracks.iter().map(|track| match track {
+        BoardTrack::Track(track) => track.uuid,
+        BoardTrack::Via(via) => via.uuid,
+    }));
+    ids.extend(board.zones.iter().filter(|zone| !zone.t_junction).map(|zone| zone.uuid));
+    ids.extend(board.drawings.iter().map(|drawing| drawing.uuid()));
+    ids.extend(board.groups.iter().map(|group| group.uuid));
+    ids.extend(board.points.iter().map(|point| point.uuid));
+    ids.extend(board.generators.iter().map(|generator| generator.uuid));
+    let mut cells = |drawing: &Drawing| {
+        if let Drawing::Table(table) = drawing {
+            ids.extend(table.cells.iter().map(|cell| cell.textbox.uuid));
+        }
+    };
+    board.drawings.iter().for_each(&mut cells);
+    board.footprints.iter().flat_map(|footprint| &footprint.drawings).for_each(&mut cells);
+    for footprint in &board.footprints {
+        ids.insert(footprint.uuid);
+        ids.extend(footprint.pads.iter().map(|pad| pad.uuid));
+        ids.extend(footprint.drawings.iter().map(|drawing| drawing.uuid()));
+        ids.extend(footprint.zones.iter().map(|zone| zone.uuid));
+        ids.extend(footprint.groups.iter().map(|group| group.uuid));
+        ids.extend(footprint.points.iter().map(|point| point.uuid));
+        ids.extend(footprint.fields.iter().map(|field| field.text.uuid));
+    }
+    ids
 }
 
 fn teardrop_uuid(track: &Track, candidate: Kiid, slot: i32) -> Kiid {
@@ -316,14 +377,18 @@ impl<'r> TeardropManager<'r> {
     fn create_and_add_teardrop_with_mask(&mut self, board: &mut Board, variant: TeardropType, points: &[V2], source: u32, uuid: Kiid) {
         let BoardTrack::Track(source_track) = &board.tracks[source as usize] else { unreachable!("a teardrop source is a track") };
         let source_track = source_track.clone();
+        let with_mask = source_track.has_solder_mask && source_track.layer.is_external_copper();
         board.zones.push(create_teardrop(variant, points, &source_track, uuid));
+        self.foreign_ids.insert(uuid);
+        if with_mask {
+            self.foreign_ids.insert(mask_uuid_for(uuid));
+        }
         let zone = board.zones.len() as u32 - 1;
         self.created_td_list.push(zone);
         let expr = self.expr(board);
         self.ensure_copper_index(&expr);
         self.copper_rtree.as_mut().expect("the copper index is built").insert(&expr, ItemId::Zone(zone), source_track.layer, 0, false);
-        let mask = (source_track.has_solder_mask && source_track.layer.is_external_copper())
-            .then(|| self.create_teardrop_mask(&expr, variant, points, source, &source_track, uuid));
+        let mask = with_mask.then(|| self.create_teardrop_mask(&expr, variant, points, source, &source_track, uuid));
         self.put_back(expr);
         if let Some(mask) = mask {
             board.zones.push(mask);

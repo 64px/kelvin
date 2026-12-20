@@ -13,6 +13,7 @@ use crate::project::project_file::ProjectFile;
 
 use super::assembly::{assembly, parts, Assembly};
 use super::fabrication_md::{self, Input, Written};
+use super::cliffs::{cliff_checks, price_cliffs, Cliff};
 use super::checks::{assembly_checks, board_checks, drc_checks, outline, produced_checks, Check, Level};
 use super::house::{safe_name, House};
 use super::order_sheet::order_sheet;
@@ -106,14 +107,13 @@ fn export(options: &Options, board: &Board, stem: &str) -> Result<Exported, FabE
     Ok((files, refused))
 }
 
-fn design_rules(options: &Options, board: &Board) -> Vec<Check> {
+fn design_rules(options: &Options, board: &Board) -> (Vec<Check>, Vec<Cliff>) {
     let mut checked = board.clone();
-    if options.check_zones {
-        crate::pcb::zone_fill::fill_board_zones(&mut checked, &options.board);
-    }
+    let refusal = if options.check_zones { crate::pcb::zone_fill::fill_board_zones(&mut checked, &options.board).rules_refusal("the zones were not refilled") } else { None };
     let mut checks = drc_checks(options.house, &options.board, &checked);
+    checks.extend(refusal.map(|message| Check::new(Level::Fail, "Zone fill", message)));
     checks.extend(super::advice::advice_checks(&checked));
-    checks
+    (checks, super::cliffs::spacing(options.house, &options.board, &checked))
 }
 
 pub fn digest(bytes: &[u8]) -> String {
@@ -229,7 +229,11 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
         checks.push(check);
     }
     checks.extend(not_filled);
+    let (design_rules, spaced) = design_rules.unzip();
     checks.extend(design_rules.into_iter().flatten());
+    let mut cliffs = price_cliffs(house, &board);
+    cliffs.extend(spaced.into_iter().flatten());
+    checks.extend(cliff_checks(&cliffs));
     checks.extend(assembly_checks(house, &assembly));
     if !unrelated.is_empty() {
         checks.push(Check::new(Level::Warn, "Other files", format!("gerbers/ also holds files that are not in the zip: {}", unrelated.join(", "))));
@@ -269,7 +273,7 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
         fabrication: file_name(&fabrication),
     };
     let board_name = file_name(&options.board);
-    let guide = fabrication_md::render(&Input { house, board: &board, board_name: &board_name, settings: &settings, project: project.as_ref(), assembly: &assembly, written });
+    let guide = fabrication_md::render(&Input { house, board: &board, board_name: &board_name, settings: &settings, project: project.as_ref(), assembly: &assembly, cliffs: &cliffs, written });
     write(&fabrication, guide.as_bytes())?;
     let layers = house.layers(board.enabled_layers);
     let equivalent = [house.gerber_cli_args(&options.board, &layers, &gerber_directory, options.check_zones), house.drill_cli_args(&options.board, &gerber_directory)];

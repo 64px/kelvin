@@ -34,6 +34,10 @@ impl Action {
     }
 }
 
+fn distance(pane: &plot::Pane, y: f32) -> f32 {
+    (pane.y0 - y).max(y - pane.y1).max(0.0)
+}
+
 impl State {
     fn simulator_wheel_action(&self, e: &WheelEvent) -> (Action, f64) {
         let settings = &self.ui.eeschema;
@@ -62,10 +66,12 @@ impl State {
         let Some(run) = simulator.run.as_ref() else { return };
         let look = simulator.shown_look();
         let (x_axis, y_axes) = plot::axes(run, look);
-        let Margins { top, right, bottom, left } = look.margins;
-        let (pw, ph) = (f64::from(w - left - right), f64::from(h - top - bottom));
+        let Margins { right, left, .. } = look.margins;
+        let panes = plot::panes(run, look, h);
+        let Some(pane) = panes.iter().min_by(|a, b| distance(a, e.y).total_cmp(&distance(b, e.y))) else { return };
+        let (pw, ph) = (f64::from(w - left - right), f64::from(pane.y1 - pane.y0));
         let at_x = (f64::from(e.x - left) / pw).clamp(0.0, 1.0);
-        let at_y = (f64::from(h - bottom - e.y) / ph).clamp(0.0, 1.0);
+        let at_y = (f64::from(pane.y1 - e.y) / ph).clamp(0.0, 1.0);
         let y_locked = look.fixed.iter().any(Option::is_some);
         let factor = ZOOM_STEP.powf(steps);
         let pan = steps * PIXELS_PER_STEP;
@@ -73,8 +79,8 @@ impl State {
         let (mut view_x, mut view_y) = (simulator.look.view_x, simulator.look.view_y);
         let zoom_x = |view_x: &mut Option<(f64, f64)>| *view_x = Some(x_axis.zoomed(at_x, factor));
         let zoom_y = |view_y: &mut [Option<(f64, f64)>; 3]| {
-            for (slot, axis) in y_axes.iter().enumerate() {
-                view_y[slot] = axis.map(|axis| axis.zoomed(at_y, factor));
+            for slot in pane.slots.iter().copied() {
+                view_y[slot] = y_axes[slot].map(|axis| axis.zoomed(at_y, factor));
             }
         };
         match action {
@@ -89,8 +95,8 @@ impl State {
             Action::PanLeftRight => view_x = Some(x_axis.panned(-pan / pw)),
             Action::PanRightLeft => view_x = Some(x_axis.panned(pan / pw)),
             Action::PanUpDown if !y_locked => {
-                for (slot, axis) in y_axes.iter().enumerate() {
-                    view_y[slot] = axis.map(|axis| axis.panned(pan / ph));
+                for slot in pane.slots.iter().copied() {
+                    view_y[slot] = y_axes[slot].map(|axis| axis.panned(pan / ph));
                 }
             }
             _ => return,

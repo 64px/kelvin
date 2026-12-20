@@ -300,6 +300,7 @@ impl State {
                 }));
                 if reply.is_some() {
                     crate::ledger::record(crate::ledger::Event::Agent { stage: "first_accepted".into() });
+                    crate::shell::agentbar::script_applied(self, session);
                 }
                 let changes = crate::shell::agent::changed(&applied.diff);
                 if let Some(shown) = &mut self.doc.agent.session

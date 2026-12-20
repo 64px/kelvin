@@ -25,7 +25,7 @@ fn opened(s: &mut State, agents: Vec<Agent>) {
 }
 
 fn turn(prompt: &str, steps: &[&str], reply: &str, outcome: Outcome) -> Turn {
-    Turn { agent: "Claude".into(), prompt: prompt.into(), steps: steps.iter().map(|step| (*step).to_owned()).collect(), reply: reply.into(), outcome }
+    Turn { agent: "Claude".into(), prompt: prompt.into(), steps: steps.iter().map(|step| (*step).to_owned()).collect(), reply: reply.into(), outcome, scripts: Vec::new() }
 }
 
 pub fn empty(s: &mut State) {
@@ -130,7 +130,7 @@ pub fn ghost(s: &mut State) {
 fn working_run(s: &mut State) -> bool {
     s.set_view(View::Board);
     opened(s, vec![agent(Like::Claude, "Claude"), agent(Like::Codex, "Codex")]);
-    let waiter = if cfg!(windows) { Launch { program: "powershell".into(), args: vec!["-NoProfile".into(), "-Command".into(), "Start-Sleep 600".into()], env: passed_env(Like::Claude, std::env::vars()), stdin: String::new(), files: Vec::new() } } else { Launch { program: "sleep".into(), args: vec!["600".into()], env: passed_env(Like::Claude, std::env::vars()), stdin: String::new(), files: Vec::new() } };
+    let waiter = if cfg!(windows) { Launch { program: "powershell".into(), args: vec!["-NoProfile".into(), "-Command".into(), "Start-Sleep 600".into()], env: passed_env(Like::Claude, std::env::vars()), stdin: String::new(), files: Vec::new(), keep: None } } else { Launch { program: "sleep".into(), args: vec!["600".into()], env: passed_env(Like::Claude, std::env::vars()), stdin: String::new(), files: Vec::new(), keep: None } };
     let Ok(process) = Process::start(&waiter, &std::env::temp_dir(), None) else {
         eprintln!("kelvin: scene set-up agentbar-waiting: the waiter process did not start");
         return false;
@@ -144,7 +144,7 @@ fn working_run(s: &mut State) -> bool {
         ),
         turn("Move U2 3 mm right so its capacitor fits", &["summary", "find  kind part, ref U2", "edit  item.move U2"], "", Outcome::Running),
     ];
-    s.agent_bar.running = Some(Running { process, run: "scene".into(), started: s.ui.now, sessions: vec![1], reader_done: false });
+    s.agent_bar.running = Some(Running { process, run: "scene".into(), started: s.ui.now, sessions: vec![1], reader_done: false, key: String::new() });
     true
 }
 
@@ -189,6 +189,27 @@ pub fn mode_menu_read_only(s: &mut State) {
 pub fn history(s: &mut State) {
     bar(s);
     s.agent_bar.menu = Some(Menu::History);
+}
+
+fn scripted(s: &mut State) {
+    history(s);
+    let mut nudged = turn("Nudge the selected parts 2 mm right", &["summary", "execute  a script"], "Moved U2 2 mm right. You accepted it.", Outcome::Answered);
+    nudged.scripts = vec!["const step = 2;".to_owned()];
+    s.agent_bar.conversation.turns.push(nudged);
+}
+
+pub fn save_command(s: &mut State) {
+    scripted(s);
+}
+
+pub fn save_command_name(s: &mut State) {
+    scripted(s);
+    super::save::begin(s, 2);
+}
+
+pub fn save_command_done(s: &mut State) {
+    scripted(s);
+    s.agent_bar.save.saved = Some((2, "Nudge the selected parts 2 mm right".to_owned()));
 }
 
 fn settle_board_check(s: &mut State) {

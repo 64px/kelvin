@@ -20,6 +20,7 @@ use kelvin_api::nng::{RequestClient, RequestServer};
 use kelvin_api::pcb::{connected_item, drawing_type, ItemRef};
 use kelvin_api::server::ApiServer;
 use kelvin_api::utils::{pack_any, pack_vector2, unpack_any};
+use kelvin_engine::core::design::RulesText;
 use kelvin_engine::core::pcb_item::BoardItem;
 use kelvin_engine::core::{DocId, Engine, free_teardrop_ids};
 use kelvin_engine::kiid::Kiid;
@@ -437,6 +438,7 @@ pub(crate) struct Snapshot {
     net_items: Vec<Vec<ConnectedRef>>,
     net_settings: NetSettings,
     taken_ids: BTreeSet<Kiid>,
+    rules: RulesText,
 }
 
 impl Snapshot {
@@ -454,7 +456,7 @@ impl Snapshot {
         for zone in board.zones.iter().filter(|zone| zone.is_teardrop_area()) {
             taken_ids.remove(&zone.uuid);
         }
-        Snapshot { path, board, project_name, dir: engine.design().dir.clone(), net_items, net_settings, taken_ids }
+        Snapshot { path, board, project_name, dir: engine.design().dir.clone(), net_items, net_settings, taken_ids, rules: engine.design().rules_source().to_owned() }
     }
 }
 
@@ -845,7 +847,11 @@ fn run_commit_script(
             tracks: rebuilt_board.tracks.iter().filter_map(|track| match track { BoardTrack::Track(track) => Some(track.uuid), BoardTrack::Via(_) => None }).collect(),
             copper: Vec::new(),
         };
-        update_board_teardrops_after_edit(&mut rebuilt_board, path, Some(&project), &BTreeMap::new(), all_copper);
+        let rules = &snapshot.rules;
+        if let Err(error) = update_board_teardrops_after_edit(&mut rebuilt_board, path, Some(&project), rules.text.as_deref(), &rules.name, &BTreeMap::new(), all_copper, &snapshot.taken_ids) {
+            tally.check(name, "the teardrops of the rebuilt board", false, || format!("{}: the custom rules do not compile: {error}", path.display()));
+            return;
+        }
     }
     free_teardrop_ids(&mut rebuilt_board, snapshot.taken_ids.clone());
     let rebuilt_all = unshared(top_level_items(&rebuilt_board, &ctx));
@@ -918,12 +924,18 @@ fn run_commit_script(
         let mut recreated_board = rebuilt_board.clone();
         for chunk in movable.chunks(IDS_PER_REQUEST) {
             let removed: Vec<Kiid> = chunk.iter().map(|(id, _)| *id).collect();
-            teardrop_commits::push(&mut recreated_board, path, &project, &removed, Vec::new());
+            if let Err(error) = teardrop_commits::push(&mut recreated_board, path, &project, &snapshot.rules, &removed, Vec::new()) {
+                tally.check(name, "the teardrops of the recreated board", false, || error);
+                return;
+            }
         }
         for range in request_chunks(&movable) {
             let chunk_ids: Vec<Kiid> = movable[range].iter().map(|(id, _)| *id).collect();
             let created: Vec<BoardItem> = chunk_ids.iter().filter_map(|id| teardrop_commits::top_level_item(&kept_board, *id)).collect();
-            teardrop_commits::push(&mut recreated_board, path, &project, &[], created);
+            if let Err(error) = teardrop_commits::push(&mut recreated_board, path, &project, &snapshot.rules, &[], created) {
+                tally.check(name, "the teardrops of the recreated board", false, || error);
+                return;
+            }
         }
         let recreated_all = unshared(top_level_items(&recreated_board, &ctx));
         check_items_against(tally, "items after the delete and the create", &recreated_all);

@@ -401,7 +401,7 @@ impl EnvFamily for PcbExpr {
 #[derive(Clone)]
 pub enum Proxy {
     Hole(ItemId),
-    ThinEdge(ItemId, Arc<Shape>),
+    ThinEdge(Vec<(ItemId, Arc<Shape>)>),
 }
 
 pub struct PcbExprEnv<'a> {
@@ -424,7 +424,7 @@ impl<'a> PcbExprEnv<'a> {
 
     pub fn thin_edge(&self, item: ItemId) -> Option<Arc<Shape>> {
         match &self.proxy {
-            Some(Proxy::ThinEdge(edge, shape)) if *edge == item => Some(shape.clone()),
+            Some(Proxy::ThinEdge(replaced)) => replaced.iter().find(|(replaced, _)| *replaced == item).map(|(_, shape)| shape.clone()),
             _ => None,
         }
     }

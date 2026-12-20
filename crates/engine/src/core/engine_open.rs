@@ -158,7 +158,13 @@ impl Engine {
         crate::trace::mark("engine open: legacy and drawing sheets done");
         let mut board = board.map(|(file, mut board)| {
             if let Some(project) = &project {
-                crate::pcb::design_settings::BoardDesignSettings::load(Some(&project.file), &board).write_margins_to(&mut board);
+                let settings = crate::pcb::design_settings::BoardDesignSettings::load(Some(&project.file), &board);
+                settings.write_margins_to(&mut board);
+                if settings.teardrop_t_junction.enabled
+                    && let Err(error) = crate::pcb::zone_fill::identify_t_fillets(&mut board, &file, &project.file)
+                {
+                    load_errors.push(format!("{}: Cannot identify T-junction teardrops. {}", file.display(), checks::rules_error_text(error)));
+                }
             }
             (file, Arc::new(board))
         });

@@ -257,6 +257,9 @@ impl Engine {
         if progress.is_cancelled() {
             return Err(refused(CommandError::Interrupted));
         }
+        if let Some(message) = report.rules_refusal("the zones were not refilled") {
+            return Err(refused(CommandError::Refused(message)));
+        }
         let name = |zone: &Zone| {
             let label = if zone.name.is_empty() { zone.uuid.to_string() } else { zone.name.clone() };
             format!("{label} ({})", board.net_name(zone.net.max(0)))

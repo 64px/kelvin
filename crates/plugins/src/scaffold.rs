@@ -25,7 +25,15 @@ const PYTHON_ENTRY: &str = r#"def run(kelvin, params):
     return {"parts": len(parts)}
 "#;
 
-fn manifest(id: &str, name: &str, description: &str, runtime: Runtime) -> String {
+const REFS_PARAM: &str = r#"
+[[params]]
+name = "refs"
+kind = "ref"
+default = "*"
+description = "References such as R1,C*, or @selection"
+"#;
+
+fn manifest(id: &str, name: &str, description: &str, runtime: Runtime, params: &str) -> String {
     let (runtime, entry) = match runtime {
         Runtime::Js => ("js", "index.js"),
         Runtime::Python => ("python", "plugin.py"),
@@ -40,13 +48,7 @@ runtime = "{runtime}"
 entry = "{entry}"
 mounts = ["palette", "panel", "mcp"]
 permissions = ["board.read", "board.write"]
-
-[[params]]
-name = "refs"
-kind = "ref"
-default = "*"
-description = "References such as R1,C*, or @selection"
-"#,
+{params}"#,
         id = quoted(id),
         name = quoted(name),
         description = quoted(description),
@@ -96,6 +98,14 @@ pub struct Scaffolded {
 }
 
 pub fn scaffold(root: &Path, id: &str, name: Option<&str>, description: &str, runtime: Runtime) -> Result<Scaffolded, Failure> {
+    let source = match runtime {
+        Runtime::Js => JS_ENTRY,
+        Runtime::Python => PYTHON_ENTRY,
+    };
+    write_plugin(root, id, name, description, runtime, REFS_PARAM, source)
+}
+
+pub(crate) fn write_plugin(root: &Path, id: &str, name: Option<&str>, description: &str, runtime: Runtime, params: &str, source: &str) -> Result<Scaffolded, Failure> {
     if !valid_id(id) {
         return Err(Failure::new("bad id", id, "an id is lower-case letters, digits, - and _", "such as via-stitch"));
     }
@@ -111,11 +121,12 @@ pub fn scaffold(root: &Path, id: &str, name: Option<&str>, description: &str, ru
         },
         str::to_string,
     );
-    let text = manifest(id, &title, description, runtime);
+    let text = manifest(id, &title, description, runtime, params);
     let parsed = Manifest::parse(&text)?;
-    let (entry, source, entry_name) = match runtime {
-        Runtime::Js => (parsed.entry.clone(), JS_ENTRY, "index.js"),
-        Runtime::Python => (parsed.entry.clone(), PYTHON_ENTRY, "plugin.py"),
+    let entry = parsed.entry.clone();
+    let entry_name = match runtime {
+        Runtime::Js => "index.js",
+        Runtime::Python => "plugin.py",
     };
     let write = |file: &str, text: &str| {
         let path = dir.join(file);

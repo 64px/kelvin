@@ -33,6 +33,9 @@ pub(in crate::core) fn check(plan: &Plan, base: &Board, log: &[Entry], inputs: &
         if job.stop() != Stop::Run {
             return Ok(());
         }
+        if let Some(message) = fill.rules_refusal(&format!("Project refill failed while checking {}", names())) {
+            return Err(CommandError::Refused(message));
+        }
         if !fill.refill_converged || !fill.refused.is_empty() {
             return Err(CommandError::Refused(format!("Project refill failed while checking {}. Repair the zones before routing.", names())));
         }

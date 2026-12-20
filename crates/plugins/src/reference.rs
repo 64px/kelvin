@@ -155,6 +155,7 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
         "zones_at" => "kelvin.board.zonesAt",
         "mark" | "release" | "rewind" => "kelvin.attempt",
         "commands" => "kelvin.commands",
+        "intent" => "kelvin.intent",
         "help" => "kelvin.help",
         "outline" => "kelvin.board.outline",
         "selection" => "kelvin.selection",

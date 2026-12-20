@@ -72,6 +72,23 @@ fn a_panel_names_each_zone_the_filler_refused() {
 }
 
 #[test]
+fn a_panel_whose_zones_cannot_be_refilled_for_rules_that_do_not_compile_is_refused() {
+    let mut text = write_board(&sample(false));
+    text.truncate(text.rfind(')').expect("a closed board"));
+    let board = parse_board(&format!("{text}(zone (net \"GND\") (layer \"F.Cu\") (uuid \"99999999-0000-4000-8000-000000000001\") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts (xy 102 102) (xy 110 102) (xy 110 108) (xy 102 108)))))")).expect("the zone parses");
+    let sources = one(&board, 2);
+    let spec = Spec::default();
+    let plan = plan(&sources, &spec).expect("plans");
+    let dir = crate::test_ref::scratch("panel-broken-rules");
+    let beside = dir.join("sample.kicad_pcb");
+    assert!(build(&sources, &spec, &plan, &beside).is_ok(), "the same panel builds while the rules compile");
+    std::fs::write(dir.join("sample.kicad_dru"), "(version 1)\n(rule \"broken\" (constraint clearance (min").unwrap();
+    let refused = build(&sources, &spec, &plan, &beside).err().expect("the panel is refused").to_string();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(refused.contains("custom rules do not compile"), "{refused}");
+}
+
+#[test]
 fn scored_panel_is_one_rectangle_with_a_line_between_boards() {
     let board = sample(false);
     let sources = one(&board, 4);

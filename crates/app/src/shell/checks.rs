@@ -5,6 +5,7 @@ mod detail;
 mod list;
 mod measure;
 mod panel;
+pub(super) mod price_cliffs;
 mod run;
 
 pub use edit::{CheckPick, pick};

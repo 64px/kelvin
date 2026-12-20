@@ -123,9 +123,13 @@ fn default_size(design: &BoardDesignSettings, class: (i32, i32), predefined: &[(
     predefined.iter().copied().find(|&size| meets_minimums(design, size)).unwrap_or_else(|| within_board_minimums(design, class))
 }
 
-fn refill(board: &mut Board, setting: &Setting) -> Vec<Kiid> {
+fn refill(board: &mut Board, setting: &Setting) -> Result<Vec<Kiid>, FabError> {
     let fill = if setting.teardrops { fill_board_zones_with_progress } else { fill_board_zones_without_teardrops_with_progress };
-    fill(board, setting.path, setting.project, &ProgressReporter::new(1), setting.rules, setting.rules_file).refused
+    let report = fill(board, setting.path, setting.project, &ProgressReporter::new(1), setting.rules, setting.rules_file);
+    match report.rules_refusal("the zones were not refilled") {
+        Some(message) => Err(FabError::Invalid(message)),
+        None => Ok(report.refused),
+    }
 }
 
 pub(crate) fn violations(board: &Board, setting: &Setting) -> Vec<Violation> {
@@ -140,7 +144,7 @@ pub(crate) fn violations(board: &Board, setting: &Setting) -> Vec<Violation> {
 fn with_vias(board: &Board, vias: &[Via], setting: &Setting) -> Board {
     let mut stitched = board.clone();
     stitched.tracks.extend(vias.iter().cloned().map(BoardTrack::Via));
-    refill(&mut stitched, setting);
+    refill(&mut stitched, setting).expect("the first fill of the same rules compiled");
     stitched
 }
 
@@ -342,7 +346,7 @@ pub fn stitch(board: &Board, setting: &Setting, request: &Request) -> Result<Sti
     let sized = Shaped::of(board, setting, request)?;
     let (diameter, drill, offset) = (sized.diameter, sized.drill, sized.offset);
     let mut original = board.clone();
-    let refused = refill(&mut original, setting);
+    let refused = refill(&mut original, setting)?;
     let (places, _) = sized.places(&original, request);
     let mut vias: Vec<Via> = places.iter().filter(|(_, fits)| *fits).map(|&(place, _)| through_via(place, request.net, diameter, drill)).collect();
     let mut counts = Counts { candidates: places.len(), no_room: places.len() - vias.len(), ..Counts::default() };

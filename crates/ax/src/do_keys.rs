@@ -93,6 +93,7 @@ pub struct Keys {
     pub(crate) rule_offer: Option<(String, String)>,
     pub(crate) rule_details: Option<(String, String)>,
     pub(crate) last_check: [Option<Value>; 2],
+    pub(crate) told_unsaved: Option<String>,
     pub(crate) local: bool,
     order: VecDeque<String>,
     held: BTreeMap<String, Held>,
@@ -161,6 +162,7 @@ impl Keys {
         self.rule_offer = None;
         self.rule_details = None;
         self.last_check = [None, None];
+        self.told_unsaved = None;
         if let Some(created) = self.created.take()
             && !self.order.contains(&created.key)
         {

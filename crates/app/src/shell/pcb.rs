@@ -65,7 +65,7 @@ pub struct Pcb {
     lit_nets: HashSet<i32>,
     blocked: HashSet<Kiid>,
     pub ratsnest_trim: Vec<(V2, i64)>,
-    edges: Vec<Edge>,
+    pub(super) edges: Vec<Edge>,
     rules: Rules,
     local: Local,
     marker_layers: [LayerId; 5],

@@ -644,6 +644,12 @@ declare namespace kelvin {
   function checkpoint(name: string): void;
 
   /**
+   * The project's intent, kept in .kelvin/intent.toml beside the project (never in a KiCad file): fab target, power rails, critical and high-speed nets, locked parts, notes. open shows it when a session starts. With a patch, replaces the keys it names and writes the file; with none, reads it.
+   * Example: return kelvin.intent({rails: ["+5V", "+3V3"], locked_parts: ["J1"]})
+   */
+  function intent(patch?: { fab?: string; rails?: string[]; critical_nets?: string[]; high_speed_nets?: string[]; locked_parts?: string[]; notes?: string }): { fab?: string; rails?: string[]; critical_nets?: string[]; high_speed_nets?: string[]; locked_parts?: string[]; notes?: string };
+
+  /**
    * What differs from the saved files, or from a checkpoint: items added, removed and changed, at most 2.5 KB.
    * since defaults to "disk". Rows of a document are under "board" or "schematic".
    * Example: return kelvin.changes()

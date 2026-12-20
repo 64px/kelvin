@@ -39,13 +39,16 @@ impl ZoneFillInput {
         &self.of
     }
 
-    pub fn run(self, progress: &ProgressReporter) -> Option<(Board, Vec<Kiid>)> {
+    pub fn run(self, progress: &ProgressReporter) -> Result<Option<(Board, Vec<Kiid>)>, String> {
         let mut filled = (*self.board).clone();
         let report = if self.keep_nets {
             fill_board_zones_without_teardrops_with_progress(&mut filled, &self.path, self.project.as_ref(), progress, self.rules.text.as_deref(), &self.rules.name)
         } else {
             fill_board_zones_with_progress(&mut filled, &self.path, self.project.as_ref(), progress, self.rules.text.as_deref(), &self.rules.name)
         };
-        (!progress.is_cancelled()).then_some((filled, report.refused))
+        if let Some(error) = report.rules_error {
+            return Err(format!("the zones were not filled, the custom rules do not compile: {error}"));
+        }
+        Ok((!progress.is_cancelled()).then_some((filled, report.refused)))
     }
 }
