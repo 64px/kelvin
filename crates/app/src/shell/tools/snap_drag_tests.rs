@@ -248,3 +248,43 @@ fn the_parts_of_a_drag_frame_on_jetson() {
         eprintln!("{name}: p50 {:.3} p95 {:.3} max {:.3} ms", pct(v.clone(), 50.0), pct(v.clone(), 95.0), pct(v, 100.0));
     }
 }
+
+#[test]
+#[ignore = "generator: cargo test -p kelvin-app --bin kelvin-app drag_frames_on_jetson_while_the_checks_update -- --ignored: opens the jetson project; prints drag frame times with and without a check after an edit running"]
+fn drag_frames_on_jetson_while_the_checks_update() {
+    use kelvin_engine::core::Call;
+    use kelvin_engine::pcb::track::BoardTrack;
+    let mut s = State::blank();
+    s.install(open::open(Path::new(jetson_path()), s.look(), None).unwrap());
+    s.canvases[BOARD].set_viewport([1440.0, 900.0]);
+    s.set_view(View::Board);
+    s.run(crate::shell::keymap::Action::RunDrc);
+    s.wait_for_check();
+    let engine = s.engine.as_mut().unwrap();
+    let track = engine.design().board.as_ref().unwrap().1.tracks.iter().find_map(|track| matches!(track, BoardTrack::Track(_)).then(|| track.uuid())).unwrap();
+    engine.apply_batch(&[Call { command: "item.delete".into(), args: serde_json::json!({ "ids": [track.to_string()] }) }]).unwrap();
+    let started = Instant::now();
+    s.poll_after_edit();
+    super::super::bench_drag_scene(&mut s);
+    let n = 240;
+    let mut drag = |s: &mut State| {
+        (0..n)
+            .map(|k| {
+                let point = circle(k, n);
+                s.ui.pointer = Some(point);
+                let t = Instant::now();
+                super::super::moved(s, point, &mut Tx::default());
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect::<Vec<f64>>()
+    };
+    let during = drag(&mut s);
+    let dragged = started.elapsed().as_secs_f64();
+    assert!(s.wait_for_check_after_edit(), "the check after the edit finishes");
+    let job = s.checks.drc.as_ref().map_or(0.0, |finished| finished.seconds);
+    let after = drag(&mut s);
+    for (name, v) in [("during the check", during), ("after the check", after)] {
+        eprintln!("drag {name}: p50 {:.3} p95 {:.3} max {:.3} ms", pct(v.clone(), 50.0), pct(v.clone(), 95.0), pct(v, 100.0));
+    }
+    eprintln!("the drag ran {dragged:.2} s after the edit; the check took {job:.2} s");
+}

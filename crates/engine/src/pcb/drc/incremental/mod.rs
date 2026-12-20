@@ -19,7 +19,7 @@ use super::super::item::Drawing;
 use super::super::item_bbox::{drawing_bbox, track_bbox};
 use super::super::text_vars;
 use super::super::connectivity::ConnectivityData;
-use super::super::zone_fill::{FillReport, fill_board_zones_with_progress, set_conditional_flashing};
+use super::super::zone_fill::{FillReport, fill_board_zones_with_progress, set_conditional_flashing_for_fills};
 use super::cache::max_clearances;
 use super::code::DrcCode;
 use super::engine::DrcEngine;
@@ -185,7 +185,7 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
         let _refilling = phase("incremental: refill");
         ConnectivityData::build(&mut board);
         fills::carry(&mut board, &base.checked, &base.live, live);
-        set_conditional_flashing(&mut board, source.project);
+        set_conditional_flashing_for_fills(&mut board, source.project);
         let Some(edit) = changes(&base.checked, &board) else { return Ok(None) };
         let Some(count) = fills::refill(&mut board, &base.checked, source, &edit, base.reach) else { return Ok(None) };
         refilled = count;

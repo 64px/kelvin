@@ -130,9 +130,11 @@ pub fn fill_board_zones_subset_keeping_nets(board: &mut Board, path: &Path, proj
     })
 }
 
-pub fn set_conditional_flashing(board: &mut Board, project: Option<&ProjectFile>) {
+pub fn set_conditional_flashing_for_fills(board: &mut Board, project: Option<&ProjectFile>) {
     let max_error = BoardDesignSettings::load(project, board).max_error;
-    flashing::set_conditional_flashing(board, Lset::all_cu_mask(board.copper_layer_count), max_error);
+    let board_cu = Lset::all_cu_mask(board.copper_layer_count);
+    flashing::set_conditional_flashing(board, board_cu, max_error);
+    flashing::reevaluate_flashing(board, board_cu, None);
 }
 
 pub fn fill_zones_with_project(board: &mut Board, path: &Path, project: &ProjectFile) -> FillReport {
