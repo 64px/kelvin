@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use rustybuzz::ttf_parser::{GlyphId, Tag};
-use skrifa::instance::{LocationRef, Size};
+use skrifa::instance::{Location, Size};
 use skrifa::outline::{DrawSettings, HintingInstance, HintingOptions, OutlinePen};
 use skrifa::{FontRef, MetadataProvider, OutlineGlyphCollection};
 
@@ -232,6 +232,7 @@ pub struct OutlineFont {
     face: rustybuzz::Face<'static>,
     outlines: OutlineGlyphCollection<'static>,
     hinting: [OnceLock<Option<HintingInstance>>; 2],
+    location: Location,
     pub name: String,
     pub file: PathBuf,
     fake_bold: bool,
@@ -243,13 +244,21 @@ impl OutlineFont {
     pub fn load(name: &str, bold: bool, italic: bool, embedded_files: &[PathBuf]) -> Option<OutlineFont> {
         let found = find_font(name, bold, italic, embedded_files)?;
         let data: &'static [u8] = Box::leak(std::fs::read(&found.file).ok()?.into_boxed_slice());
-        let face = rustybuzz::Face::from_slice(data, found.face_index)?;
-        let outlines = FontRef::from_index(data, found.face_index).ok()?.outline_glyphs();
+        let mut face = rustybuzz::Face::from_slice(data, found.face_index)?;
+        let font = FontRef::from_index(data, found.face_index).ok()?;
+        let outlines = font.outline_glyphs();
+        let instance = found.named_instance.and_then(|at| font.named_instances().get(at as usize));
+        let location = instance.as_ref().map_or_else(|| Location::new(0), |instance| instance.location());
+        if let Some(instance) = instance {
+            let variations: Vec<_> = font.axes().iter().zip(instance.user_coords()).map(|(axis, value)| rustybuzz::Variation { tag: Tag::from_bytes(&axis.tag().to_be_bytes()), value }).collect();
+            face.set_variations(&variations);
+        }
         let units_per_em = face.units_per_em() as i64;
         Some(OutlineFont {
             face,
             outlines,
             hinting: [OnceLock::new(), OnceLock::new()],
+            location,
             name: name.to_string(),
             file: found.file,
             fake_bold: matches!(found.result, FindResult::MissingBold | FindResult::MissingBoldItal),
@@ -376,7 +385,7 @@ impl OutlineFont {
     fn hinting(&self, scales: &Scales) -> Option<&HintingInstance> {
         let slot = &self.hinting[usize::from(scales.char_size != face_size())];
         let size = Size::new(scales.pixels as f32 / 64.0);
-        slot.get_or_init(|| HintingInstance::new(&self.outlines, size, LocationRef::default(), HintingOptions::default()).ok()).as_ref()
+        slot.get_or_init(|| HintingInstance::new(&self.outlines, size, &self.location, HintingOptions::default()).ok()).as_ref()
     }
 
     fn glyph_contours(&self, glyph_id: u16, scales: &Scales) -> Vec<Contour> {
@@ -388,7 +397,7 @@ impl OutlineFont {
             .and_then(|head| head.get(17)).is_some_and(|flags| flags & 8 != 0)
         {
             let ppem = (scales.pixels + 32) >> 6;
-            DrawSettings::unhinted(Size::new(ppem as f32), LocationRef::default())
+            DrawSettings::unhinted(Size::new(ppem as f32), &self.location)
         } else {
             DrawSettings::hinted(hinting, false)
         };
@@ -396,7 +405,7 @@ impl OutlineFont {
             return Vec::new();
         }
         let flagged = if self.fake_italic || self.fake_bold {
-            glyph.with_scaled_glyf_outline(Size::unscaled(), LocationRef::default(), None, |scaled| {
+            glyph.with_scaled_glyf_outline(Size::unscaled(), &self.location, None, |scaled| {
                 let flags: Vec<_> = scaled.flags.iter().map(|flag| flag.is_on_curve()).collect();
                 Ok(Outline::from_glyf(&collector.contours, &flags, scaled.contours))
             }).ok().flatten()
