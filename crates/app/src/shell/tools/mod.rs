@@ -102,8 +102,7 @@ mod sheet_sub_tests;
 mod symbol;
 mod symbol_draw;
 use kelvin_app::canvas::Canvas;
-use kelvin_engine::geom::V2;
-use kelvin_engine::kiid::Kiid;
+use kelvin_engine::{geom::V2, kiid::Kiid};
 use kelvin_render::Handle;
 use rune::{Drag, El, KeyEvent, Mods, Phase, PointerEvent, Tx};
 
@@ -249,6 +248,7 @@ pub enum ToolEvent {
 }
 
 pub fn dispatch(s: &mut State, event: ToolEvent, tx: &mut Tx) -> bool {
+    s.warm_tool_event(&event);
     let handled = match event {
         ToolEvent::Primary(d) => {
             on_primary(s, &d, tx);
