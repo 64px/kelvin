@@ -58,6 +58,21 @@ fn a_person_edit_after_the_agents_read_refuses_its_write_names_the_change_and_lo
 }
 
 #[test]
+fn auto_apply_is_not_guarded_without_if_revision() {
+    let project = pic_programmer("stale-auto");
+    let mut s = State::blank();
+    s.install(open::open(&project, s.look(), None).unwrap());
+    s.agents.sessions.push((1, "Probe".into(), 0.0));
+    in_mode(&mut s, AgentMode::ApplyThenReview);
+    ask(&mut s, "summary", json!({})).recv().unwrap().unwrap();
+    the_user_moves_u1(&mut s);
+    let moved = u1_x(&s);
+    move_step(&mut s);
+    assert_eq!(u1_x(&s), moved + 1_000_000);
+    std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn an_agents_own_writes_in_a_row_are_not_stale() {
     let (mut s, project) = trusted("stale-own");
     ask(&mut s, "summary", json!({})).recv().unwrap().unwrap();
@@ -86,7 +101,7 @@ fn a_drag_in_progress_refuses_a_trusted_write_and_the_write_lands_when_it_ends()
 }
 
 #[test]
-fn an_explicit_if_revision_is_enforced_in_review_mode_while_a_review_run_is_not_guarded_without_it() {
+fn an_explicit_if_revision_is_enforced_in_review_mode_and_a_review_proposal_is_not_guarded_without_it() {
     let project = pic_programmer("stale-explicit");
     let mut s = State::blank();
     s.install(open::open(&project, s.look(), None).unwrap());

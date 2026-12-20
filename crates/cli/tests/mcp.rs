@@ -550,17 +550,17 @@ fn every_resistor_value_changes_in_one_do_call_with_no_search() {
     let mut client = Client::start_with(&dir.join("pic_programmer.kicad_pro"), &[], &[]);
     let started = client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     assert!(started["instructions"].as_str().unwrap().contains(r#"kelvin.patch([{ref:"R1",value:"4k7"}"#), "{started}");
-    let values = "return {symbols: kelvin.find({kind:'symbol', ref:'R*'}).map(s => s.value), parts: kelvin.find({kind:'part', ref:'R*'}).map(p => p.value)}";
-    let before: Value = serde_json::from_str(client.text("do", json!({ "code": values })).unwrap().trim_start_matches("result: ")).unwrap();
+    let values = "return 'S=' + kelvin.find({kind:'symbol', ref:'R*'}).map(s => s.value).join(',') + ';P=' + kelvin.find({kind:'part', ref:'R*'}).map(p => p.value).join(',')";
+    let listed = |text: &str, side: &str| -> Vec<String> { text.split(&format!("{side}=")).nth(1).unwrap().split([';', '"', '\n']).next().unwrap().split(',').map(str::to_owned).collect() };
+    let before = client.text("do", json!({ "code": values })).unwrap();
+    let count = listed(&before, "S").len();
+    assert!(count >= 13 && !before.contains("4k7"), "{before}");
     client.tool_calls.clear();
-    let patched = client.text("do", json!({ "code": "return kelvin.patch(kelvin.find({ref:'R*'}).map(p => ({ref: p.ref, value: '4k7'})))" })).unwrap();
+    let patched = client.text("do", json!({ "code": "const out = kelvin.patch(kelvin.find({ref:'R*'}).map(p => ({ref: p.ref, value: '4k7'}))); return 'PATCHED ' + out.patched" })).unwrap();
     assert_eq!(client.tool_calls, ["do"], "one tool call and no search");
-    let count = before["parts"].as_array().unwrap().len();
-    assert!(count >= 13 && patched.contains(&format!("\"patched\":{}", 2 * count)), "{count} resistors: {patched}");
-    let after: Value = serde_json::from_str(client.text("do", json!({ "code": values })).unwrap().trim_start_matches("result: ")).unwrap();
-    for side in ["symbols", "parts"] {
-        assert_eq!(after[side].as_array().unwrap().len(), count);
-        assert!(after[side].as_array().unwrap().iter().all(|value| value == "4k7"), "{after}");
+    assert!(patched.contains(&format!("PATCHED {}", 2 * count)), "{count} resistors: {patched}");
+    let after = client.text("do", json!({ "code": values })).unwrap();
+    for side in ["S", "P"] {
+        assert_eq!(listed(&after, side), vec!["4k7"; count], "{after}");
     }
-    assert_ne!(before, after);
 }

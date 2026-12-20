@@ -5,7 +5,7 @@ use kelvin_engine::ax::{Since, changes_since};
 use kelvin_engine::core::{COMMANDS, QUERIES};
 use serde_json::{Value, json};
 
-use super::{ProjectKey, State};
+use super::{AgentMode, ProjectKey, State};
 
 pub(super) struct Seen {
     project: Option<ProjectKey>,
@@ -59,7 +59,7 @@ impl State {
             }
             return None;
         }
-        let guarding = self.doc.agent.mode.applies_at_once();
+        let guarding = self.doc.agent.mode == AgentMode::TrustedLive;
         let refusal = if (guarding || asked.is_some()) && crate::shell::tools::gesture_active(self) {
             Some(dragging())
         } else if let Some(saw) = asked {

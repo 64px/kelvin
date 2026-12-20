@@ -36,6 +36,7 @@ struct Observations {
     erc_asked: bool,
     gated: bool,
     erc_when_dirty: bool,
+    asked_revision: Option<u64>,
     schematic: bool,
     unsaved: Vec<String>,
     held: Vec<(Value, Result<ToolOutput, String>)>,
@@ -80,6 +81,7 @@ impl Remote {
             erc_asked: verify == Some("erc"),
             gated: args["save"] == true,
             erc_when_dirty: matches!(verify, None | Some("both")),
+            asked_revision: args["if_revision"].as_u64(),
             ..Default::default()
         };
     }
@@ -129,7 +131,7 @@ impl mcp::Recover for Remote {
 }
 
 pub(crate) fn forward(remote: &mut Remote, tool: &str, mut args: Value) -> Result<ToolOutput, String> {
-    if let (Some(saw), true) = (remote.keys.asked_revision(), matches!(tool, "execute" | "plugin" | "edit" | "apply_batch")) {
+    if let (Some(saw), true) = (remote.observed.asked_revision, matches!(tool, "execute" | "plugin" | "edit" | "apply_batch")) {
         args["if_revision"] = json!(saw);
     }
     let request = json!({ "tool": tool, "args": args }).to_string();

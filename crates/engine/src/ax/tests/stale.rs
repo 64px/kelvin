@@ -56,21 +56,32 @@ fn edits_older_than_the_kept_list_read_as_moved_and_newer_ones_stay_listable() {
     assert_eq!(who(&recent), [("the user".to_owned(), vec!["R2".to_owned()])]);
 }
 
-#[test]
-fn a_draft_is_one_note_when_committed_and_none_when_taken_back() {
-    let mut engine = Engine::open(&whole_project("pic_programmer")).unwrap();
+fn r1_call(engine: &Engine, text: &str) -> Call {
     let uuid = engine.ax().names().symbols("R1").unwrap()[0].uuid.to_string();
-    let call = |text: &str| Call { command: "field.set".into(), args: json!({ "id": uuid, "field": "Value", "text": text }) };
+    Call { command: "field.set".into(), args: json!({ "id": uuid, "field": "Value", "text": text }) }
+}
+
+#[test]
+fn a_draft_that_is_taken_back_leaves_no_note_and_no_revision() {
+    let mut engine = Engine::open(&whole_project("pic_programmer")).unwrap();
     let seen = engine.revision();
     let mut draft = engine.begin_draft().unwrap();
-    engine.extend_draft(&mut draft, &[call("1k")]).unwrap();
-    engine.extend_draft(&mut draft, &[call("2k")]).unwrap();
+    let (first, second) = (r1_call(&engine, "1k"), r1_call(&engine, "2k"));
+    engine.extend_draft(&mut draft, &[first]).unwrap();
+    engine.extend_draft(&mut draft, &[second]).unwrap();
     engine.abort_draft(draft);
     assert_eq!(engine.edits_after(seen).notes.len(), 0);
     assert_eq!(engine.revision(), seen);
+}
+
+#[test]
+fn a_committed_draft_is_one_note_with_its_label_and_author() {
+    let mut engine = Engine::open(&whole_project("pic_programmer")).unwrap();
+    let seen = engine.revision();
     let mut draft = engine.begin_draft().unwrap();
-    engine.extend_draft(&mut draft, &[call("1k")]).unwrap();
-    engine.extend_draft(&mut draft, &[call("2k")]).unwrap();
+    let (first, second) = (r1_call(&engine, "1k"), r1_call(&engine, "2k"));
+    engine.extend_draft(&mut draft, &[first]).unwrap();
+    engine.extend_draft(&mut draft, &[second]).unwrap();
     engine.commit_draft(draft, "set both", agent("claude"));
     let notes = engine.edits_after(seen).notes;
     assert_eq!(notes.len(), 1, "{notes:?}");

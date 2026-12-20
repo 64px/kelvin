@@ -104,7 +104,7 @@ The app also answers every engine command and every design query by its own name
 
 ### Edits made while the person works
 
-A write that rests on an old read is refused, and nothing changes. Attached sessions in Trusted and Auto-apply mode apply at once, so the app keeps, per session, the revision of the agent's last read (`open`, `render`, any query) or last passed write, and refuses the next write when a change that the agent did not make came after it. Review mode shows a proposal to the person and is not guarded by default.
+A write that rests on an old read is refused, and nothing changes. Attached sessions in Trusted mode apply at once, so the app keeps, per session, the revision of the agent's last read (`open`, `render`, any query) or last passed write, and refuses the next write when a change that the agent did not make came after it. Review and Auto-apply are not guarded by default: Review shows a proposal to the person, and Auto-apply puts the person in front of each run. `if_revision` guards them too.
 
 Guarded calls are `execute`, `plugin` run, `edit`, `apply_batch` and every command by its own name; `undo` and `save` are not. Two refusals, both `{"applied": false}`:
 
