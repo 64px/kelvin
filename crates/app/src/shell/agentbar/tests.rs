@@ -244,6 +244,7 @@ fn a_stand_in_agent_proposes_through_the_bar_and_the_accepted_move_undoes_in_one
     let (fresh, problem) = store::Conversation::load(&file, Path::new(""));
     assert!(fresh.turns.is_empty() && problem.is_some_and(|said| said.contains("kept it as")), "an unreadable conversation is kept aside, not overwritten");
     assert_eq!(std::fs::read_to_string(file.with_extension("json.unreadable")).unwrap(), "{ not json");
+    s.agent_bar.warm = None;
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -780,6 +781,7 @@ fn a_second_message_goes_to_the_same_agent_process_and_the_same_attach_session()
     assert!(last_reply(&s).ends_with(&format!("[process {process}, turn 2]")), "{}", last_reply(&s));
     assert_eq!(session_ids(&s), attached, "one attach session served both messages");
     assert_eq!(s.agent_bar.conversation.turns.iter().map(|turn| turn.outcome.clone()).collect::<Vec<_>>(), [Outcome::Answered, Outcome::Answered]);
+    s.agent_bar.warm = None;
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -793,6 +795,7 @@ fn a_new_conversation_or_another_project_does_not_reuse_the_warm_agent() {
     ask(&mut s, "how many parts");
     until(&mut s, "the answer", |s| s.agent_bar.running.is_none());
     assert!(last_reply(&s).ends_with("turn 1]"), "{}", last_reply(&s));
+    s.agent_bar.warm = None;
     std::fs::remove_dir_all(dir).unwrap();
 }
 
