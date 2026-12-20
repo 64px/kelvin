@@ -550,10 +550,10 @@ fn thirteen_resistor_values_change_in_one_do_call_with_no_search() {
     let mut client = Client::start_with(&dir.join("pic_programmer.kicad_pro"), &[], &[]);
     let started = client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     assert!(started["instructions"].as_str().unwrap().contains(r#"kelvin.patch([{ref:"R1",value:"4k7"}"#), "{started}");
-    let values = "return 'P=' + kelvin.find({kind:'part', ref:'R*'}).map(p => p.ref + ':' + p.value).join(',')";
+    let values = "return 'P=' + kelvin.find({kind:'part', ref:'R*'}).map(p => p.ref + ':' + p.value).join('|')";
     let listed = |text: &str| -> Vec<(String, String)> {
         let rows = text.split("P=").nth(1).unwrap().split(['"', '\n']).next().unwrap();
-        rows.split(',').map(|row| row.split_once(':').map(|(name, value)| (name.to_owned(), value.to_owned())).unwrap()).collect()
+        rows.split('|').map(|row| row.split_once(':').map(|(name, value)| (name.to_owned(), value.to_owned())).unwrap()).collect()
     };
     let before = listed(&client.text("do", json!({ "code": values, "verify": "none" })).unwrap());
     assert!(before.len() > 13 && before.iter().all(|(_, value)| value != "4k7"), "{before:?}");
