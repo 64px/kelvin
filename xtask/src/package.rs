@@ -5,6 +5,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::{env, fs};
 
 use kelvin_engine::project::paths::demo_project_in;
+use kelvin_engine::sch::netlist::spice;
 use kelvin_launcher::layout;
 use serde_json::{Value, json};
 
@@ -635,6 +636,9 @@ fn demos_run(folder: &Path, scratch: &Path) -> Result<String, String> {
     Ok("both demo boards found, packaged pic_programmer opened".into())
 }
 
+// Forced by ngspice 47: it refuses `.probe alli` in a circuit with digital nodes, so the counter runs without the current probes.
+const XSPICE_OPTIONS: u32 = spice::OPTION_DEFAULT_FLAGS & !spice::OPTION_SAVE_ALL_CURRENTS;
+
 fn xspice_run(folder: &Path, scratch: &Path) -> Result<String, String> {
     let demo = PathBuf::from(env::var("KELVIN_REF").map_err(|_| "KELVIN_REF is not set")?).join("kicad/demos/simulation/up-down-counter");
     let copy = scratch.join("up-down-counter");
@@ -642,7 +646,7 @@ fn xspice_run(folder: &Path, scratch: &Path) -> Result<String, String> {
     let library = copy.join("state-machine-3b-count.lib");
     let text = fs::read_to_string(&library).map_err(io("read the counter library"))?;
     fs::write(&library, text.replace("state_file = \"", &format!("state_file = \"{}/", copy.to_string_lossy().replace('\\', "/")))).map_err(io("write the counter library"))?;
-    let calls = [("open", json!({"path": copy.join("up-down-c.kicad_pro")})), ("sim_run", json!({"command": ".tran 100n 200u"}))];
+    let calls = [("open", json!({"path": copy.join("up-down-c.kicad_pro")})), ("sim_run", json!({"command": ".tran 100n 200u", "options": XSPICE_OPTIONS}))];
     let answers = query(folder, scratch, &calls)?;
     let reply = answers[1]["result"]["content"][0]["text"].as_str().unwrap_or("");
     let log = serde_json::from_str::<Value>(reply).ok().and_then(|value| value["log"].as_str().map(str::to_owned)).unwrap_or_default();
