@@ -1,6 +1,6 @@
 # 022 teardrops
 
-Branch `022-teardrop` includes the release baseline 620a30841 through ea104ba46. All results below come from Windows seat-eng2 in debug on 2026-12-20. Evidence lives in `~/kelvin-build/022/teardrop/`. The scripts are `proof.sh` and `followup.sh`. The orchestrator owns final saved-file review.
+Branch `022-teardrop` includes the release baseline 620a30841 through ea104ba46. All results below come from Windows seat-eng2 in debug on 2026-12-20. Evidence lives in `~/kelvin-build/022/teardrop/`. The scripts are `proof.sh`, `followup.sh`, `recheck.sh` and `undo.sh`. The orchestrator owns final saved-file review.
 
 ## Changes
 
@@ -24,10 +24,12 @@ I inspected these `--scene --snap` images of a private copy of pic_programmer an
 - Before, neither control existed in `before-board-setup-teardrops.png` or `before-teardrops.png`.
 - Board Setup, grade A. The label, refill warning and footer are readable at both sizes. `setup-960-light.png`, `setup-960-dark.png` (off at 960×640), `setup-1440-light.png`, `setup-1440-dark.png` (on at 1440×900), `setup-key-off.png`.
 - Set Teardrops, grade A. Scope and preview are visible together in `dialog-960-light.png`, `dialog-960-dark.png`, `dialog-1440-light.png`, `dialog-1440-dark.png`, `dialog-key-off.png`. In `specified.png` the T option is absent from the form and tree. Grade B for that existing scrolling form because a partial row reaches the fold.
+- Pointer Apply at 960×640 returned to the edited board in `dialog-apply.png`. Board Setup showed two changed sections after one toggle in `setup-apply.png`, and skipped rebuilding the board. Commit 4006f5ee2 counts distinct submitted pages and refreshes from the applied diff. Replaying the same input in `setup-apply-fixed.png` showed one section, and `recheck.log` recorded connectivity, picking and a scene rebuild. Grade A after the fix. Tapping the Undo shortcut label in `setup-undo.png` had no effect. It is a keyboard hint, with no click handler in `shell/toasts.rs`.
+- Scripted Ctrl+Z triggered a second board rebuild in `setup-key-undo.png` and `mixed-restored.png`. The unbounded QA fixture in `mixed-disabled.png` and `mixed-restored.png` fit the drawing sheet, too small to judge the corners. For `bounded.sh` I added a rectangular Edge.Cuts outline to a separate copy of tj-mixed. At 708% zoom `bounded-disabled.png` shows a square T and the intact via teardrop. In `bounded-restored.png` Ctrl+Z restored both corner fillets and left the via teardrop unchanged. Grade A for the geometry. The previous Apply toast and Edited indicator were still visible at capture, so these images do not establish a clean project status after undo.
 
 ## Gates
 
-`cargo check --workspace --all-targets` passed with warnings. Comments, dead-pub, dup-fn, swallow, test-bar and theme-check each reported 0 problems. The Mac line check reported 0 files over budget. Agent-text passed at 3,422 bytes for tools/list and 1,206 for instructions. Network-check recorded 0 attempts. The shared PC target was 14 GB. The PC seat wrapper manages that cache. There is no Mac target directory.
+`cargo check --workspace --all-targets` passed with warnings. Comments, dead-pub, dup-fn, swallow, test-bar and theme-check each reported 0 problems. The Mac line check reported 0 files over budget. Agent-text passed at 3,422 bytes for tools/list and 1,206 for instructions. Network-check recorded 0 attempts. After the Apply correction, the app rebuilt, `setup::` passed 38 with 0 failures and 1 ignored, workspace passed and theme-check reported 0 again. The shared PC target was 16 GB at the end. The PC seat wrapper manages that cache. There is no Mac target directory.
 
 ## Saved boards
 
@@ -58,3 +60,9 @@ Two further independent KiCad saves per exception reproduced both sources of var
 For teardrop_spike the private KiCad configuration lacked Package_SO while Kelvin could resolve the stock library. KiCad reported a missing library and Kelvin reported a footprint mismatch. A private project-local fp-lib-table pointing at the installed Package_SO.pretty gave all 8 findings in the same order on the same saved board in both tools. The original board did not change.
 
 Three extra cases in `filled/` start from KiCad's own refill and save, followed by a forced Kelvin save. The entire teardrop_arc_anchor file (1 zone, 2 findings) and teardrop_offcenter_two_segment file (0 zones, 6 findings) matched. This gives five corpus boards with saved ordinary teardrops and an exact whole-file match, including four in the table. For teardrop_multi_inside_via all 6 zone blocks matched, in a different order. All three DRC runs reported 57 findings, with differences in report order and in which teardrop comes first in a clearance pair.
+
+The second comparison in `marker-check.txt` follows the marker ordering in `xtask/src/drc.rs`. It compares multisets, sorts the items of markers with transient IDs and retains stored IDs. All 57 findings matched with 0 missing and 0 extra, including the clearance pairs. The nine original boards, three filled copies and four synthetic boards had 0 missing and 0 extra with the shared library setting on teardrop_spike.
+
+## Limits
+
+Exact recognition of saved T fillets assumes the same geometry and rules on reopening. If another tool changes them without regenerating the zones, an unmatched fillet can remain until a full regeneration. The extra pass still rebuilds all T fillets on qualifying changes. The parked lane's untested layer rename, courtyard rotation and combined add, fill and move cases remain outside this UI and saved-file sample. No native desktop interaction or full corpus gate ran here.
