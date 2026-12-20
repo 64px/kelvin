@@ -2423,7 +2423,7 @@ impl State {
                 self.ui.grid[index] = target.min(self.ui.grids[index].len() - 1);
             }
             Action::PanUp | Action::PanDown | Action::PanLeft | Action::PanRight if self.ui.view != View::Board3d => {
-                let step = 10.0 * self.grid() as f64;
+                let step = 10.0 * self.grid() as f64 / tools::editor(self).nm_per_iu();
                 let canvas = &mut self.canvases[view];
                 let mirror = if canvas.scene.mirror { -1.0 } else { 1.0 };
                 let (dx, dy) = match a {
@@ -2436,7 +2436,7 @@ impl State {
             }
             Action::CursorStep(dx, dy, fast) if self.ui.view != View::Board3d => {
                 tools::arrow_key(self, dx, dy, fast);
-                let step = self.grid() as f64 * if fast { 10.0 } else { 1.0 };
+                let step = self.grid() as f64 / tools::editor(self).nm_per_iu() * if fast { 10.0 } else { 1.0 };
                 let [width, height] = self.canvases[view].viewport();
                 let point = self.ui.pointer.unwrap_or([width as f32 / 2.0, height as f32 / 2.0]);
                 let mirror = if self.canvases[view].scene.mirror { -1.0 } else { 1.0 };
