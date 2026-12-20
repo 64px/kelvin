@@ -83,7 +83,7 @@ fn an_outline_with_rounded_corners_has_one_cylinder_per_corner() {
     each_edge_is_met_once_each_way(&text).expect("every edge of the shell is shared by two faces");
 }
 
-const TOROID_GEOMETRY: &str = include_str!("../../../model3d/step/toroid_shell.step");
+const TOROID_GEOMETRY: &str = include_str!("../../model3d/step/toroid_shell.step");
 
 const TOROID_PRODUCT: &str = "#1=APPLICATION_CONTEXT('core data for automotive mechanical design processes');\n#2=PRODUCT_CONTEXT('',#1,'mechanical');\n#3=PRODUCT('Toroid','Toroid','',(#2));\n#4=PRODUCT_DEFINITION_FORMATION('','',#3);\n#5=PRODUCT_DEFINITION_CONTEXT('part definition',#1,'design');\n#6=PRODUCT_DEFINITION('design','',#4,#5);\n#7=PRODUCT_DEFINITION_SHAPE('','',#6);\n#8=SHAPE_DEFINITION_REPRESENTATION(#7,#10);\n";
 
