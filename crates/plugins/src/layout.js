@@ -181,10 +181,10 @@
 
   const suspended = (body) => {
     const zones = [...k.find({ kind: "zone", fields: ["id", "net", "keepout", "teardrop"], limit: 1000 })].filter((zone) => zone.net && !zone.keepout && !zone.teardrop);
-    const texts = zones.map((zone) => k.query("item", { id: zone.id }).text);
+    const items = zones.map((zone) => k.query("item", { id: zone.id }));
     if (zones.length) k.apply("item.delete", { ids: zones.map((zone) => zone.id) });
     const value = body();
-    for (const text of texts) k.apply("item.add", { text });
+    for (const { document, text } of items) k.apply("item.add", { document, text });
     if (zones.length) k.apply("zone.fill", {});
     return { value, again: [...new Set(zones.map((zone) => zone.net))] };
   };
