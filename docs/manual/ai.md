@@ -110,7 +110,7 @@ For any other MCP client, add Kelvin to its MCP configuration using the full pat
 { "mcpServers": { "kelvin": { "command": "/full/path/to/kelvin", "args": ["mcp"] } } }
 ```
 
-The binary lives at `/Applications/Kelvin.app/Contents/MacOS/kelvin` on macOS, `Kelvin\bin\kelvin.exe` inside the Windows install folder, and `Kelvin/bin/kelvin` on Linux. The installer does not add it to your `PATH`. Run `kelvin version` to confirm the path works.
+The binary lives at `/Applications/Kelvin.app/Contents/MacOS/kelvin` on macOS, `Kelvin\kelvin-cli.exe` inside the Windows install folder, and `Kelvin/kelvin-cli` on Linux. The installer does not add it to your `PATH`. Run `kelvin version` to confirm the path works.
 
 ### Work on files: `kelvin mcp`
 

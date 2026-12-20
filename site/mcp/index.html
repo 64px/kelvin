@@ -81,14 +81,14 @@
       </div>
 
       <h3>Where the binary lives</h3>
-      <p>The installer leaves your <code>PATH</code> unchanged, so call <code>kelvin</code> by its path. <code>kelvin version</code> prints <code>0.2.0</code>.</p>
+      <p>The installer leaves your <code>PATH</code> unchanged, so call <code>kelvin</code> by its path. <code>kelvin version</code> prints <code>0.2.1</code>.</p>
       <div class="table-wrap">
         <table class="dt">
           <thead><tr><th scope="col">Platform</th><th scope="col">Binary</th></tr></thead>
           <tbody>
             <tr><th scope="row">macOS</th><td><code>/Applications/Kelvin.app/Contents/MacOS/kelvin</code></td></tr>
-            <tr><th scope="row">Windows</th><td><code>Kelvin\bin\kelvin.exe</code></td></tr>
-            <tr><th scope="row">Linux</th><td><code>Kelvin/bin/kelvin</code></td></tr>
+            <tr><th scope="row">Windows</th><td><code>Kelvin\kelvin-cli.exe</code></td></tr>
+            <tr><th scope="row">Linux</th><td><code>Kelvin/kelvin-cli</code></td></tr>
           </tbody>
         </table>
       </div>
@@ -214,7 +214,7 @@ next[2]{call,why}:
 
       <h2 id="limits">Current limits</h2>
       <ul class="dots">
-        <li>Kelvin 0.2.0 is an early beta maintained by one person. Keep every real board in git or a backup before an agent edits it.</li>
+        <li>Kelvin 0.2.1 is an early beta maintained by one person. Keep every real board in git or a backup before an agent edits it.</li>
         <li>The Windows and Linux packages are unsigned. On Windows, choose More info, then Run anyway. The macOS app and disk image are signed and notarized.</li>
         <li>An agent can still make bad electrical choices: wrong decoupling values, poor return paths, unsafe clearances. Read the DRC diff and the rendered copper in live attach before you order boards.</li>
       </ul>

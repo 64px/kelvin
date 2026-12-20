@@ -24,26 +24,26 @@ Kelvin is not KiCad, not a KiCad plugin, and not endorsed by the KiCad project. 
 - The Windows and Linux packages are not code signed. The macOS app and disk image are signed with Developer ID and notarized by Apple.
 - The Windows package holds KiCad 10's symbol and footprint libraries and ngspice for the simulator, and no 3D models. The macOS and Linux packages also include ngspice.
 - A build from source reads the stock libraries from a KiCad 10 installation.
-- In 0.2.0, `kelvin pcb fab` stalls during zone refill on a machine with two CPUs or fewer, such as a hosted GitHub Actions runner. Set `RAYON_NUM_THREADS=4` on that command, or pass `--no-refill`. The [GitHub Actions guide]({{SITE_URL}}/ci/) has a tested workflow.
+- In 0.2.0, `kelvin pcb fab` stalled during zone refill on a machine with two CPUs or fewer, such as a hosted GitHub Actions runner. 0.2.1 fixes it; on 0.2.0, set `RAYON_NUM_THREADS=4` on that command. The [GitHub Actions guide]({{SITE_URL}}/ci/) has a tested workflow.
 
 ## Install
 
-Windows x64: download `Kelvin-windows-x64.exe` from https://github.com/hridaya423/kelvin/releases/tag/v{{VERSION}}, run it, choose a folder, then run `Start Kelvin.cmd` in the `Kelvin` folder. If SmartScreen stops it, choose "More info", then "Run anyway".
+Windows x64: download `Kelvin-windows-x64.exe` from https://github.com/hridaya423/kelvin/releases/tag/v{{VERSION}}, run it, choose a folder, then run `Kelvin.exe` in the `Kelvin` folder. If SmartScreen stops it, choose "More info", then "Run anyway".
 
 macOS (Apple silicon, macOS 11 or later): download `Kelvin-macos-arm64.dmg` and drag Kelvin to Applications. The app is signed and notarized, so it opens without extra steps.
 
 Linux x86_64 (glibc 2.35 or later): download `Kelvin-linux-x86_64.tar.xz`, then:
 
     tar -xf Kelvin-linux-x86_64.tar.xz
-    ./Kelvin/kelvin.sh
+    ./Kelvin/kelvin
 
 ## Let an AI agent edit a PCB
 
 The `kelvin` program is the MCP server. It is not on PATH after an install, so use its full path:
 
-- Windows: `Kelvin\bin\kelvin.exe` inside the folder you chose
+- Windows: `Kelvin\kelvin-cli.exe` inside the folder you chose
 - macOS: `/Applications/Kelvin.app/Contents/MacOS/kelvin`
-- Linux: `Kelvin/bin/kelvin` inside the unpacked folder
+- Linux: `Kelvin/kelvin-cli` inside the unpacked folder
 
 Register it. This writes the MCP entry for the client, and for Claude Code and Codex a skill file too:
 
