@@ -6,6 +6,7 @@ pub mod collect;
 pub mod colors;
 pub mod component;
 pub mod cuts;
+pub mod exact;
 pub mod mesh;
 pub mod mesh_formats;
 pub mod prism;
@@ -60,7 +61,7 @@ pub fn job_export_occt(job: &ExportPcb3d, reporter: &mut Reporter) -> i32 {
     let (board, connectivity) = (DropLater::new(board), DropLater::new(connectivity));
     let mesh_format = matches!(job.format, Export3dFormat::Glb | Export3dFormat::Ply | Export3dFormat::Stl | Export3dFormat::U3d | Export3dFormat::Pdf);
     let board_directory = board_file.path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
-    let mut cache = ModelCache::new(project.as_ref(), &board_directory).substituting_missing_wrl();
+    let mut cache = ModelCache::new(project.as_ref(), &board_directory).substituting_missing_wrl().with_text_vars(project.as_ref(), &job.base.var_overrides);
     let built = match collect::build_board_3d_shapes(&board, &connectivity, job, &board_file.name(), &mut cache, mesh_format) {
         Ok(built) => built,
         Err(error) => {
@@ -68,8 +69,8 @@ pub fn job_export_occt(job: &ExportPcb3d, reporter: &mut Reporter) -> i32 {
             return ERR_UNKNOWN;
         }
     };
-    for warning in &built.warnings {
-        reporter.report(warning.clone(), Severity::Warning);
+    for (severity, message) in &built.messages {
+        reporter.report(message.clone(), *severity);
     }
     let origin = collect::origin_for(&board, job);
     let file_name = out_path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
@@ -87,7 +88,7 @@ pub fn job_export_occt(job: &ExportPcb3d, reporter: &mut Reporter) -> i32 {
     }
     reporter.report(format!("{} file '{}' created.\n", format_name(job.format), native(&out_path)), Severity::Action);
     reporter.report(format!("\nExport time {:.3} s\n", started.elapsed().as_secs_f64()), Severity::Info);
-    OK
+    if built.messages.iter().any(|(severity, _)| *severity == Severity::Error) { ERR_UNKNOWN } else { OK }
 }
 
 fn format_name(format: Export3dFormat) -> &'static str {

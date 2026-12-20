@@ -67,7 +67,7 @@ pub fn board_vrml_text(
     let board_dir = board_path.parent().unwrap_or(Path::new("")).to_path_buf();
     let environment = project.map_or_else(Environment::from_process, |project| project.environment.clone());
     let out_dir = out_path.parent().unwrap_or(Path::new("")).to_path_buf();
-    let mut resolver = FilenameResolver::new(environment, Some(&board_dir));
+    let mut resolver = FilenameResolver::new(environment, Some(&board_dir)).with_text_vars(project.map(|project| &project.file), &job.base.var_overrides);
     resolver.substitute_missing_wrl = substitute_missing_wrl;
     let models = ModelOptions {
         resolver,

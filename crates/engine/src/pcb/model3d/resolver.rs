@@ -1,10 +1,12 @@
 // Port of KiCad 10.0.8 common/filename_resolver.cpp (ResolvePath, createPathList, GetKicadPaths, SplitAlias).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use std::sync::OnceLock;
 
 use crate::project::env_vars::{versioned_env_var_name, Environment};
+use crate::project::project_file::ProjectFile;
 
 use super::substitution::{is_wrl_extension, StepCatalog};
 
@@ -35,6 +37,22 @@ impl FilenameResolver {
             paths.push(SearchPath { alias: format!("${{{name}}}"), path_exp });
         }
         FilenameResolver { environment, paths, substitute_missing_wrl: false, catalog: OnceLock::new() }
+    }
+
+    pub fn with_text_vars(self, project: Option<&ProjectFile>, overrides: &BTreeMap<String, String>) -> FilenameResolver {
+        let mut variables = project.map(ProjectFile::text_variables).unwrap_or_default();
+        variables.extend(overrides.iter().map(|(name, value)| (name.clone(), value.clone())));
+        if variables.is_empty() {
+            return self;
+        }
+        let mut environment = self.environment;
+        for (name, value) in &variables {
+            environment.set(name, value);
+        }
+        let project_dir = PathBuf::from(&self.paths[0].path_exp);
+        let mut resolver = FilenameResolver::new(environment, (!self.paths[0].path_exp.is_empty()).then_some(project_dir.as_path()));
+        resolver.substitute_missing_wrl = self.substitute_missing_wrl;
+        resolver
     }
 
     fn expand(&self, text: &str) -> String {
