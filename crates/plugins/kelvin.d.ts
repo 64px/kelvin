@@ -169,6 +169,10 @@ interface LabelLayout {
   candidates:(SilkText & {at:[number,number]})[][];
   preview?:boolean;
 }
+interface KelvinPatch {
+  ref?: string | string[]; id?: string | string[];
+  value?: string | number; fields?: Record<string, string | number>; pos?: [number, number]; angle?: number; layer?: string; net?: string; width?: number; locked?: boolean;
+}
 interface Polygon { outline: [number, number][]; holes: [number, number][][] }
 
 /** Thrown by every kelvin call that fails. */
@@ -602,6 +606,14 @@ declare namespace kelvin {
   function apply<K extends keyof KelvinCommandArgs | KelvinAnyName>(command: KelvinCommandName<K>, ...args: KelvinCommandRest<K>): Applied;
   function apply(calls: KelvinScriptCall | KelvinScriptCall[], options?: { preview?: boolean }): Applied;
   function apply<K extends string>(calls: KelvinDynamicCall<K> | KelvinDynamicCall<K>[], options?: { preview?: boolean }): Applied;
+
+  /**
+   * Changes many items in one step with one undo. Each patch names its target by ref ("R1", "R*", ["R1","R2"], "U1.3") or by id (one or a list), then sets any of value, fields {Name: text}, pos [x, y] in mm, angle, layer, net, width in mm, locked.
+   * Nothing is applied unless every patch is valid: a ref or id that matches nothing, a key the item does not take or a bad value throws one KelvinError that names every problem.
+   * A ref sets the symbol and the footprint that carry it. A symbol takes value, fields, pos, angle; a footprint also layer (F.Cu or B.Cu) and locked; a track width, layer, net, locked; a via width, net, locked, pos; a zone net, layer, locked; a pad net, pos, angle.
+   * Example: return kelvin.patch(["R1","R2","R3"].map(ref => ({ref, value: "4k7"})))
+   */
+  function patch(edits: KelvinPatch | KelvinPatch[], options?: { preview?: boolean }): { patched: number; names: string[]; preview?: Applied };
 
   /**
    * Try 1–8 copper alternatives in order. Keep the first that passes refill, connectivity and DRC checks. Each takes 1–64 calls to board.add_track, board.add_via or item.delete on unlocked copper. preview keeps nothing. accepted is a zero-based index or null.

@@ -26,6 +26,8 @@ pub mod design;
 mod draft;
 mod named;
 pub use named::Named;
+mod edit_log;
+pub use edit_log::{EditNote, EditsAfter};
 mod write_targets;
 mod effects;
 pub use effects::{Effect, FileArg, ReadScope};
@@ -751,6 +753,7 @@ pub struct Engine {
     snap_index: std::sync::Arc<revision_cache::RevisionCache<pcb_snap::SnapIndex>>,
     board_items: std::sync::Arc<revision_cache::RevisionCache<BoardItems>>,
     board_lineage: lookup_carry::Lineage,
+    edits: edit_log::EditLog,
     board_children: Arc<revision_cache::RevisionCache<rustc_hash::FxHashMap<Kiid, u32>>>,
     app_host: Option<fn(&str) -> bool>,
     app_requests: Vec<AppRequest>,
@@ -825,6 +828,7 @@ impl Engine {
             snap_index: Default::default(),
             board_items: Default::default(),
             board_lineage: Default::default(),
+            edits: Default::default(),
             board_children: Default::default(),
             app_host: None,
             app_requests: Vec::new(),

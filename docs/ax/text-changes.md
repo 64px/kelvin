@@ -65,3 +65,5 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 - b1fec77e7e6183c63a2e4b12b3c76bd972e68291c087a3d36dd9699cf983e3a1 is the merge of the two pins above: the attach-text surface with the shorter `open` focus wording of attach-live; tools/list 3,422 bytes.
 
 - a9d08bba78f0020f96d41f92bb656cb2140bb93bfc78d4f35f292651bcc25d55 lets `render` take look:"grid" beside look:"text": the description says look:"grid" is a free space map as text and the schema enum gains "grid"; tools/list 3,440 bytes, instructions unchanged at 1,206.
+
+- 7747652872e17d8141c546d64fc3379ea1c0a9e2a19d3a1eed58751ed93ffdee is the merge of the render look:"grid" pin above with `kelvin.patch`: the instructions show `kelvin.patch` with an example in place of the single-move example, so that many edits take one call and no search, and `do` names `if_revision` among its arguments. The wait wording, "default: limit, clamped 45–300", is five bytes shorter so that tools/list stays at 3,448 bytes; the instructions use 1,236.

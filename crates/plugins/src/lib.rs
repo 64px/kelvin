@@ -87,3 +87,6 @@ mod tests_build;
 
 #[cfg(test)]
 mod tests_setup;
+
+#[cfg(test)]
+mod tests_patch;

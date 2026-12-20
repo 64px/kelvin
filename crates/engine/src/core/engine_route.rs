@@ -292,6 +292,7 @@ impl Engine {
         let diff = self.diff(&pickers);
         self.record(&pickers, &diff);
         self.push_entry(label.clone(), Author::Human, pickers, Named::default(), runs::Dirty::between(self.dirty_zones.clone(), self.dirty_zones.clone()));
+        self.edits.note(self.revision, Some(Author::Human), &label, &diff);
         Ok(Applied { revision: self.revision, description: label, diff, output })
     }
 }

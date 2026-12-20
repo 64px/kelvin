@@ -31,6 +31,7 @@ mod practice;
 mod review;
 pub(super) use review::RunCard;
 mod seen;
+mod stale;
 pub(super) mod show;
 pub(super) mod show_scenes;
 mod sheet_ghost;
@@ -89,6 +90,7 @@ pub struct Agents {
     denied: Vec<u64>,
     stopped_runs: Vec<String>,
     levels: BTreeMap<u64, level::SessionLevel>,
+    seen: stale::SeenBy,
     pub(super) pointing: Option<show::Pointing>,
 }
 
@@ -377,6 +379,7 @@ impl State {
     fn agent_left(&mut self, session: u64) {
         self.agents.sessions.retain(|s| s.0 != session);
         self.agents.levels.remove(&session);
+        self.agents.seen.remove(&session);
         self.cancel_agent_run(session);
         self.drop_proposal_in_flight(Some(&[session]), "the agent left");
         if let Some(pending) = self.agents.pending.take_if(|pending| pending.session == session) {
@@ -397,6 +400,7 @@ impl State {
         self.agents.running_session = None;
         self.agents.cancelled.lock().unwrap_or_else(PoisonError::into_inner).clear();
         self.agents.views = Views::default();
+        self.agents.seen.clear();
         self.agents.pointing = None;
         for event in std::mem::take(&mut self.agents.queued) {
             match event {
@@ -464,6 +468,10 @@ impl State {
             map.remove("why");
         }
         if let Err(refusal) = self.admit_agent(session, tool, &mut args) {
+            let _ = reply.send(Err(refusal));
+            return;
+        }
+        if let Some(refusal) = self.stale_refusal(session, tool, &mut args) {
             let _ = reply.send(Err(refusal));
             return;
         }
@@ -976,3 +984,5 @@ fn refused(named: Option<Out>, cause: &str, hint: &str) -> String {
 mod tests;
 #[cfg(test)]
 mod practice_tests;
+#[cfg(test)]
+mod stale_tests;

@@ -694,6 +694,9 @@ pub fn undo(engine: &mut Engine, redo: bool, only: Option<&Author>, legacy: bool
     let before = Before::of(engine);
     let named = Expected::of(engine.history_named(redo));
     let applied = if redo { engine.redo() } else { engine.undo() }.expect("the history has an entry on top");
+    if let Some(only) = only {
+        engine.credit_newest_edit(only.clone());
+    }
     let mut edited = undone(engine, &applied, redo);
     edited.warnings = renetted(&before, engine, &applied.diff, &named);
     after_change(&mut edited, &before, engine, &applied.diff);
