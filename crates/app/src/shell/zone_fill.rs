@@ -28,6 +28,9 @@ impl State {
         if self.checks.fill.is_some() {
             return self.say(super::feedback::Kind::Info, "Fill all zones", "The zones are being filled already.");
         }
+        if let Some((filled, of)) = self.adopt_warm_fill() {
+            return self.keep_filled_zones(filled, &of, 0.0, true);
+        }
         let Some(Ok(input)) = self.engine.as_ref().map(|engine| engine.zone_fill_input()) else { return };
         let job = self.background_jobs.create("Fill all zones");
         let progress = Arc::new(ProgressReporter::mirrored_to(REFILL_PHASES, job.clone()));
@@ -67,6 +70,7 @@ impl State {
         if let Some(running) = self.checks.running.take() {
             running.progress.cancel();
         }
+        self.cancel_warm();
         if let Some(running) = self.autoplace_run.take() {
             running.cancel();
         }

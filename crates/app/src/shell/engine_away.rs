@@ -404,6 +404,7 @@ impl State {
 
     fn send_away_inner(&mut self, preview: Preview, then: Option<Then>, checked: Option<Checked>, command: impl FnOnce(&mut Engine) -> Returned + Send + 'static) {
         let Some(mut engine) = self.engine.take() else { return };
+        self.cancel_warm();
         let wake = self.waker.clone();
         let (hand, shown) = channel::<Shown>();
         #[cfg(test)]

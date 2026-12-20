@@ -6,6 +6,7 @@ mod list;
 mod measure;
 mod panel;
 mod run;
+pub(in crate::shell) mod warm;
 
 pub use edit::{CheckPick, pick};
 pub use measure::measurement_tag;
