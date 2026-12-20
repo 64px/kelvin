@@ -45,7 +45,7 @@ fn decoupling_capacitors_scattered_across_the_board_come_back_to_their_power_pin
 }
 
 #[test]
-fn a_reroute_that_leaves_connections_open_is_rolled_back_whole() {
+fn a_reroute_that_opens_a_connection_or_adds_a_drc_error_is_rolled_back_whole() {
     let (_dir, mut engine) = project("layout-rollback");
     value(go(&mut engine, &format!("{}return built.finish.unconnected.total", spec(ROUTED)), Mode::Apply));
     let before = kelvin_engine::pcb::write_board(engine.design().pcb());
@@ -54,6 +54,12 @@ fn a_reroute_that_leaves_connections_open_is_rolled_back_whole() {
     let reply = value(go(&mut engine, script, Mode::Apply));
     assert_eq!((reply["applied"].clone(), reply["rolled_back"].clone()), (json!(false), json!(true)), "{reply}");
     assert!(reply["opens_added"].as_u64().unwrap_or(0) > 0 || reply["new_errors"].is_object(), "{reply}");
+    assert_eq!(kelvin_engine::pcb::write_board(engine.design().pcb()), before, "{reply}");
+    assert_eq!(engine.undo_depth(), depth, "{reply}");
+    let thin = r#"return kelvin.board.reroute({class: {name: "Thin", track_mm: 0.05, nets: ["+5V"]}, nets: ["+5V"], max_seconds: 5})"#;
+    let reply = value(go(&mut engine, thin, Mode::Apply));
+    assert_eq!((reply["applied"].clone(), reply["rolled_back"].clone()), (json!(false), json!(true)), "{reply}");
+    assert!(reply["new_errors"]["track_width"].as_u64().unwrap_or(0) > 0, "{reply}");
     assert_eq!(kelvin_engine::pcb::write_board(engine.design().pcb()), before, "{reply}");
     assert_eq!(engine.undo_depth(), depth, "{reply}");
 }
