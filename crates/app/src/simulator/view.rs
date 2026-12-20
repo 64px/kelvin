@@ -8,7 +8,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Kit, SegmentedControl, TextIn
 use super::{analysis_view, failure, readout};
 use crate::shell::keymap::Action;
 use super::tuner::{ESeries, TunerField};
-use super::plot::{self, plot, trace_color};
+use super::plot::{self, Look, plot, trace_color};
 use kelvin_engine::sim::spice_value::{PFX_NONE, SpiceValue, SpiceValueFormat};
 
 use super::{Bottom, NOT_FOUND, Panel, Run, Simulator, TITLE, Trace, Tuner, default_cursor_format, format, format_slot, sim};
@@ -518,6 +518,7 @@ pub(super) fn pill(c: &Colors, key: &str, label: &str, on: bool, press: impl Fn(
 fn view_strip(simulator: &Simulator, c: &Colors, compact: bool, side: bool) -> (El, f32) {
     let look = simulator.shown_look();
     let plotted = simulator.run.as_ref().is_some_and(|run| !run.traces.is_empty());
+    let splittable = simulator.run.as_ref().is_some_and(|run| plot::split_active(run, Look { split: true, ..look }));
     let action = |key: &'static str, label: &'static str, help: &'static str| {
         el().key(key)
             .h(space::FIELD_H)
@@ -555,6 +556,7 @@ fn view_strip(simulator: &Simulator, c: &Colors, compact: bool, side: bool) -> (
         .children(plotted.then(|| pill(c, "legend", "Legend", look.legend, |s: &mut State| s.simulator_flip(Panel::Legend))))
         .children(plotted.then(|| pill(c, "dotted", if compact { "Dotted" } else { "Dotted phase and current" }, look.dotted, |s: &mut State| s.simulator_flip(Panel::Dotted))))
         .children(plotted.then(|| pill(c, "dark", "Dark plot", look.dark, |s: &mut State| s.simulator_flip(Panel::Dark))))
+        .children(splittable.then(|| pill(c, "split", "Split panes", simulator.look.split, |s: &mut State| s.simulator_flip(Panel::Split)).checked(simulator.look.split)))
         .child(spacer())
         .children((plotted && !compact).then(|| zoom_pills(c, simulator)));
     let mut controls = col().child(view);
@@ -708,7 +710,8 @@ fn plot_area(s: &State, c: &Colors, w: f32, h: f32) -> El {
     }
     if let Some(message) = simulator.error.as_ref() {
         let log = simulator.run.as_ref().map_or(&[][..], |run| run.log.as_slice());
-        let failure = failure::classify(Some(message.as_str()), log).unwrap_or_else(|| failure::generic(message));
+        let netlist = simulator.run.as_ref().map_or(&[][..], |run| run.netlist.as_slice());
+        let failure = failure::classify(Some(message.as_str()), log, netlist).unwrap_or_else(|| failure::generic(message));
         return failure::card(s, simulator, failure, message.clone(), w, h);
     }
     match simulator.run.as_ref() {
@@ -735,8 +738,8 @@ fn plot_area(s: &State, c: &Colors, w: f32, h: f32) -> El {
             .h(h)
             .child(row().h(48.0).px(12.0).items_center().gap(12.0).child(text("Operating point").font(ty::BODY_STRONG).color(c.ink)).child(text("The values are also on the schematic.").font(ty::LABEL).color(c.ink_muted)))
             .child(point_rows(c, &run.points, h - 48.0)),
-        Some(run) if run.traces.is_empty() && failure::classify(None, &run.log).is_some() => {
-            let failure = failure::classify(None, &run.log).expect("checked by the guard");
+        Some(run) if run.traces.is_empty() && failure::classify(None, &run.log, &run.netlist).is_some() => {
+            let failure = failure::classify(None, &run.log, &run.netlist).expect("checked by the guard");
             let copy = std::iter::once(failure.title.clone()).chain(run.problems.iter().cloned()).collect::<Vec<_>>().join("\n");
             failure::card(s, simulator, failure, copy, w, h)
         }

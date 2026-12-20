@@ -10,6 +10,8 @@ pub(super) struct Failure {
     pub subject: Option<(&'static str, String)>,
     pub cause: String,
     pub recovery: &'static str,
+    pub owner: Option<String>,
+    pub needs_ground: bool,
 }
 
 fn quoted(line: &str, after: &str) -> Option<String> {
@@ -31,9 +33,11 @@ fn from_line(line: &str) -> Option<Failure> {
     if let Some(reference) = quoted(line, "No simulation model definition found for symbol '") {
         return Some(Failure {
             title: format!("{reference} has no simulation model"),
+            owner: Some(reference.clone()),
             subject: Some(("Symbol", reference)),
             cause: "A symbol in the netlist has no model, so ngspice cannot build the circuit.".to_owned(),
             recovery: "Give the symbol a model in its simulation fields, then run again.",
+            needs_ground: false,
         });
     }
     if low.contains("no simulation model definition found") {
@@ -42,6 +46,8 @@ fn from_line(line: &str) -> Option<Failure> {
             subject: None,
             cause: "A symbol in the netlist has no model, so ngspice cannot build the circuit.".to_owned(),
             recovery: "Give each simulated symbol a model in its simulation fields, then run again.",
+            owner: None,
+            needs_ground: false,
         });
     }
     if let Some(path) = quoted(line, "Simulation model library not found at '") {
@@ -50,6 +56,8 @@ fn from_line(line: &str) -> Option<Failure> {
             subject: Some(("Library", path)),
             cause: "A symbol points at a model library that is not on disk.".to_owned(),
             recovery: "Restore the file or point the symbol's library field at one that exists, then run again.",
+            owner: None,
+            needs_ground: false,
         });
     }
     if let Some(base) = quoted(line, "could not find base model '") {
@@ -59,6 +67,8 @@ fn from_line(line: &str) -> Option<Failure> {
             subject: Some(("Model", base)),
             cause: if library.is_empty() { "The model library does not define this model.".to_owned() } else { format!("The library '{library}' does not define this model.") },
             recovery: "Choose a model that the library defines, or add the library that does, then run again.",
+            owner: None,
+            needs_ground: false,
         });
     }
     if let Some(at) = low.find(" submodel not found") {
@@ -68,6 +78,8 @@ fn from_line(line: &str) -> Option<Failure> {
             subject: Some(("Model", name)),
             cause: "A model refers to a submodel that no library defines.".to_owned(),
             recovery: "Add the library that defines the submodel, then run again.",
+            owner: None,
+            needs_ground: false,
         });
     }
     if low.contains("unknown subckt") {
@@ -77,6 +89,8 @@ fn from_line(line: &str) -> Option<Failure> {
             subject: Some(("Model", name)),
             cause: "ngspice found no .subckt with this name in the netlist or its libraries.".to_owned(),
             recovery: "Add the library that defines it, or change the symbol's model, then run again.",
+            owner: None,
+            needs_ground: false,
         });
     }
     if let Some(name) = word_after(line, &low, "unable to find definition of model ") {
@@ -85,6 +99,8 @@ fn from_line(line: &str) -> Option<Failure> {
             subject: Some(("Model", name)),
             cause: "ngspice found no .model line with this name in the netlist or its libraries.".to_owned(),
             recovery: "Add the library that defines it, or change the symbol's model, then run again.",
+            owner: None,
+            needs_ground: false,
         });
     }
     if low.contains("could not find a valid modelname") {
@@ -93,13 +109,74 @@ fn from_line(line: &str) -> Option<Failure> {
             subject: None,
             cause: "ngspice could not match a device in the netlist to a model.".to_owned(),
             recovery: "Open the netlist, find the device named in the log and give it a model, then run again.",
+            owner: None,
+            needs_ground: false,
         });
     }
     None
 }
 
-pub(super) fn classify(message: Option<&str>, log: &[String]) -> Option<Failure> {
-    message.into_iter().flat_map(str::lines).chain(log.iter().map(String::as_str)).find_map(from_line)
+fn is_element(line: &str) -> bool {
+    !line.trim_start().starts_with(['*', '.', '+']) && !line.trim().is_empty()
+}
+
+fn element_using(netlist: &[String], model: &str) -> Option<String> {
+    netlist.iter().filter(|line| is_element(line)).find_map(|line| {
+        let mut words = line.split_whitespace();
+        let name = words.next()?;
+        words.any(|word| word.eq_ignore_ascii_case(model)).then(|| name.to_owned())
+    })
+}
+
+fn has_ground(netlist: &[String]) -> bool {
+    netlist.iter().filter(|line| is_element(line)).any(|line| line.split_whitespace().skip(1).any(|word| word == "0" || word.eq_ignore_ascii_case("gnd")))
+}
+
+fn no_ground() -> Failure {
+    Failure {
+        title: "The circuit has no ground".to_owned(),
+        subject: None,
+        cause: "ngspice measures every voltage against node 0, and no part of the netlist is connected to it.".to_owned(),
+        recovery: "Connect a ground symbol to the circuit, then run again.",
+        owner: None,
+        needs_ground: true,
+    }
+}
+
+pub(super) fn classify(message: Option<&str>, log: &[String], netlist: &[String]) -> Option<Failure> {
+    let lines = || message.into_iter().flat_map(str::lines).chain(log.iter().map(String::as_str));
+    if let Some(mut failure) = lines().find_map(from_line) {
+        if failure.owner.is_none() {
+            failure.owner = failure.subject.as_ref().filter(|(label, _)| *label == "Model").and_then(|(_, model)| element_using(netlist, model));
+        }
+        return Some(failure);
+    }
+    (!netlist.is_empty() && !has_ground(netlist) && lines().any(|line| line.to_ascii_lowercase().contains("singular matrix"))).then(no_ground)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Fix {
+    ChooseModel(String),
+    ShowSymbol(String),
+    AddGround,
+}
+
+impl Fix {
+    fn button(&self) -> (&'static str, &'static str) {
+        match self {
+            Fix::ChooseModel(_) => ("sim-failure-model", "Choose model"),
+            Fix::ShowSymbol(_) => ("sim-failure-show", "Show symbol"),
+            Fix::AddGround => ("sim-failure-ground", "Add ground"),
+        }
+    }
+}
+
+fn fixes(s: &State, failure: &Failure) -> Vec<Fix> {
+    if failure.needs_ground {
+        return super::failure_fix::ground_target(s).map(|_| Fix::AddGround).into_iter().collect();
+    }
+    let Some(reference) = failure.owner.as_deref().and_then(|owner| super::failure_fix::reference_of(s, owner)) else { return Vec::new() };
+    vec![Fix::ChooseModel(reference.clone()), Fix::ShowSymbol(reference)]
 }
 
 impl State {
@@ -119,11 +196,18 @@ fn subject_row(c: &Colors, label: &'static str, value: String) -> El {
 }
 
 pub(super) fn card(s: &State, simulator: &Simulator, failure: Failure, copy: String, w: f32, h: f32) -> El {
+    let fixes = fixes(s, &failure);
     let c = &s.theme.c;
     let k = &s.theme.kit;
     let can_netlist = simulator.run.as_ref().is_some_and(|run| !run.netlist.is_empty());
     let wrap = (w - 48.0).clamp(0.0, 560.0);
-    let mut buttons = row().gap(space::BUTTON_GAP).flex_wrap().child(chrome::button(k, "sim-failure-run", "Run again", Weight::Primary).on_press(|s: &mut State| s.simulator_run()));
+    let mut buttons = row().gap(space::BUTTON_GAP).flex_wrap();
+    for (at, fix) in fixes.iter().enumerate() {
+        let (key, label) = fix.button();
+        let fix = fix.clone();
+        buttons = buttons.child(chrome::button(k, key, label, if at == 0 { Weight::Primary } else { Weight::Secondary }).on_press(move |s: &mut State| s.simulator_apply_fix(&fix)));
+    }
+    buttons = buttons.child(chrome::button(k, "sim-failure-run", "Run again", if fixes.is_empty() { Weight::Primary } else { Weight::Secondary }).on_press(|s: &mut State| s.simulator_run()));
     if can_netlist {
         buttons = buttons.child(chrome::button(k, "sim-failure-netlist", "Show netlist", Weight::Secondary).on_press(|s: &mut State| s.simulator_show_netlist()));
     }
@@ -150,6 +234,8 @@ pub(super) fn generic(message: &str) -> Failure {
         subject: None,
         cause: message.to_owned(),
         recovery: "Fix the cause above, then run again. The output panel keeps ngspice's log.",
+        owner: None,
+        needs_ground: false,
     }
 }
 
@@ -159,7 +245,7 @@ mod tests {
 
     #[test]
     fn a_symbol_without_a_model_names_the_symbol() {
-        let failure = classify(Some("No simulation model definition found for symbol 'R7'."), &[]).unwrap();
+        let failure = classify(Some("No simulation model definition found for symbol 'R7'."), &[], &[]).unwrap();
         assert_eq!(failure.title, "R7 has no simulation model");
         assert_eq!(failure.subject, Some(("Symbol", "R7".to_owned())));
     }
@@ -167,7 +253,7 @@ mod tests {
     #[test]
     fn an_unknown_subcircuit_in_the_ngspice_log_names_the_model_when_the_message_is_silent() {
         let log = vec!["Circuit: kelvin".to_owned(), "Error: unknown subckt: x1 in out vcc gnd opamp741".to_owned()];
-        let failure = classify(None, &log).unwrap();
+        let failure = classify(None, &log, &[]).unwrap();
         assert_eq!(failure.title, "Subcircuit opamp741 not found");
         assert_eq!(failure.subject, Some(("Model", "opamp741".to_owned())));
     }
@@ -175,21 +261,21 @@ mod tests {
     #[test]
     fn a_model_missing_from_its_library_names_the_model_and_the_library() {
         let message = "Error loading simulation model: could not find base model 'LM358' in library 'opamps.lib'";
-        let failure = classify(Some(message), &[]).unwrap();
+        let failure = classify(Some(message), &[], &[]).unwrap();
         assert_eq!(failure.title, "Model LM358 not found");
         assert!(failure.cause.contains("opamps.lib"), "{}", failure.cause);
     }
 
     #[test]
     fn a_missing_library_and_a_missing_model_definition_are_told_apart() {
-        let library = classify(Some("Simulation model library not found at 'models/x.lib'"), &[]).unwrap();
+        let library = classify(Some("Simulation model library not found at 'models/x.lib'"), &[], &[]).unwrap();
         assert_eq!(library.subject, Some(("Library", "models/x.lib".to_owned())));
-        let model = classify(None, &["Error on line 12 : q1 c b e unable to find definition of model 2n3904".to_owned()]).unwrap();
+        let model = classify(None, &["Error on line 12 : q1 c b e unable to find definition of model 2n3904".to_owned()], &[]).unwrap();
         assert_eq!(model.subject, Some(("Model", "2n3904".to_owned())));
     }
 
     #[test]
     fn a_failure_that_names_no_model_is_not_taken_for_one() {
-        assert!(classify(Some("The simulation stopped before it finished."), &["Doing analysis at TEMP = 27.000000".to_owned()]).is_none());
+        assert!(classify(Some("The simulation stopped before it finished."), &["Doing analysis at TEMP = 27.000000".to_owned()], &[]).is_none());
     }
 }
