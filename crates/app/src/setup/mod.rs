@@ -446,10 +446,11 @@ impl State {
         match engine.apply(Transaction { label: label.clone(), author: Author::Human, calls }) {
             Ok(applied) => {
                 self.setup = None;
-                let sections = applied.diff.modified.len();
+                pages.dedup();
+                let sections = pages.len();
                 let noun = if sections == 1 { "section" } else { "sections" };
                 self.say(crate::shell::feedback::Kind::HiddenEdit { undo: true }, label, format!("{sections} settings {noun} changed."));
-                self.refresh(crate::shell::BoardChange::None);
+                self.refresh_after(&applied.diff);
                 self.refresh_net_colors();
             }
             Err(error) => {
