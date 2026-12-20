@@ -28,7 +28,8 @@ use super::provider::RunOptions;
 use super::report::{ReportContext, Violation, effective_exclusions, resolve_exclusions};
 use super::run::run_tests;
 
-pub use diff::{Changes, changes, same_frame};
+pub use diff::same_frame;
+use diff::{Changes, changes};
 use merge::Plan;
 
 const EXACT_REACH: i32 = 1_000_000;
@@ -88,10 +89,6 @@ pub struct Checked {
 }
 
 impl Checked {
-    pub fn board_uuid(&self) -> Kiid {
-        self.board_uuid
-    }
-
     pub fn rebase(&mut self, live: Arc<Board>) {
         self.live = live;
     }

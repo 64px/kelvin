@@ -15,19 +15,15 @@ use super::super::super::track::BoardTrack;
 use super::super::super::zone::Zone;
 
 #[derive(Debug, Default)]
-pub struct Changes {
-    pub items: HashSet<Kiid>,
-    pub boxes: Vec<Box2I>,
-    pub nets: HashSet<i32>,
-    pub zones: HashSet<Kiid>,
-    pub copper: Vec<(Box2I, Lset)>,
+pub(super) struct Changes {
+    pub(super) items: HashSet<Kiid>,
+    pub(super) boxes: Vec<Box2I>,
+    pub(super) nets: HashSet<i32>,
+    pub(super) zones: HashSet<Kiid>,
+    pub(super) copper: Vec<(Box2I, Lset)>,
 }
 
 impl Changes {
-    pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
-    }
-
     fn take(&mut self, uuids: Vec<Kiid>, bbox: Box2I, net: impl IntoIterator<Item = i32>) {
         self.items.extend(uuids);
         self.boxes.push(bbox);
@@ -58,7 +54,7 @@ fn zone_reaches_outline(zone: &Zone) -> bool {
     zone.is_rule_area || zone.layers.seq().into_iter().any(outline_layer)
 }
 
-pub fn track_net(track: &BoardTrack) -> i32 {
+pub(super) fn track_net(track: &BoardTrack) -> i32 {
     match track {
         BoardTrack::Track(segment) => segment.net,
         BoardTrack::Via(via) => via.net,
@@ -101,7 +97,7 @@ fn sides<'a, T>(old: &'a Board, new: &'a Board, was: Option<&'a T>, now: Option<
     [(old, was), (new, now)]
 }
 
-pub fn changes(old: &Board, new: &Board) -> Option<Changes> {
+pub(super) fn changes(old: &Board, new: &Board) -> Option<Changes> {
     if !same_frame(old, new) {
         return None;
     }
