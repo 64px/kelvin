@@ -47,6 +47,33 @@ pub fn power(s: &mut State) {
     }
 }
 
+pub fn split(s: &mut State) {
+    power(s);
+    if s.simulator.is_some() {
+        s.simulator_flip(Panel::Split);
+        s.simulator_cursor_set(2.0e-3);
+        s.simulator_cursor_pick(1);
+        s.simulator_cursor_set(6.0e-3);
+        s.simulator_expand(false);
+    }
+}
+
+pub fn failed_model(s: &mut State) {
+    run(s);
+    if s.simulator.is_some() {
+        sim(s).error = Some("No simulation model definition found for symbol 'R1'.".to_owned());
+    }
+}
+
+pub fn failed_ground(s: &mut State) {
+    run(s);
+    if let Some(run) = s.simulator.as_mut().and_then(|simulator| simulator.run.as_mut()) {
+        run.traces.clear();
+        run.log = vec!["Warning: singular matrix:  check node out".to_owned()];
+        run.netlist = ["* kelvin", "V1 in out dc 5", "R1 in out 1k", ".op"].map(str::to_owned).to_vec();
+    }
+}
+
 pub fn ac(s: &mut State) {
     opened(s);
     if s.simulator.is_some() {
