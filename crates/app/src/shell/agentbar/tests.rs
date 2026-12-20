@@ -779,13 +779,15 @@ fn a_saved_run_is_a_palette_command_that_works_on_a_fresh_selection_and_undoes_i
     assert!(crate::shell::palette::listed(&s).iter().any(|target| matches!(target, crate::shell::palette::Target::Native(id) if id == "nudge-parts")), "Cmd+K lists it");
 
     let before = s.engine.as_ref().unwrap().undo_depth();
-    std::sync::Arc::make_mut(&mut s.selected).insert(kelvin_engine::kiid::Kiid::parse(&u2_uuid(&s)).unwrap());
+    let picked = kelvin_engine::kiid::Kiid::parse(&u2_uuid(&s)).unwrap();
+    std::sync::Arc::make_mut(&mut s.selected).insert(picked);
     s.native.panel = Some(crate::shell::plugins::Panel::of(&s.native, "nudge-parts", None));
     s.run_panel_plugin();
     while s.native.running() {
         s.plugins_poll();
     }
-    assert_eq!(s.ghost_board().unwrap().footprints[s.engine.as_ref().unwrap().ax().names().part("U2").unwrap() as usize].pos.x, u2 + 2_000_000, "the ghost shows U2 two millimetres on");
+    let at = s.engine.as_ref().unwrap().ax().names().part("U2").unwrap() as usize;
+    assert_eq!(s.ghost_board().unwrap().footprints[at].pos.x, u2 + 2_000_000, "the ghost shows U2 two millimetres on");
     assert_eq!(u2_x(&s), u2, "nothing changes before the user accepts");
     s.settle_proposal(true);
     assert_eq!((u1_x(&s), u2_x(&s)), (u1 + 2_000_000, u2 + 2_000_000), "the command moved the new selection, not U1 again");
