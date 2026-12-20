@@ -24,3 +24,4 @@ Merge: lane head into `main` after the lane's own check and slop checks; I run t
 
 - 2026-12-20 18:45 Eleven lanes started.
 - 18:55 Owner: "for teardrop yeah .just get astra 6.3 high to do it". Sonnet teardrop lane (81e3c2b5) cancelled after it merged main (ea104ba46, f5bd84214); its unbuilt T-junction toggle committed as WIP 869d41286. Astra lane e7bc2d6d continues on branch 022-teardrop.
+- 19:26 Merged 022-spice-polish (aee5f52c7 -> 473976606): envelope decimation (spike test fails on stride code), split panes, failure-card fixes (Choose model, Show symbol, Add ground); simulator tests 50/0 incl. 7 real-ngspice; lane gates 0; snapshots judged (split, failed-ground). Deviation entry approved by orchestrator. Open: Add ground picks pin 2 of the first V symbol; split setting not saved in the workbook.
