@@ -143,6 +143,17 @@ fn issue_24_a_step_model_keeps_its_exact_solid_and_surfaces() {
 }
 
 #[test]
+fn a_gzipped_stpz_model_is_copied_exactly_too() {
+    use std::io::Write;
+    let folder = crate::test_ref::scratch("step-stpz");
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(TOROID_GEOMETRY.replacen("DATA;\n", &format!("DATA;\n{TOROID_PRODUCT}"), 1).as_bytes()).expect("gzip in memory");
+    std::fs::write(folder.join("toroid.stpz"), encoder.finish().expect("gzip in memory")).expect("write the model");
+    let (code, text, reporter) = export_step(&folder, &[model_footprint("L1", 15.0, "toroid.stpz")], &[]);
+    assert_eq!((code, entities(&text, "MANIFOLD_SOLID_BREP").len(), entities(&text, "CYLINDRICAL_SURFACE").len()), (0, 2, 2), "{:?}", reporter.messages);
+}
+
+#[test]
 fn issue_24_a_define_var_names_the_3d_model_folder() {
     let folder = crate::test_ref::scratch("step-define-var");
     std::fs::create_dir_all(folder.join("models")).expect("a model folder");
