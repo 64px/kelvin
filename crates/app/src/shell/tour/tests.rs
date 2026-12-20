@@ -597,7 +597,7 @@ fn the_two_reference_designators_keep_full_emphasis_beside_the_highlighted_net()
 }
 
 #[test]
-fn search_opens_a_local_review_with_each_segment_identifiable_and_no_edits_until_accept() {
+fn the_tour_starts_without_a_proposal_and_optional_review_keeps_each_segment_identifiable_until_accept() {
     for with_project in [true, false] {
         let mut s = State::blank();
         s.ui.window_size = [1440.0, 900.0];
@@ -609,8 +609,11 @@ fn search_opens_a_local_review_with_each_segment_identifiable_and_no_edits_until
         s.ui.palette_index = 0;
         crate::shell::palette::activate(&mut s, &mut rune::Tx::default());
         assert!(s.tour.is_some(), "with_project: {with_project}");
-        assert_eq!(s.ui.view, View::Board);
+        assert_eq!(s.ui.view, View::Schematic);
         assert!(!s.ui.palette_open);
+        assert!(s.agents.proposing.is_none() && s.agents.pending.is_none());
+        s.review_sample(super::review::Review::Route);
+        assert_eq!(s.ui.view, View::Board);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while s.agents.ghost.is_none() && std::time::Instant::now() < deadline {
             s.agent_events();

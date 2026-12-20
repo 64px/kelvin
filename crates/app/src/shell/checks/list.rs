@@ -150,6 +150,7 @@ fn finding_row(s: &State, index: usize, v: &Violation, width: f32, c: &Colors) -
         .checked(selected)
         .label(format!("{severity}, {title}: {second}"))
         .help(v.message.clone())
+        .children(super::super::tour::Cue::Finding(id).mark(s))
         .on_press_tx(move |s: &mut State, tx| {
             let mods = tx.mods();
             s.ui.by_key = tx.by_keys();

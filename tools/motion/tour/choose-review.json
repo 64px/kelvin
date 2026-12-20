@@ -1,0 +1,8 @@
+[
+ {"t":1.0,"type":"tap","key":"tour-review"},
+ {"t":2.3,"type":"tap","key":"agent-accept"},
+ {"t":3.4,"type":"tap","key":"tour-search"},
+ {"t":4.4,"type":"tap","key":"hit0"},
+ {"t":5.6,"type":"tap","key":"agent-accept"},
+ {"t":6.8,"type":"tap","key":"checks-run"}
+]

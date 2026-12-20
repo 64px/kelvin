@@ -7,7 +7,7 @@ use super::super::keymap::Action;
 use super::super::palette::menu::{Pick, Row};
 use super::super::palette::Target;
 use super::super::State;
-use crate::theme::{radius, step, text as ty};
+use crate::theme::{radius, step, stroke, text as ty};
 
 const ALLOWED: [Action; 7] = [Action::RunDrc, Action::ViewBoard, Action::ViewSchematic, Action::ToggleChecks, Action::RouteSingleTrack, Action::Undo, Action::Redo];
 
@@ -35,71 +35,68 @@ pub fn allows_pick(pick: &Pick) -> bool {
     matches!(pick, Pick::Run(Target::Command(_)) | Pick::RoutePad(_) | Pick::CancelTool | Pick::ZoomPreset(_) | Pick::View(_) | Pick::Layer(_) | Pick::Net(_))
 }
 
-pub fn help(s: &State) -> Option<El> {
-    let c = &s.theme.c;
-    if s.tour.as_ref()?.review.is_some() {
-        let filter = |key, label, prefix: &'static str| {
-            let active = s.ui.query.text.starts_with(prefix);
-            row().key(key).gap(step::S1H).items_center().px(8.0).h(28.0)
-                .radius(radius::ROW)
-                .fill(if active { c.accent_wash } else { rune::Color::TRANSPARENT })
-                .cursor(rune::Cursor::Pointer).hover(c.hover).press(c.pressed)
-                .focusable(true).role("button").label(format!("Search {label} with {prefix}"))
-                .child(chrome::caps(c, &[prefix.into()]))
-                .child(text(label).font(ty::LABEL_STRONG).color(c.ink))
-                .on_press_tx(move |s: &mut State, tx| {
-                    tx.instant();
-                    let query = s.ui.query.text.trim_start_matches(['>', '@', '#']).trim_start();
-                    s.ui.query = TextEdit::new(&format!("{}{query}", if active { "" } else { prefix }));
-                    s.ui.palette_index = 0;
-                    tx.focus_when_shown("query", false);
-                    tx.scroll_into_view_in("palette-tree", "hit0");
-                })
-        };
-        return Some(row().key("tour-search-help").px(8.0).gap(4.0).h(36.0).items_center()
-            .child(filter("tour-commands", "Commands", ">"))
-            .child(filter("tour-parts", "Parts", "@"))
-            .child(filter("tour-nets", "Nets", "#")));
+pub(in crate::shell) fn highlight(s: &State, target: &Target) -> bool {
+    if s.tour.is_none() { return false; }
+    match target {
+        Target::Engine("board.optimize_tracks") => true,
+        Target::Command(Action::RunDrc) => super::view::phase(s) == super::view::Phase::Search,
+        Target::Part(i) => s.doc.components[*i].reference == "R1" && super::view::phase(s) == super::view::Phase::Drawing,
+        _ => false,
     }
-    let empty = s.ui.query.text.is_empty();
-    Some(
-        row()
-            .key("tour-search-help")
-            .px(12.0)
-            .h(36.0)
-            .gap(12.0)
-            .items_center()
-            .child(text("Search for a command, a reference like R1 or a net.").font(ty::LABEL).color(c.ink_muted))
-            .children(empty.then(|| try_drc(s))),
-    )
+}
+
+pub(in crate::shell) fn outline(s: &State) -> El {
+    let c = &s.theme.c;
+    el().key("tour-result").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .radius(radius::SHEET_ROW).border(stroke::RING, c.accent)
+        .fill(c.accent.alpha(0.07)).inert().a11y_hidden()
+}
+
+pub fn help(s: &State) -> Option<El> {
+    s.tour.as_ref()?;
+    let c = &s.theme.c;
+    let filter = |key, label, prefix: &'static str| {
+        let active = s.ui.query.text.starts_with(prefix);
+        row().key(key).gap(step::S1H).items_center().px(step::S2).h(28.0)
+            .radius(radius::ROW)
+            .fill(if active { c.accent_wash } else { rune::Color::TRANSPARENT })
+            .cursor(rune::Cursor::Pointer).hover(c.hover).press(c.pressed)
+            .focusable(true).role("button").label(format!("Search {label} with {prefix}"))
+            .child(chrome::caps(c, &[prefix.into()]))
+            .child(text(label).font(ty::LABEL_STRONG).color(if active { c.ink } else { c.ink_muted }))
+            .on_press_tx(move |s: &mut State, tx| {
+                let query = s.ui.query.text.trim_start_matches(['>', '@', '#']).trim_start();
+                search_for(s, tx, &format!("{}{query}", if active { "" } else { prefix }));
+            })
+    };
+    Some(row().key("tour-search-help").px(step::S1).gap(step::S2).h(44.0).items_center()
+        .child(filter("tour-commands", "Commands", ">"))
+        .child(filter("tour-parts", "Parts", "@"))
+        .child(filter("tour-nets", "Nets", "#")))
+}
+
+fn search_for(s: &mut State, tx: &mut rune::Tx, query: &str) {
+    tx.instant();
+    s.ui.query = TextEdit::new(query);
+    s.ui.palette_index = 0;
+    tx.focus_when_shown("query", false);
+    tx.scroll_into_view_in("palette-tree", "hit0");
 }
 
 pub fn empty(s: &State) -> Option<El> {
-    let tour = s.tour.as_ref()?;
+    use super::view::{Phase, phase};
+    s.tour.as_ref()?;
     let c = &s.theme.c;
-    if tour.review.is_some() {
-        let hint = match s.ui.query.text.chars().next() {
-            None => "Try @R1 to select the footprint, or # to browse nets.",
-            Some('@') => "No matching part. Try @R1.",
-            Some('#') => "No matching net. Type # to browse all nets.",
-            _ if cleanup(s) => "No match. Try >optimize.",
-            _ => "No match. Try @R1 or # to explore the board.",
-        };
-        return Some(text(hint).font(ty::BODY).color(c.ink_muted).px(12.0).py(8.0));
-    }
-    if s.ui.query.text.is_empty() {
-        return Some(el().h(0.0));
-    }
-    Some(row().h(56.0).px(12.0).gap(12.0).items_center().child(text("No match. Try a command, a part such as R1, or a net.").font(ty::BODY).color(c.ink_muted)).child(try_drc(s)))
-}
-
-fn try_drc(s: &State) -> El {
-    chrome::button(&s.theme.kit, "tour-try-drc", "Search for “drc”", Weight::Secondary).h(28.0).on_press_tx(|s: &mut State, tx| {
-        tx.instant();
-        s.ui.query = TextEdit::new("drc");
-        s.ui.palette_index = 0;
-        tx.focus_when_shown("query", false);
-    })
+    let (key, query, hint) = match phase(s) {
+        Phase::Drawing => ("tour-try-part", "@R1", "Find R1 on this sheet"),
+        Phase::Search => ("tour-try-drc", "drc", "Find Design Rules Checker"),
+        Phase::Cleanup => ("tour-try-optimize", ">optimize", "Find Optimize tracks"),
+        _ => ("tour-try-part", "@R1", "Find R1 in this project"),
+    };
+    Some(row().px(step::S3).gap(step::S2).h(44.0).items_center()
+        .child(text(if s.ui.query.text.is_empty() { hint } else { "No matches" }).font(ty::BODY).color(c.ink_muted))
+        .child(chrome::button(&s.theme.kit, key, query, Weight::Secondary).h(28.0)
+            .label(format!("Search for {query}")).on_press_tx(move |s: &mut State, tx| search_for(s, tx, query))))
 }
 
 pub fn pad_menu(s: &State, pad: Option<Kiid>) -> Vec<Row> {

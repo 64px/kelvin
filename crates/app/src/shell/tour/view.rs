@@ -13,6 +13,7 @@ use crate::theme::{motion, radius, space, step, text as ty};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Phase {
     Drawing,
+    Probe,
     Review,
     Return,
     Declined,
@@ -51,6 +52,9 @@ pub(super) fn phase(s: &State) -> Phase {
             };
         }
     }
+    if s.ui.view == View::Schematic && (!s.selected.is_empty() || s.tour.as_ref().is_some_and(|t| t.checks_shown)) {
+        return Phase::Probe;
+    }
     let Some(facts) = s.tour_facts().filter(|_| s.ui.view == View::Board) else { return Phase::Drawing };
     match (facts.link, facts.routing, facts.armed, facts.check) {
         (_, true, ..) => Phase::Routing,
@@ -69,7 +73,9 @@ pub(super) fn phase(s: &State) -> Phase {
 
 fn lesson(s: &State, phase: Phase) -> (usize, &'static str, &'static str) {
     match phase {
-        Phase::Drawing => (1, "Review a routing proposal", "Inspect three edits on the highlighted net and see their DRC impact before they land. This example runs locally."),
+        Phase::Drawing => (1, "Find a part across views", "Open Search and type @R1. Select the symbol to follow it into the layout."),
+        Phase::Probe if s.selected.is_empty() => (1, "Follow a net across views", "Return to Board to see the same net highlighted in the layout."),
+        Phase::Probe => (1, "Follow the selection to the board", "Switch to Board to locate the footprint. Checks opens beside the layout."),
         Phase::Return => (if s.tour_detour() { 3 } else { 2 }, "Cross-probe the same net", "Kelvin keeps the net highlighted across views. Switch back to Board to continue."),
         Phase::Review if s.tour.as_ref().and_then(|t| t.review) == Some(Review::Optimize) => (3, "Compare the copper", ""),
         Phase::Review if s.tour.as_ref().is_some_and(|tour| tour.compared) => (2, "Decide on the batch", ""),
@@ -80,10 +86,12 @@ fn lesson(s: &State, phase: Phase) -> (usize, &'static str, &'static str) {
         Phase::Cleanup => (3, "Open the command palette", ""),
         Phase::Verify => (4, "Check the whole board", ""),
         Phase::Done if s.tour.as_ref().is_some_and(|tour| tour.review.is_some()) => (4, "No errors or warnings", ""),
-        Phase::Search => (2, "Trace a DRC finding to copper", "Run DRC from Search. Checks keeps the finding in view while you route."),
+        Phase::Search => (2, "Find the open connection", "Type drc in Search and run Design Rules Checker. Results appear beside the layout."),
         Phase::Gap => (2, "Refresh the findings", "Choose Run DRC in Checks to see what changed."),
+        Phase::Locate if s.ui.selected_violation.is_none() && super::super::dock::checks_open(s) =>
+            (3, "Locate a finding on the board", "Select the missing connection in Checks to see both pads, or start routing from R1."),
         Phase::Locate if s.tour.as_ref().is_some_and(|tour| tour.keyboard) => (3, "Route from Checks", "Route from R1 picks up the net at the flagged pad. The finding stays open for comparison."),
-        Phase::Locate => (3, "Route from Checks", "R1.2 → D1.2 · Route directly from the flagged pad without closing Checks."),
+        Phase::Locate => (3, "Keep the finding in view", "Right-click pad 2 on R1 and choose Route. Finish on pad 2 of D1."),
         Phase::Armed => (3, "Route from the finding", "R1.2 → D1.2 · F.Cu"),
         Phase::Routing => (3, "Preview the route", match s.tour_keys() {
             Some(false) => "R1.2 → D1.2 · F.Cu · Preview only",
@@ -92,7 +100,7 @@ fn lesson(s: &State, phase: Phase) -> (usize, &'static str, &'static str) {
         }),
         Phase::Prove => (4, "Compare against the last run", "Checks flags the result as stale after edits. Rerun DRC to update it in place."),
         Phase::Remaining => (4, "Inspect the remaining findings", "Select a finding in Checks to locate it on the board."),
-        Phase::Done => (4, "No errors or warnings", "Checks tracks the last run alongside the board. This temporary copy closes when you leave."),
+        Phase::Done => (4, "The open connection is resolved", "Checks now shows the new result. Undo the route to see how Kelvin marks an outdated check."),
         Phase::Unexpected if s.tour_facts().is_some_and(|facts| facts.link == Link::Open) =>
             (2, "Check the open net", "The last check missed the gap. Run DRC again."),
         Phase::Unexpected => (3, "Restore the missing connection", "Undo the route and run DRC before placing the track."),
@@ -146,17 +154,24 @@ pub(super) fn run_is_primary(s: &State) -> bool {
 }
 
 pub(super) fn search_is_primary(s: &State) -> bool {
-    matches!(phase(s), Phase::Search | Phase::Cleanup)
+    matches!(phase(s), Phase::Drawing | Phase::Search | Phase::Cleanup)
+}
+
+fn review(s: &mut State, tx: &mut rune::Tx) {
+    tx.instant();
+    s.review_sample(Review::Route);
+    tx.focus_when_shown("agent-summary", tx.by_keys());
 }
 
 fn action(s: &State, phase: Phase) -> Vec<El> {
     match (phase, s.tour_keys()) {
-        (Phase::Drawing | Phase::Declined, _) => vec![
-            primary(s, "tour-review", if phase == Phase::Drawing { "Review 3 edits" } else { "Review again" }).autofocus().on_press_tx(|s: &mut State, tx| {
-                tx.instant();
-                s.review_sample(Review::Route);
-                tx.focus_when_shown("agent-summary", tx.by_keys());
-            }),
+        (Phase::Drawing, _) => vec![
+            super::cue::shortcut(s),
+            el().w(1.0).h(space::DIVIDER_H).mx(step::S1).fill(s.theme.c.rule).a11y_hidden(),
+            secondary(s, "tour-review", "Review & optimize").on_press_tx(review),
+        ],
+        (Phase::Declined, _) => vec![
+            primary(s, "tour-review", "Review again").autofocus().on_press_tx(review),
             secondary(s, "tour-show-board", "Route manually").on_press_tx(|s: &mut State, tx| {
                 if let Some(tour) = s.tour.as_mut() {
                     tour.review = None;
@@ -167,8 +182,11 @@ fn action(s: &State, phase: Phase) -> Vec<El> {
                 tx.focus_when_shown("search", tx.by_keys());
             }),
         ],
-        (Phase::Return, _) => vec![chrome::button_caps(&s.theme.kit, &s.theme.c, "tour-return-board", "Board", s.keymap.caps(Action::ViewBoard), Weight::Primary)
-            .autofocus().on_press(|s: &mut State| s.tour_show_board(true))],
+        (Phase::Probe | Phase::Return, _) => vec![chrome::button_caps(&s.theme.kit, &s.theme.c, "tour-return-board", "Board", s.keymap.caps(Action::ViewBoard), Weight::Primary)
+            .autofocus().on_press_tx(|s: &mut State, tx| {
+                s.tour_show_board(tx.by_keys());
+                tx.focus_when_shown("search", tx.by_keys());
+            })],
         (Phase::Cleanup | Phase::Search, _) => vec![super::cue::shortcut(s)],
         (Phase::Verify, _) => vec![undo(s)],
         (Phase::Locate, _) => vec![primary(s, "tour-route-from", "Route from R1").label("Route from R1, pad 2").autofocus().on_press_tx(|s: &mut State, tx| {
@@ -286,7 +304,7 @@ pub fn title(s: &State, room: f32) -> El {
         .max_w(room)
         .gap(8.0)
         .items_center()
-        .child(text(if compact { "Tour · Local example" } else { "Tour · Routing review" }).font(ty::BODY_STRONG).color(c.ink))
+        .child(text(if compact { "Tour · Local example" } else if s.tour.as_ref().is_some_and(|t| t.review.is_some()) { "Tour · Routing review" } else { "Tour · Board layout" }).font(ty::BODY_STRONG).color(c.ink))
         .children((!compact).then(|| text("Temporary copy").font(ty::BODY).color(c.ink_muted)))
         .children(edited.then(|| text("Edited").font(ty::BODY).color(c.ink_muted)))
 }

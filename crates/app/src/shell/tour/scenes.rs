@@ -10,6 +10,11 @@ pub(in crate::shell) fn drawing(s: &mut State) {
     s.begin_tour().expect("the practice board opens");
 }
 
+pub(in crate::shell) fn review(s: &mut State) {
+    drawing(s);
+    s.review_sample(super::review::Review::Route);
+}
+
 pub(in crate::shell) fn board(s: &mut State) {
     drawing(s);
     s.tour_show_board(true);

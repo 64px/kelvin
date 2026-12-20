@@ -2,12 +2,14 @@
  {
   "t": 0.5,
   "type": "key",
-  "name": "Enter"
+  "name": "1",
+  "cmd": true
  },
  {
   "t": 1.4,
   "type": "key",
-  "name": "Enter"
+  "name": "k",
+  "cmd": true
  },
  {
   "t": 2.0,

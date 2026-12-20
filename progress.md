@@ -1,8 +1,19 @@
 # Progress
 
+## 2026-12-20 · Board layout and guided palette
+
+The current preview is ~/kelvin-build/discovery021/board-tour/mac/Kelvin.app on try-021. Help → Take the tour opens the schematic without a proposal. Search for @R1 and follow the selection to Board. Search for drc, inspect the missing connection in Checks, route between the pads and compare the old and new results. Review & optimize is optional at the start. Its palette marks Optimize tracks independently of the keyboard selection. The tour uses the actual keymap and a temporary copy. Nothing was installed or published.
+
+Evidence in ~/kelvin-build/discovery021/board-tour. Before images old-start.png and old-panel.png show the proposal-first path and the staggered metadata column. Replayed tools/motion/tour/board-search.json, board-pointer-small.json, choose-review.json and the review scripts with the packaged app. The pointer path selected the actual finding and used Route on the pad’s context menu. The keyboard path used the tour’s route actions. Both moved from one error to zero errors, zero warnings and five ignored. Arrow-down moved the selection to Run DRC and left the copper cue on Optimize tracks.
+
+Inspected launch.png, new-start.png, search-part.png, probe-dark.png, drc.png, found.png, selected.png, narrowmenu.png, placing.png, stale.png, pointerend.png, manual.png, agency.png, handoff.png, typed.png, hovered.png and review-small.png. Grade A for the tour and palette in the headless Mac build at 960×640 and 1440×900 in both themes. When issue detail is open, only the outline marks Run DRC so no arrow touches Delete marker.
+
+The regression test failed with the former automatic proposal restored (red.log). 157 passed, 0 failed and one release-only timing test ignored after the fix (tests.log). The theme scan has the same 12 findings as the prior preview. Ad hoc signature verified. Used the documented Cargo fallback for the ARM and CGRect failures. Native focus, window restoration, timing and release integration remain open.
+
+
 ## 2026-12-20 · Guided controls and command palette
 
-The current ad hoc signed Mac preview is ~/kelvin-build/discovery021/guided/mac/Kelvin.app. Help → Take the tour starts a local proposal. A copper arrow and outline point to the review bar. The outline follows the middle segment, the eye, Search and Checks. Accepting the proposal now leads through the real command palette. Press the mapped shortcut or click its keycaps. Browse commands (>), parts (@) and nets (#), or preview Optimize tracks on R1 → D1. The schematic keeps the net highlighted and shows the key to return to Board. The finish screen shows the agent bar shortcut when available.
+The previous preview was ~/kelvin-build/discovery021/guided/mac/Kelvin.app. Help → Take the tour starts a local proposal. A copper arrow and outline point to the review bar. The outline follows the middle segment, the eye, Search and Checks. Accepting the proposal now leads through the real command palette. Press the mapped shortcut or click its keycaps. Browse commands (>), parts (@) and nets (#), or preview Optimize tracks on R1 → D1. The schematic keeps the net highlighted and shows the key to return to Board. The finish screen shows the agent bar shortcut when available.
 
 Headless evidence in ~/kelvin-build/discovery021/guided. Replayed tools/motion/tour/review*.json from the signed package. Verified one cue at each of seven targets and none over the palette or after the tour. Pointer, keyboard, typed Search and filter replays ended with 0 errors, 0 warnings and 5 ignored. Escape restored the Search cue. The eye worked with the list expanded. Rejection and Leave returned to Projects. The first arrow render clipped at the bottom. Corrected its anchor and checked both sizes.
 

@@ -189,7 +189,7 @@ fn hit(s: &State, r: Runnable, score: i32, matched: Vec<usize>) -> Hit {
 
 fn with_reason(s: &State, mut hit: Hit) -> Hit {
     if s.tour.is_some() && hit.target == Target::Engine("board.optimize_tracks") {
-        hit.meta = "Preview on R1 → D1".into();
+        hit.meta = "R1 → D1".into();
     }
     hit.disabled = disabled(s, &hit.target);
     if let Some(reason) = hit.disabled {
@@ -540,6 +540,7 @@ fn part_meta(s: &State, p: &ComponentEntry) -> String {
 
 pub(super) fn verb(s: &State, hit: &Hit) -> String {
     match &hit.target {
+        Target::Command(Action::RunDrc) if s.tour.is_some() => "Run DRC".into(),
         Target::Command(a) => s.keymap.binding(*a).name.clone(),
         Target::Engine("board.optimize_tracks") if s.tour.is_some() => "Preview on this net".into(),
         Target::Engine(_) => "Fill in the arguments".into(),
@@ -560,6 +561,9 @@ pub(super) fn verb(s: &State, hit: &Hit) -> String {
 
 fn glyph_for(s: &State, target: &Target) -> &'static Icon {
     match target {
+        Target::Engine("board.optimize_tracks") if s.tour.is_some() => &icons::ROUTE,
+        Target::Command(Action::RunDrc) if s.tour.is_some() => &icons::CHECKS,
+        Target::Command(Action::ViewSchematic) if s.tour.is_some() => &icons::SHEETS,
         Target::Command(a) if super::gerbview::page_size_of(*a) == Some(s.gerbview.page_size) => &rune_kit::glyphs::CHECK_SMALL,
         Target::Command(a) => match s.keymap.binding(*a).group {
             "Layers" => &icons::LAYERS,
@@ -599,6 +603,7 @@ fn state_of(s: &State, hit: &Hit) -> Option<bool> {
 }
 
 fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
+    let guided = super::tour::search::highlight(s, &hit.target);
     let keys = match &hit.target {
         Target::Command(a @ Action::V3dViewportSwitcher) => {
             let chords = s.keymap.binding(*a).keys.chords();
@@ -607,7 +612,10 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
                 or.into_iter().chain([caps(c, &chord.keycaps_on(rune::KeyPlatform::current()))])
             })))
         }
-        Target::Command(a) => Some(caps(c, &s.keymap.caps(*a))),
+        Target::Command(a) => {
+            let keys = s.keymap.caps(*a);
+            (s.tour.is_none() || !keys.is_empty()).then(|| caps(c, &keys))
+        }
         Target::Menu(name) if s.keymap.preset == Preset::KiCad => Some(caps(c, &kicad_caps(name))),
         _ => None,
     };
@@ -618,7 +626,7 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
     };
     let mark = match grid {
         Some(active) => icon(&rune_kit::glyphs::CHECK_SMALL, 16.0).color(c.ink).opacity(if active { 1.0 } else { 0.0 }),
-        None => icon(glyph_for(s, &hit.target), 16.0).color(c.ink_muted),
+        None => icon(glyph_for(s, &hit.target), 16.0).color(if guided { c.accent } else { c.ink_muted }),
     };
     let chip = state_of(s, hit).filter(|_| grid.is_none()).map(|on| {
         el().h(18.0)
@@ -628,6 +636,7 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
             .fill(c.hover)
             .child(text(if on { "On" } else { "Off" }).font(ty::MICRO).color(c.ink_muted))
     });
+    let hide_group = s.tour.is_some() && matches!(hit.target, Target::Command(_));
     let line = row().key(format!("hit{index}"))
         .h(ITEM_H)
         .px(12.0)
@@ -640,14 +649,15 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
             s.ui.palette_index = index;
             activate(s, tx);
         })
+        .children(guided.then(|| super::tour::search::outline(s)))
         .child(mark)
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
-        .children((grid.is_none() || off).then(|| {
+        .children((off || (grid.is_none() && !hide_group)).then(|| {
             let meta = text(hit.meta.clone()).font(ty::LABEL).color(c.ink_muted).max_w(if off { 260.0 } else { 320.0 });
             if off && hit.target == Target::Command(Action::PageSettings) { meta.wrap() } else { super::chrome::cut(meta, &hit.meta, super::chrome::Cut::Tail) }
         }))
         .children(chip)
-        .children(keys.map(|k| row().min_w(84.0).justify_end().child(k)));
+        .children(keys.map(|k| if s.tour.is_some() { k } else { row().min_w(84.0).justify_end().child(k) }));
     match grid {
         Some(active) => line.role("radio").label(hit.label.clone()).checked(active),
         None => line,
@@ -722,9 +732,10 @@ fn footer(s: &State, selected: Option<&Hit>, c: &Colors) -> El {
         .items_center()
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .children(selected.map(|h| hint(&["Enter"], verb(s, h))))
-        .child(hint(&["\u{2191}", "\u{2193}"], "Move".into()))
+        .children(s.tour.is_some().then(spacer))
+        .child(hint(&["\u{2191}", "\u{2193}"], if s.tour.is_some() { "Navigate".into() } else { "Move".into() }))
         .children(reason.map(|r| Cut::Tail.text(r).font(ty::LABEL).color(c.ink_muted)))
-        .child(spacer())
+        .children(s.tour.is_none().then(spacer))
         .children(scopes)
 }
 
@@ -795,8 +806,10 @@ fn list(s: &State, window_h: f32) -> El {
     let mut selected = None;
     let mut highlight_y = 0.0;
     for g in &groups {
-        rows.push(row().h(GROUP_H).px(12.0).items_center().child(text(g.title.clone()).font(ty::MICRO).color(c.ink_muted)));
-        y += GROUP_H;
+        if s.tour.is_none() || groups.len() > 1 {
+            rows.push(row().h(GROUP_H).px(12.0).items_center().child(text(g.title.clone()).font(ty::MICRO).color(c.ink_muted)));
+            y += GROUP_H;
+        }
         for hit in &g.hits {
             if n == index {
                 selected = Some(hit);
@@ -813,7 +826,7 @@ fn list(s: &State, window_h: f32) -> El {
             .pin(Some(0.0), Some(highlight_y), Some(0.0), None)
             .h(ITEM_H)
             .radius(radius::SHEET_ROW)
-            .fill(c.active)
+            .fill(if selected.is_some_and(|hit| super::tour::search::highlight(s, &hit.target)) { c.accent_wash } else { c.active })
             .motion(motion::AT_ONCE)
     });
     let results = el()
@@ -880,7 +893,7 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
         .children(super::tour::search::help(s))
         .child(results)
         .children(empty)
-        .child(footer(s, selected, c).mt(crate::theme::step::HALF))
+        .children((s.tour.is_none() || selected.is_some()).then(|| footer(s, selected, c).mt(if s.tour.is_some() { space::ROW_PAD } else { crate::theme::step::HALF })))
 }
 
 pub const DIALOG_TOP: f32 = 0.08;
@@ -933,7 +946,7 @@ pub fn view(s: &State, window_h: f32) -> El {
     }
     let sheet = col()
         .key("palette")
-        .w(WIDTH)
+        .w(if s.tour.is_some() { 500.0 } else { WIDTH })
         .max_w(window[0] - 2.0 * space::EDGE)
         .max_h(window_h - 2.0 * space::EDGE)
         .padding(radius::SHEET_INSET)

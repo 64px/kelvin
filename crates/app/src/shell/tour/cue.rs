@@ -12,6 +12,7 @@ pub(in crate::shell) enum Cue {
     Search,
     Board,
     Checks,
+    Finding(u32),
     Run,
 }
 
@@ -43,21 +44,26 @@ impl Cue {
         let active = match self {
             Self::Summary | Self::Segment | Self::Eye => s.review_cue() == Some(self),
             Self::Search => s.tour_search_primary(),
-            Self::Board => s.ui.view == View::Schematic && s.tour.as_ref()?.review.is_some(),
+            Self::Board => s.ui.view == View::Schematic && !s.tour_search_primary(),
             Self::Checks => !dock::checks_open(s) && s.tour_run_primary(),
+            Self::Finding(id) => s.ui.selected_violation.is_none()
+                && super::view::phase(s) == super::view::Phase::Locate
+                && s.checks.node(id).is_some_and(|node| s.tour.as_ref().is_some_and(|t| {
+                    t.anchors.pads.iter().all(|pad| node.items.iter().any(|(item, _)| item == pad))
+                })),
             Self::Run => s.checks.running.is_none() && s.tour_run_primary(),
         };
         if !active {
             return None;
         }
         let c = &s.theme.c;
-        let edge = if self == Self::Segment { 0.0 } else { -step::HALF };
+        let edge = if matches!(self, Self::Segment | Self::Finding(_)) { 0.0 } else { -step::HALF };
         let mut ring = el().key("tour-cue").pin(Some(edge), Some(edge), Some(edge), Some(edge))
             .radius(if matches!(self, Self::Summary | Self::Eye) { radius::FULL } else { radius::CHIP })
             .border(stroke::RING, c.accent)
             .fill(c.accent.alpha(0.07))
             .transition(motion::at_once()).inert().a11y_hidden();
-        if matches!(self, Self::Summary | Self::Run) {
+        if self == Self::Summary || (self == Self::Run && s.ui.selected_violation.is_none()) {
             let mut arrow = Shape::new();
             for (width, color) in [(6.0, c.panel), (3.0, c.accent)] {
                 for end in [[10.0, 3.0], [3.0, 12.0], [17.0, 12.0]] {
