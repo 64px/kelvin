@@ -82,7 +82,7 @@ fn reference(engine: &Engine, wanted: Wanted) -> Listed {
 
 fn incremental(engine: &Engine, wanted: Wanted, base: Option<&Checked>) -> (Listed, Checked, Taken) {
     let outcome = DrcInput::new(engine).unwrap().check_after_edit(base, wanted, None, |context, checker, violations| listed(context, &DrcMarkers::new(context, checker, violations, false))).unwrap();
-    (outcome.result, outcome.checked, outcome.taken)
+    (outcome.result, outcome.checked.expect("an uncancelled check gives a base"), outcome.taken)
 }
 
 #[derive(Default, Debug)]
@@ -113,9 +113,10 @@ fn median(values: &[f64]) -> f64 {
     sorted.get(sorted.len() / 2).copied().unwrap_or(0.0)
 }
 
-fn walk(path: PathBuf, edits: usize, seed: u64, wanted: Wanted, tally: &mut Tally) {
+fn walk((path, twin): (PathBuf, PathBuf), edits: usize, seed: u64, wanted: Wanted, tally: &mut Tally) {
     let about = path.file_stem().unwrap().to_string_lossy().into_owned();
     let mut engine = Engine::open(&path).unwrap();
+    let mut twin = Engine::open(&twin).unwrap();
     let mut dice = Dice(seed);
     let (_, first, _) = incremental(&engine, wanted, None);
     let mut base = first;
@@ -130,14 +131,16 @@ fn walk(path: PathBuf, edits: usize, seed: u64, wanted: Wanted, tally: &mut Tall
                 continue;
             }
             engine.undo().expect("the history has an entry");
+            twin.undo().expect("the twin has the same history");
             undoable -= 1;
         } else {
             let board = engine.design().board.as_ref().map(|(_, board)| board.clone()).unwrap();
             let Some(call) = more_call(kind, &board, &mut dice) else { continue };
-            if let Err(error) = apply(&mut engine, call) {
+            if let Err(error) = apply(&mut engine, call.clone()) {
                 eprintln!("{about}: {kind} refused: {error}");
                 continue;
             }
+            apply(&mut twin, call).expect("the twin takes the same edit");
             undoable += 1;
         }
         applied += 1;
@@ -147,7 +150,7 @@ fn walk(path: PathBuf, edits: usize, seed: u64, wanted: Wanted, tally: &mut Tall
         let (got, checked, taken) = incremental(&engine, wanted, Some(&base));
         let seconds = started.elapsed().as_secs_f64();
         let started = Instant::now();
-        let wanted_list = reference(&engine, wanted);
+        let wanted_list = reference(&twin, wanted);
         tally.reference_seconds.push(started.elapsed().as_secs_f64());
         match taken {
             Taken::Full => {
@@ -213,7 +216,7 @@ fn incremental_checks_after_random_edits_equal_full_checks() {
             continue;
         }
         let mut tally = Tally::default();
-        walk(corpus(folder, stem), (count * scale / 100).max(1), seed, wanted, &mut tally);
+        walk((corpus(folder, stem), corpus(folder, stem)), (count * scale / 100).max(1), seed, wanted, &mut tally);
         mismatches += tally.mismatches;
         edits += tally.edits;
     }

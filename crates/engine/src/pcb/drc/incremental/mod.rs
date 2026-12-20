@@ -92,6 +92,10 @@ impl Checked {
         self.board_uuid
     }
 
+    pub fn rebase(&mut self, live: Arc<Board>) {
+        self.live = live;
+    }
+
     pub fn held_bytes(&self) -> usize {
         let fill_bytes = |zone: &super::super::zone::Zone| zone.fills.values().flat_map(|fill| &fill.outlines).map(|chain| chain.points.len() * std::mem::size_of::<crate::geom::V2>()).sum::<usize>();
         let fills: usize = self.checked.zones.iter().zip(self.live.zones.iter()).filter(|(a, b)| a.fills != b.fills).map(|(zone, _)| fill_bytes(zone)).sum();
@@ -108,9 +112,9 @@ pub enum Taken {
 
 pub struct Outcome<T> {
     pub result: T,
-    pub checked: Checked,
+    pub checked: Option<Checked>,
     pub taken: Taken,
-    pub fill: Option<FillReport>,
+    pub filled: Option<(Board, FillReport)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,16 +152,25 @@ fn prepare(board: &mut Board, path: &Path) {
 
 fn full<T>(source: &Source, live: Arc<Board>, wanted: Wanted, key: Key, board_uuid: Kiid, progress: Option<&ProgressReporter>, use_run: &mut Option<UseRun<T>>) -> Result<Outcome<T>, Refused> {
     let mut board = Board::clone(&live);
-    let fill = wanted.refill.then(|| {
+    let mut filled = None;
+    if wanted.refill {
         let quiet = ProgressReporter::new(0);
-        fill_board_zones_with_progress(&mut board, source.path, source.project, progress.unwrap_or(&quiet), source.rules, source.rules_file)
-    });
+        let reporter = progress.unwrap_or(&quiet);
+        reporter.advance_phase("Refilling all zones…");
+        let report = fill_board_zones_with_progress(&mut board, source.path, source.project, reporter, source.rules, source.rules_file);
+        if reporter.is_cancelled() {
+            board = Board::clone(&live);
+        } else if report.rules_error.is_none() {
+            filled = Some((board.clone(), report));
+        }
+    }
     prepare(&mut board, source.path);
     let checked = Arc::new(board.clone());
     let ran = run_checks(source, board, wanted, board_uuid, None, progress, use_run)?;
     let result = ran.result.expect("a full run is never merged");
-    let checked = Checked { key, live, checked, noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid };
-    Ok(Outcome { result, checked, taken: Taken::Full, fill })
+    let cancelled = progress.is_some_and(ProgressReporter::is_cancelled);
+    let checked = (!cancelled).then(|| Checked { key, live, checked, noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid });
+    Ok(Outcome { result, checked, taken: Taken::Full, filled })
 }
 
 fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Checked, progress: Option<&ProgressReporter>, use_run: &mut Option<UseRun<'a, T>>) -> Result<Option<Outcome<T>>, Refused> {
@@ -189,7 +202,7 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
         return Ok(None);
     }
     let checked = Checked { key: base.key.clone(), live: live.clone(), checked, noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid: base.board_uuid };
-    Ok(Some(Outcome { result, checked, taken: Taken::Updated { refilled, examined: ran.examined }, fill: None }))
+    Ok(Some(Outcome { result, checked: Some(checked), taken: Taken::Updated { refilled, examined: ran.examined }, filled: None }))
 }
 
 fn renetted(source: &Board, propagated: &Board) -> Vec<Renet> {
@@ -259,7 +272,7 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     let testing = phase("incremental: tests");
     let fresh = run_tests(&checker, &expr, &drc.state, options, progress);
     drop(testing);
-    if progress.is_some_and(ProgressReporter::is_cancelled) {
+    if narrowing.is_some() && progress.is_some_and(ProgressReporter::is_cancelled) {
         return Err(Refused::Cancelled);
     }
     let capped: Vec<DrcCode> = DrcCode::ALL.into_iter().filter(|&code| !drc.design.ignore(code) && checker.is_error_limit_exceeded(code)).collect();

@@ -7,6 +7,7 @@ use crate::progress_reporter::ProgressReporter;
 use super::super::super::board::Board;
 use super::super::super::board_bbox::zone_bbox;
 use super::super::super::footprint::Footprint;
+use super::super::super::layer::Lset;
 use super::super::super::shared::Shared;
 use super::super::super::track::BoardTrack;
 use super::super::super::zone::{TeardropType, Zone};
@@ -53,29 +54,29 @@ pub(super) fn carry(board: &mut Board, checked: &Board, old_live: &Board, new_li
     board.tracks = Shared::new(tracks);
 }
 
-fn fill_changed(board: &Board, checked: &Board, zones: &[u32]) -> Vec<Box2I> {
+fn fill_changed(board: &Board, checked: &Board, zones: &[u32]) -> Vec<(Box2I, Lset)> {
     let before: HashMap<Kiid, &Zone> = checked.zones.iter().map(|zone| (zone.uuid, zone)).collect();
     zones
         .iter()
         .map(|&index| &board.zones[index as usize])
         .filter(|zone| before.get(&zone.uuid).is_none_or(|was| was.fills != zone.fills || was.is_filled != zone.is_filled))
-        .map(zone_bbox)
+        .map(|zone| (zone_bbox(zone), zone.layers))
         .collect()
 }
 
-fn reached(board: &Board, boxes: &[Box2I], reach: i32) -> HashSet<u32> {
-    let near: Vec<Box2I> = boxes.iter().map(|bbox| bbox.inflated_by(reach)).collect();
+fn reached(board: &Board, boxes: &[(Box2I, Lset)], reach: i32) -> HashSet<u32> {
+    let near: Vec<(Box2I, Lset)> = boxes.iter().map(|(bbox, layers)| (bbox.inflated_by(reach), *layers)).collect();
     board
         .zones
         .iter()
         .enumerate()
-        .filter(|(_, zone)| !zone.is_rule_area && near.iter().any(|bbox| bbox.intersects(&zone_bbox(zone))))
+        .filter(|(_, zone)| !zone.is_rule_area && near.iter().any(|(bbox, layers)| layers.and(zone.layers).any() && bbox.intersects(&zone_bbox(zone))))
         .map(|(index, _)| index as u32)
         .collect()
 }
 
 pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: &Changes, reach: i32) -> Option<usize> {
-    let mut wanted: HashSet<u32> = reached(board, &edit.boxes, reach);
+    let mut wanted: HashSet<u32> = reached(board, &edit.copper, reach);
     wanted.extend(board.zones.iter().enumerate().filter(|(_, zone)| !zone.is_rule_area && edit.zones.contains(&zone.uuid)).map(|(index, _)| index as u32));
     if wanted.is_empty() {
         return Some(0);

@@ -1589,3 +1589,17 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `a_one_sample_spike_in_fifty_thousand_points_survives_the_decimation_and_reaches_the_plot`, `split_panes_stack_one_unit_each_and_draw_every_cursor_in_each_pane_at_the_same_x` (`crates/app/src/simulator/plot.rs`); `a_singular_matrix_in_a_netlist_without_node_zero_is_a_missing_ground_and_with_it_is_not`, `a_missing_model_names_the_element_of_the_netlist_that_uses_it` (`failure.rs`); `the_fix_buttons_of_a_failure_card_show_the_symbol_open_its_model_and_ground_the_circuit` (`crates/app/src/shell/simulator_tests.rs`).
 - Outputs: the traces, the CSV, the measurements and the workbook keep KiCad's values; `Add ground` is the only action that edits the schematic (one undo step); it places `power:GND` on pin 2 of the first `V` symbol.
 - Decided: owner, 2026-12-20 (the plan).
+
+## Lane 022-incremental-drc (0.2.2)
+
+### The design checks update after each finished edit while Checks is open
+
+- Lane: 022-incremental-drc
+- Reason class: cannot exist outside KiCad (the owner's design of 2026-12-20: "so we can improve the DRC speed w/o wasting battery/memory"; the orchestrator decides the entry)
+- KiCad source: pcbnew/dialogs/dialog_drc.cpp (OnRunDRCClick); pcbnew/board_commit.cpp:231 (zones refill on commit only with `m_AutoRefillZones`, default false)
+- KiCad does: runs DRC only when the user presses Run in the DRC dialog; the markers stay as they were after an edit until the next run.
+- Kelvin does: after the first run of the design checks, each finished edit (a track dropped, a part moved, an undo or redo; never during a drag, never on a timer) starts a check of what the edit changed while the Checks panel is open (`crates/app/src/shell/checks/after_edit.rs`, `State::poll_after_edit`); with Checks closed nothing runs, and the panel checks the accumulated changes when it opens. The check is `pcb::drc::incremental::check`: it equals a full run of the panel (refill of every zone on a copy, then DRC) and refills only the zones that the edit reaches, on a scratch copy. The document's zone fills never change: only the explicit Run keeps its refill, as before.
+- Why: a full run after each edit wastes time and battery on a large board; without the update the panel shows results of a board that no longer exists.
+- Test: `pcb::drc::incremental_tests::incremental_checks_after_random_edits_equal_full_checks` (random edits on corpus boards, each incremental result equal to the full run), `shell::checks::after_edit::tests::a_finished_edit_updates_the_design_checks_and_an_edit_in_progress_waits`.
+- Outputs: the markers, items, severities, exclusions, counts and the overflow flags equal those of a full run of the same board; the order of markers within one severity and test can differ from a full run (kept markers come before fresh ones). No file changes: the saved board keeps its fills until the user refills.
+- Decided: pending, named for the orchestrator in the lane report of 2026-12-20.

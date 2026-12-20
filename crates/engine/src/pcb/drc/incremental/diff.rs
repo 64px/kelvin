@@ -10,7 +10,7 @@ use super::super::super::footprint::Footprint;
 use super::super::super::footprint_bbox::{BoardVisibility, footprint_bbox};
 use super::super::super::item::Drawing;
 use super::super::super::item_bbox::{drawing_bbox, track_bbox};
-use super::super::super::layer::{EDGE_CUTS, MARGIN, PcbLayerId};
+use super::super::super::layer::{EDGE_CUTS, Lset, MARGIN, PcbLayerId};
 use super::super::super::track::BoardTrack;
 use super::super::super::zone::Zone;
 
@@ -20,6 +20,7 @@ pub struct Changes {
     pub boxes: Vec<Box2I>,
     pub nets: HashSet<i32>,
     pub zones: HashSet<Kiid>,
+    pub copper: Vec<(Box2I, Lset)>,
 }
 
 impl Changes {
@@ -32,6 +33,17 @@ impl Changes {
         self.boxes.push(bbox);
         self.nets.extend(net);
     }
+}
+
+fn copper_alike(a: &Footprint, b: &Footprint) -> bool {
+    let strip = |footprint: &Footprint| {
+        let mut copy = footprint.clone();
+        copy.fields.retain(|field| field.text.layer.is_copper());
+        copy.drawings.retain(|drawing| drawing.layer().is_copper());
+        copy
+    };
+    let named = |footprint: &Footprint| footprint.fields.iter().map(|field| (field.name.clone(), field.text.base.text.clone())).collect::<Vec<_>>();
+    named(a) == named(b) && strip(a) == strip(b)
 }
 
 fn outline_layer(layer: PcbLayerId) -> bool {
@@ -95,19 +107,27 @@ pub fn changes(old: &Board, new: &Board) -> Option<Changes> {
     }
     let mut changes = Changes::default();
     for (was, now) in paired(&old.footprints, &new.footprints, |footprint| footprint.uuid, |a, b| std::ptr::eq(&**a, &**b) || **a == **b)? {
+        let copper = !matches!((was, now), (Some(a), Some(b)) if copper_alike(a, b));
         for (board, footprint) in sides(old, new, was, now) {
             let Some(footprint) = footprint else { continue };
             if reaches_outline(footprint) {
                 return None;
             }
-            changes.take(ids(BoardRef::Footprint(footprint)), footprint_bbox(board, &BoardVisibility::default(), footprint, true), footprint.pads.iter().map(|pad| pad.net));
+            let bbox = footprint_bbox(board, &BoardVisibility::default(), footprint, true);
+            if copper {
+                changes.copper.push((bbox, Lset::all_cu_mask(board.copper_layer_count)));
+            }
+            changes.take(ids(BoardRef::Footprint(footprint)), bbox, footprint.pads.iter().map(|pad| pad.net));
         }
     }
     if !std::ptr::eq(&*old.tracks, &*new.tracks) {
         for (was, now) in paired(&old.tracks, &new.tracks, BoardTrack::uuid, |a, b| a == b)? {
             for (board, track) in sides(old, new, was, now) {
                 let Some(track) = track else { continue };
-                changes.take(vec![track.uuid()], track_bbox(board, track), [track_net(track)]);
+                let bbox = track_bbox(board, track);
+                let layers = track.layer_set(board.copper_layer_count, board.design.tent_vias_front, board.design.tent_vias_back).and(Lset::all_cu_mask(board.copper_layer_count));
+                changes.copper.push((bbox, layers));
+                changes.take(vec![track.uuid()], bbox, [track_net(track)]);
             }
         }
     }
@@ -119,6 +139,7 @@ pub fn changes(old: &Board, new: &Board) -> Option<Changes> {
                     return None;
                 }
                 changes.zones.insert(zone.uuid);
+                changes.copper.push((zone_bbox(zone), zone.layers));
                 changes.take(vec![zone.uuid], zone_bbox(zone), [zone.net]);
             }
         }
@@ -130,7 +151,11 @@ pub fn changes(old: &Board, new: &Board) -> Option<Changes> {
                 if outline_layer(drawing.layer()) {
                     return None;
                 }
-                changes.take(ids(BoardRef::Drawing(drawing)), drawing_bbox(board, None, drawing)?, shape_net(drawing));
+                let bbox = drawing_bbox(board, None, drawing)?;
+                if drawing.layer().is_copper() {
+                    changes.copper.push((bbox, Lset::of(&[drawing.layer()])));
+                }
+                changes.take(ids(BoardRef::Drawing(drawing)), bbox, shape_net(drawing));
             }
         }
     }

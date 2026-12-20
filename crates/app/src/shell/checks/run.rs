@@ -16,6 +16,7 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};
 use kelvin_engine::libeval::units::EdaUnits;
+use kelvin_engine::pcb::drc::incremental::{Checked, Refused, Wanted};
 use kelvin_engine::pcb::drc::marker_list::{DrcMarker, DrcMarkers, DrcPage};
 use kelvin_engine::pcb::drc::provider::RunOptions;
 use kelvin_engine::pcb::drc::run::phase_count;
@@ -136,7 +137,7 @@ pub struct Problem {
 }
 
 enum Outcome {
-    Design(Finished<DrcMarkers>, Option<(Board, Vec<Kiid>)>, Stamp, u64),
+    Design(Finished<DrcMarkers>, Option<(Board, Vec<Kiid>)>, Stamp, u64, Option<Checked>),
     Electrical(Finished<ErcMarkers>, Vec<Option<ScreenMarker>>),
     Failed(CheckFailure),
 }
@@ -155,6 +156,7 @@ pub struct Checks {
     pub shown: Checker,
     pub running: Option<Running>,
     pub(in crate::shell) fill: Option<super::super::zone_fill::Run>,
+    pub(in crate::shell) after_edit: super::after_edit::AfterEdit,
     pub drc: Option<Finished<DrcMarkers>>,
     pub erc: Option<Finished<ErcMarkers>>,
     severities: [i32; 2],
@@ -188,6 +190,7 @@ impl Default for Checks {
             shown: Checker::Electrical,
             running: None,
             fill: None,
+            after_edit: super::after_edit::AfterEdit::default(),
             drc: None,
             erc: None,
             severities: [RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING; 2],
@@ -255,6 +258,14 @@ impl Checks {
 
     pub fn page(&self) -> Section {
         self.pages[self.shown.index()]
+    }
+
+    pub(super) fn ran_for(&self, checker: Checker) -> Option<&Stamp> {
+        self.ran_for[checker.index()].as_ref()
+    }
+
+    pub(super) fn set_ran_for(&mut self, checker: Checker, stamp: Option<Stamp>) {
+        self.ran_for[checker.index()] = stamp;
     }
 
     pub fn stale(&self, revision: u64) -> bool {
@@ -438,13 +449,13 @@ impl State {
         super::super::dock::open_checks(self, super::super::dock::via_of(self));
     }
 
-    fn followed_finding(&self) -> Option<(u32, String)> {
+    pub(super) fn followed_finding(&self) -> Option<(u32, String)> {
         let id = self.ui.selected_violation?;
         let violation = self.doc.violations.iter().find(|v| v.id == id)?;
         Some((id, super::panel::describe(self, violation)))
     }
 
-    fn announce_cleared(&mut self, followed: Option<(u32, String)>) {
+    pub(super) fn announce_cleared(&mut self, followed: Option<(u32, String)>) {
         let Some((id, what)) = followed else { return };
         if self.doc.violations.iter().any(|v| v.id == id) {
             return;
@@ -508,15 +519,27 @@ impl State {
         let phases = phase_count() + if refill { REFILL_PHASES } else { 0 };
         let progress = Arc::new(ProgressReporter::new(phases));
         let reporter = progress.clone();
+        self.checks.after_edit.forget();
+        let wanted = Wanted { units: options.units, report_all_track_errors: options.report_all_track_errors, refill };
         let result = spawn("kelvin-drc", self.waker.clone(), move || {
             let started = Instant::now();
+            if !options.test_footprints {
+                return match input.check_after_edit(None, wanted, Some(&reporter), |context, engine, violations| DrcMarkers::new(context, engine, violations, false)) {
+                    Ok(outcome) => {
+                        let finished = Finished { markers: outcome.result, seconds: started.elapsed().as_secs_f64(), cancelled: reporter.is_cancelled() };
+                        Ok(Outcome::Design(finished, outcome.filled.map(|(board, report)| (board, report.refused)), of, revision, outcome.checked))
+                    }
+                    Err(Refused::Rules(text)) => Ok(Outcome::Failed(CheckFailure { text: DrcRefused::CustomRules(text).to_string(), rules: true })),
+                    Err(Refused::Cancelled) => Err("The check was cancelled.".into()),
+                };
+            }
             let filled = if refill { input.refill_zones(&reporter) } else { None };
             let markers = match input.run(options, Some(&reporter), |context, engine, violations, parity| DrcMarkers::new(context, engine, violations, parity)) {
                 Ok(markers) => markers,
                 Err(refused) => return Ok(Outcome::Failed(CheckFailure { text: refused.to_string(), rules: matches!(refused, DrcRefused::CustomRules(_)) })),
             };
             let seconds = started.elapsed().as_secs_f64();
-            Ok(Outcome::Design(Finished { markers, seconds, cancelled: reporter.is_cancelled() }, filled, of, revision))
+            Ok(Outcome::Design(Finished { markers, seconds, cancelled: reporter.is_cancelled() }, filled, of, revision, None))
         });
         self.start_check(Checker::Design, progress, result, phases.max(0) as u64);
     }
@@ -624,6 +647,9 @@ impl State {
             && let Some(engine) = &self.engine {
             *self.checks.ran_at = Some(engine.revision());
             *stamp = Some(engine.stamp());
+            if let Some((_, board)) = &engine.design().board {
+                self.checks.after_edit.rebase(board.clone());
+            }
         }
     }
 
@@ -637,9 +663,10 @@ impl State {
             return;
         }
         match result {
-            Ok(Outcome::Design(finished, filled, of, revision)) => {
+            Ok(Outcome::Design(finished, filled, of, revision, checked)) => {
                 let finished_seconds = finished.seconds;
                 let cancelled = finished.cancelled;
+                self.checks.after_edit.seed(checked);
                 let violations = finished.markers.errors + finished.markers.warnings;
                 self.checks.drc = Some(finished);
                 self.checks.done_at = self.ui.now;

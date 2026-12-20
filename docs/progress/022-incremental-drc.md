@@ -16,13 +16,27 @@ Lane brief: `~/kelvin-build/briefs/022-incremental-drc.md` (replaces row 10 `022
 1. Board-wide change (settings, nets, layers, outline, rule areas, rules that read places, cross-referenced text, duplicate uuids, a key change) → full run.
 2. Zones: refill only the zones whose area meets the edit, spread to zones a changed fill reaches (fixpoint); unchanged zones keep the checked fills.
 3. DRC on the whole new board with the engine narrowed to the dirty boxes (changed items before and after, refilled zones, inflated by the largest clearance any rule asks); providers that honour narrowing are merged (old violations outside the dirty region kept, fresh ones inside taken); every other provider runs whole and replaces its old results.
-4. Error limits: the update runs without limits; if any code reaches its limit (199, or 499 for clearance and unconnected) the update is dropped for a full limited run, so capped output stays exactly KiCad's.
+4. Error limits: see "Limits" under Done (the first idea, an unlimited update, was dropped: jetson's full run caps library parity).
+
+## Probe (debug build, seat-app5, 2026-12-20)
+
+`probe_full_check_timing` (removed after): pic_programmer refill 0.65 s + DRC 0.21 s; jetson refill 17.44 s + DRC 7.49 s (providers 6.0 s in parallel, connectivity 0.5 to 0.9 s). Jetson's full run already caps `lib_footprint_mismatch` (199): limits need per-code handling.
 
 ## Done
 
-- (nothing committed yet)
+- Engine: `crates/engine/src/pcb/drc/incremental/` (`mod.rs` orchestration, `diff.rs` board diff and `same_frame` moved from `ax/scene.rs`, `fills.rs` carry and partial refill, `merge.rs` provider scopes, plan, merge, limits). Hook: `DrcInput::check_after_edit` (core/checks.rs).
+- Provider scopes: Items (annular_width, hole_size, via_diameter, track_width, track_segment_length, text_dims, text_mirroring: examine_items = changed + renetted), Tracks (connectivity: track codes by examined tracks; unconnected and isolated copper whole), Nets (connection_width, zone_connections: nets of changed items, old and new), Near (copper_clearance, edge_clearance, disallow: affected = item changed, or item of an old violation of these providers, or position in the dirty boxes), Whole (every other provider, rerun with real limits).
+- Limits: the update runs with KiCad's limits. A code that only Whole providers emit is exact even when capped (jetson's library parity). A code that a narrowed provider emits must stay under its limit after the merge, and must not have been capped in the base, else the update falls back to a full run.
+- Refill: only zones on a copper layer of a copper change (copper drawings, tracks, vias, zones, footprints whose copper parts changed) whose box meets the change inflated by the reach; spreads to zones a changed fill reaches (joint refill of the union, to a fixpoint). Boards with teardrop zones fall back to a full run (`update_teardrops` regenerates them in the full refill).
+- App: `crates/app/src/shell/checks/after_edit.rs` (`poll_after_edit` in `poll_shell`): starts after a finished edit when Checks is open, a design check ran before, no drag (`engine.drafting()`), no explicit run or fill, parity off; runs on the low-priority background pool; keeps the `Checked` base. The explicit Run without parity goes through `check_after_edit(None, ..)` and seeds the base; the fills it merges rebase the base (`checked_fills_merged`).
+- Deviation entry: `docs/deviations.md`, "The design checks update after each finished edit while Checks is open" (named for the orchestrator).
+
+## Gate numbers
+
+- Smoke: pic_programmer 30 random edits, 0 mismatches (27 updated, 3 full: edge line, severity, undo).
 
 ## Remaining
 
-- Timing probe (full run split by phase) on pic_programmer and jetson.
-- Engine module, differential test, app hook, proof bar.
+- Full differential run (boards, edits, mismatches, fallbacks), jetson.
+- Timing (debug) per single-item edit: incremental against full, pic_programmer and jetson; memory of the base on jetson.
+- App test build and run; drag frame time.
