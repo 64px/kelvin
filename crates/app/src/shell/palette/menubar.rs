@@ -168,7 +168,7 @@ pub const BOARD: &[Menu] = &[
                 ],
             ),
             S("Contrast Mode", &[A("common.Control.highContrastMode"), A("pcbnew.Control.layerAlphaDec"), A("pcbnew.Control.layerAlphaInc")]),
-            A("pcbnew.Control.flipBoard"),
+            A("pcbnew.Control.flipBoard"), S("Focus Lenses", &focus::FOCUS_MENU),
         ],
     ),
     Menu(
@@ -1044,7 +1044,7 @@ pub fn bar_rows(s: &State) -> Vec<Row> {
 
 pub use search::groups;
 
-mod paths;
+mod focus; mod paths;
 mod search;
 #[cfg(test)]
 pub(crate) use paths::bar_picks;

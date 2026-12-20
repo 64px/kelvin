@@ -1,4 +1,4 @@
-mod build;
+mod build; mod binding; pub use binding::Binding;
 mod chord;
 mod dispatch;
 mod import;
@@ -669,16 +669,7 @@ pub enum Action {
     WorkLikeKicad,
     WorkLikeKelvin,
     Command(&'static str),
-}
-
-pub struct Binding {
-    pub action: Action,
-    pub id: &'static str,
-    pub command: Option<&'static str>,
-    pub name: String,
-    pub group: &'static str,
-    pub scope: Scope,
-    pub keys: Keybind,
+    Focus(super::lens::Lens),
 }
 
 struct Row(Action, &'static str, &'static str, &'static str, Scope, &'static str);
@@ -694,6 +685,10 @@ const ROWS: &[Row] = &[
     Row(Action::ToggleSearch, "common.Interactive.search", "", "View", Scope::Board, "mod+g"),
     Row(Action::ToggleSearch, "common.Interactive.search", "", "View", Scope::Sheet, "mod+g"),
     Row(Action::ShowAllBoardLayers, "kelvin.Shell.showAllBoardLayers", "Show all layers", "View", Scope::Board, ""),
+    Row(Action::Focus(super::lens::Lens::PowerRails), "kelvin.Focus.powerRails", "Focus power rails", "View", Scope::Board, ""),
+    Row(Action::Focus(super::lens::Lens::HighSpeedPairs), "kelvin.Focus.highSpeedPairs", "Focus high-speed pairs", "View", Scope::Board, ""),
+    Row(Action::Focus(super::lens::Lens::UnroutedNets), "kelvin.Focus.unroutedNets", "Focus unrouted nets", "View", Scope::Board, ""),
+    Row(Action::Focus(super::lens::Lens::Missing3dModels), "kelvin.Focus.missing3dModels", "Focus missing 3D models", "View", Scope::Board, ""),
     Row(Action::LayerPresetSwitcher, "kelvin.Shell.layerPresetSwitcher", "Switch layer preset", "View", Scope::Board, "ctrl+tab"),
     Row(Action::ViewportSwitcher, "kelvin.Shell.viewportSwitcher", "Switch viewport", "View", Scope::Board, "shift+tab"),
     Row(Action::ToggleInspector, "common.Control.showProperties", "", "View", Scope::Everywhere, "alt+i"),
