@@ -14,6 +14,9 @@ impl State {
     }
 
     pub fn dropped_files(&mut self, files: &[std::path::PathBuf]) {
+        if self.tour_closed() {
+            return;
+        }
         for file in files {
             self.dropped_file(file);
         }

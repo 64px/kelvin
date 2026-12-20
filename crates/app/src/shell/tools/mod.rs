@@ -140,14 +140,8 @@ pub struct Moving {
     pub locked: usize,
 }
 
-pub fn editor(s: &State) -> &'static dyn Editor {
-    match s.ui.view {
-        View::Board | View::Board3d | View::Gerber => &BoardEditor(BOARD),
-        View::Footprint => &BoardEditor(FOOTPRINT),
-        View::Schematic => &SheetEditor,
-        View::Symbol => &SymbolEditor,
-    }
-}
+mod editors;
+pub use editors::{editor, editor_of};
 
 fn editing(s: &State) -> bool {
     matches!(s.ui.view, View::Board | View::Schematic | View::Footprint | View::Symbol)
@@ -358,7 +352,7 @@ fn on_primary(s: &mut State, d: &Drag, tx: &mut Tx) {
         Some(Active::PointEdit(_)) => point_edit::primary(s, d, tx.mods()),
         Some(Active::LocalRatsnest) => local_ratsnest::primary(s, d),
         Some(Active::InspectPick(_)) => inspect_pick::primary(s, d),
-        None => select::primary(s, d, tx),
+        None => if s.tour.is_none() || d.dx.hypot(d.dy) <= select::DRAG_SLOP { select::primary(s, d, tx) },
     }
 }
 
@@ -388,6 +382,10 @@ fn secondary_at(s: &mut State, local: [f32; 2], window: [f32; 2], tx: &mut Tx) {
         return;
     }
     tx.instant();
+    if s.tour.is_some() {
+        s.tour_secondary(local, window);
+        return;
+    }
     if s.tools.active.is_none() && let Some(id) = marker_at(s, local) {
         super::checks::edit::marker_menu(s, id, [window[0], window[1], window[0], window[1]]);
         return;
@@ -1293,6 +1291,8 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
 }
 
 pub use grid_view::view as grid;
+
+pub use grid_view::view_of as grid_of;
 
 pub use cursor_view::view as cursor;
 

@@ -11,6 +11,7 @@ pub(super) const HELP: Menu = Menu(
         A("common.SuiteControl.donate"),
         L("common.SuiteControl.reportBug", "Report a problem"),
         Sep,
+        L("kelvin.Shell.takeTour", "Take the tour"),
         L("kelvin.Shell.comingFromKicad", "Coming from KiCad"),
         L("kelvin.Shell.whatsNew", "What's new"),
         A("common.SuiteControl.about"),

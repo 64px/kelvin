@@ -507,6 +507,9 @@ impl State {
     }
 
     pub fn run_plugin(&mut self, index: usize) {
+        if self.tour_closed() {
+            return;
+        }
         let Some(entry) = self.plugins.entries.iter().find(|entry| entry.index == index).cloned() else { return };
         if let Some(identifier) = self.plugins.api_actions.get(&index).cloned() {
             self.run_api_plugin(index, &identifier);

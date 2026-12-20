@@ -417,6 +417,9 @@ fn rows(stale: &[(PathBuf, PathBuf)]) -> Vec<String> {
 
 impl State {
     pub fn autosave_tick(&mut self, now: f64) -> bool {
+        if self.tour.is_some() {
+            return false;
+        }
         if self.take_autosave_check() {
             return true;
         }

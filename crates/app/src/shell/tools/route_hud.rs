@@ -296,6 +296,9 @@ fn highlighted(s: &State) -> Vec<El> {
 
 pub(super) fn legend(s: &State) -> Option<El> {
     let rows = highlighted(s);
+    if s.tour.is_some() {
+        return None;
+    }
     if rows.is_empty() {
         return None;
     }
@@ -305,8 +308,31 @@ pub(super) fn legend(s: &State) -> Option<El> {
         .transition(motion::at_once()).instant_changes().child(col().children(rows)))
 }
 
+const TOUR_CARD: [f32; 2] = [136.0, 24.0];
+const TOUR_CARD_RISE: f32 = 24.0;
+const TOUR_CARD_BEFORE: f32 = 12.0;
+
+fn tour_card(s: &State, hud: &Hud, lines: Lines) -> Option<El> {
+    let [start, finish] = s.tour_pads()?;
+    let board = board::host(s)?.board;
+    let (from, to) = (on_screen(s, start), on_screen(s, finish));
+    let front = board.footprints.iter().find(|footprint| footprint.reference() == "D1").and_then(|footprint| reach(board, footprint)).map_or(to[0], |(lo, _)| on_screen(s, V2::new(lo[0] as i32, lo[1] as i32))[0]);
+    let head = hud.meter.as_ref().map_or(to, |meter| on_screen(s, meter.head_end));
+    let middle = (from[0] + head[0]) / 2.0 - TOUR_CARD[0] / 2.0;
+    let left = middle.min(front - TOUR_CARD_BEFORE - TOUR_CARD[0]).max(from[0] - 4.0);
+    let c = &s.theme.c;
+    let words = format!("{} \u{b7} {}", lines.layer, lines.length);
+    Some(surface(c).key("route-hud").pin(Some(left), Some(from[1] - TOUR_CARD_RISE - TOUR_CARD[1]), None, None).size(TOUR_CARD[0], TOUR_CARD[1]).px(10.0).items_center()
+        .transition(motion::at_once()).instant_changes().child(text(words).font(ty::LABEL_STRONG.features("'tnum' 1")).color(c.ink)))
+}
+
 pub fn card(s: &State, hud: &Hud, cursor: V2, items: &[PreviewItem]) -> Option<El> {
     let lines = lines(s, hud)?;
+    if s.tour.is_some() {
+        hud.spot.set(None);
+        hud.docked.set(false);
+        return tour_card(s, hud, lines);
+    }
     let meter = hud.meter.as_ref()?;
     let c = &s.theme.c;
     let figure = |words: String, color| el().child(text(words).font(ty::FIGURE).color(color));

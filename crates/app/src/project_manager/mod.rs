@@ -288,10 +288,16 @@ pub(crate) fn close_current(s: &mut State) {
 }
 
 pub fn open(s: &mut State, path: &Path, override_foreign: bool) {
+    if s.tour_closed() {
+        return;
+    }
     demo::prepare(s, path.to_owned(), move |s, file| open_prepared(s, file, override_foreign));
 }
 
 pub(crate) fn open_prepared(s: &mut State, file: PathBuf, override_foreign: bool) {
+    if s.tour_closed() {
+        return;
+    }
     if s.manager.project() == Some(file.as_path()) {
         s.manager.shown = false;
         return;
@@ -303,6 +309,9 @@ pub(crate) fn open_prepared(s: &mut State, file: PathBuf, override_foreign: bool
 }
 
 pub(crate) fn open_in_place(s: &mut State, file: PathBuf, override_foreign: bool) {
+    if s.tour_closed() {
+        return;
+    }
     close_current(s);
     let Some(locks) = claim(s, &file, override_foreign) else { return };
     remember(&file);

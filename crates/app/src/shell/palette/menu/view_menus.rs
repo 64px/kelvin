@@ -89,7 +89,11 @@ pub(in crate::shell) fn toggle_view(s: &mut State, anchor: &'static str) {
 }
 
 pub(super) fn with_pad_route(s: &State, mut rows: Vec<Row>) -> Vec<Row> {
-    let Some(pad) = board_tools::routable_pad(s).filter(|_| !tools::any_active(s)) else { return rows };
+    let pad = board_tools::routable_pad(s).filter(|_| !tools::any_active(s));
+    if s.tour.is_some() {
+        return crate::shell::tour::search::pad_menu(s, pad);
+    }
+    let Some(pad) = pad else { return rows };
     let route = Row::Item { label: s.tr("Route").to_owned(), keys: s.keymap.caps(Action::RouteSingleTrack), pick: Pick::RoutePad(pad), disabled: reason_for_action(s, Action::RouteSingleTrack), checked: None };
     rows.splice(0..0, [route, Row::Separator]);
     while rows.last() == Some(&Row::Separator) {

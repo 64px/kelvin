@@ -69,7 +69,7 @@ pub(crate) mod engine_away;
 pub(crate) mod words;
 pub(crate) mod names;
 pub(crate) mod explain;
-pub(crate) mod workspace;
+pub(crate) mod workspace; pub(crate) mod tour;
 pub use engine_away::{holds, holds_input};
 mod history;
 mod hud; mod rail; mod whats_new;
@@ -673,7 +673,7 @@ pub struct State {
     Tab pub remote_symbols: Option<Box<crate::remote_symbols::RemoteSymbols>>,
     Tab pub remote_panel: Option<Box<crate::remote_panel::RemotePanel>>,
     Tab pub connect_agents: Option<Box<crate::connect_agents::ConnectAgents>>,
-    Window pub first_run: Option<Box<crate::first_run::FirstRun>>,
+    Window pub first_run: Option<Box<crate::first_run::FirstRun>>, Window pub tour: Option<Box<tour::Tour>>, Window pub tour_entry: Option<tour::Entry>,
     Window pub retiring_listener: Option<std::sync::Weak<std::sync::atomic::AtomicBool>>,
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
@@ -991,7 +991,7 @@ impl State {
             remote_symbols: None,
             remote_panel: None,
             connect_agents: None,
-            first_run: None,
+            first_run: None, tour: None, tour_entry: None,
             retiring_listener: None,
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
@@ -1969,7 +1969,7 @@ impl State {
     }
 
     pub fn run(&mut self, a: Action) {
-        if !crate::ai_switch::visible(self, a) {
+        if !crate::ai_switch::visible(self, a) || self.tour_refuses(a) {
             return;
         }
         let before = self.ui.common.input_hotkey_feedback.then(|| status_flash::shown(self));
@@ -2617,7 +2617,7 @@ impl State {
             Action::ToggleOverrideItemColors => self.toggle_override_item_colors(),
             Action::RemapSymbols => crate::dialogs::sch::open_remap(self),
             Action::DiffSymbol => self.diff_selected_symbol(),
-            Action::ComingFromKicad => palette::hotkeys::open_differs(self),
+            Action::ComingFromKicad => palette::hotkeys::open_differs(self), Action::TakeTour => self.start_tour(),
             Action::BringKicadSettingsAgain => self.open_first_run_again(),
             Action::KicadImport => self.open_kicad_import(),
             Action::ShowFirstRun => self.show_first_run(),
@@ -2861,7 +2861,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !modal_open(s) && !s.confirm.is_open() && let Some(taken) = crate::vcs::compare::on_key(s, ev, tx) {
         return taken;
     }
-    if palette::menu::bar_key(s, ev, tx) { return true; }
+    if palette::menu::bar_key(s, ev, tx) || s.tour_escapes(ev, tx) { return true; }
     s.finish_edit();
     if !key_beside_rebuild(s, ev, tx) {
         s.finish_board_rebuild();
@@ -2893,7 +2893,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.cancel_plugin_run();
         return true;
     }
-    if ev.key == rune::Key::Escape && !modal && !s.ui.palette_open && tx.focused().is_some_and(|key| !key.starts_with("canvas")) && let Some(canvas) = canvas_key(s) {
+    if ev.key == rune::Key::Escape && !modal && !s.ui.palette_open && s.tour.is_none() && tx.focused().is_some_and(|key| !key.starts_with("canvas")) && let Some(canvas) = canvas_key(s) {
         tx.focus(canvas, tx.focus_visible());
         return true;
     }
@@ -3068,7 +3068,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     }
     let copied = s.take_clipboard(tx) | s.take_footprint_export(tx) | s.take_workbook_save_as(tx) | s.take_symbol_svg(tx) | s.take_symbol_import(tx) | s.take_symbol_view_png(tx) | s.take_footprint_view_png(tx) | s.take_append_board(tx) | s.take_migrate_3d_file(tx) | s.take_datasheet_choice(tx) | s.take_save_board(tx) | tools::take_sheet_file(s, tx) | drawing_sheet_editor::take_save_as(s, tx);
     let checked = s.take_check(tx) | s.take_simulation(tx) | s.take_footprints(tx) | s.take_autoplace(tx);
-    let versioned = s.take_saved() | s.poll_backup() | s.vcs_take() | s.vcs_tick() | s.autosave_tick(now) | find_bar::poll(s) | s.take_zone_fill() | s.catch_up_sheet_emphasis() | tools::take_autoroute(s) | s.poll_stand_in_note() | workspace::poll(s, now);
+    let versioned = s.take_saved() | s.poll_backup() | s.vcs_take() | s.vcs_tick() | s.autosave_tick(now) | find_bar::poll(s) | s.take_zone_fill() | s.catch_up_sheet_emphasis() | tools::take_autoroute(s) | s.poll_stand_in_note() | workspace::poll(s, now) | tour::poll(s, now, tx);
     let asked = crate::project_manager::poll(s, now, tx) | s.take_python_check() | palette::form_export::poll(s) | print_board::take_printers(s) | crate::pcm_dialog::poll(s) | crate::update_notice::poll(&mut s.updates) | crate::update_notice::announce(s) | whats_new::poll(s, tx) | crate::connect_agents::poll(s) | first_run | restyled | crate::remote_symbols::poll(s) | crate::remote_panel::poll(s);
     let built = s.take_3d_build(now) | s.take_studio_capture() | s.take_stock_models() | s.take_footprint_3d(now) | s.take_3d_export(tx) | s.take_models_browse(tx) | s.take_3d_scene_aim() | s.take_3d_scene_viewports() | s.step_3d_camera(now, tx);
     let gerbers = s.take_gerbers(tx) | s.track_measure() | crate::navlib::poll(s);
@@ -3189,14 +3189,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| board_strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| gerbview::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
-        .children(has_notice.then(|| frame.pin_in_focus(s, free_notices, Some(workspace::split::pane_top(s)), Some(0.0), None, Some(0.0))))
+        .children(has_notice.then(|| frame.pin_in_focus(s, free_notices, Some(workspace::split::pane_top(s)), Some(0.0), None, Some(0.0)))).children(tour::margin(s, &frame))
         .children(agentbar::layer(s, &frame, cx.layout_size("free-notices").filter(|_| has_notice)))
         .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7))).children(whats_new::line(s, &frame)).children(whats_new::list(s, frame.free()))
         .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(frame::ABOVE_PALETTE), None))
         .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
         .children(tools::layer(s))
         .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
-        .children(s.ui.palette_open.then(|| palette::view(s, window_h)))
+        .children(s.ui.palette_open.then(|| palette::view(s, window_h))).children(tour::leave_over(s))
         .children(chooser::view(s, window_h))
         .children(sheet_pin::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h])))
         .children(sheet_sync::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h])))

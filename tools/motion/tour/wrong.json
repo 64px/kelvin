@@ -1,0 +1,10 @@
+[
+  {"t": 0.5, "key": "search", "type": "tap"},
+  {"t": 1.4, "key": "tour-try-drc", "type": "tap"},
+  {"t": 2.2, "type": "key", "name": "Enter"},
+  {"t": 3.9, "x": 700, "y": 500, "type": "move"},
+  {"t": 4.0, "type": "key", "name": "x"},
+  {"t": 4.6, "x": 700, "y": 500, "type": "tap"},
+  {"t": 5.6, "x": 615, "y": 367, "type": "tap"},
+  {"t": 6.4, "x": 780, "y": 520, "type": "tap"}
+]

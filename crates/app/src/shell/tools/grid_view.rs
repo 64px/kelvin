@@ -9,17 +9,22 @@ use kelvin_engine::settings::pcbnew_settings::new_pcbnew_settings;
 use kelvin_engine::settings::symbol_editor_settings::new_symbol_editor_settings;
 use rune::{El, LineCap, Shape, canvas, memo};
 
-use super::{editor, screen};
+use super::{editor_of, screen_on};
+use crate::shell::grid_slot;
 use crate::dialogs::save_app_settings;
 use crate::shell::{GERBER, State, View};
 
 const GERBER_NM_PER_IU: f64 = 10.0;
 
 pub fn frame(s: &State) -> (usize, f64, V2) {
-    match s.ui.view {
+    frame_of(s, s.ui.view)
+}
+
+fn frame_of(s: &State, view: View) -> (usize, f64, V2) {
+    match view {
         View::Gerber => (GERBER, GERBER_NM_PER_IU, V2::ZERO),
         _ => {
-            let ed = editor(s);
+            let ed = editor_of(view);
             (ed.canvas(), ed.nm_per_iu(), ed.grid_origin(s))
         }
     }
@@ -31,7 +36,11 @@ const STYLE_LINES: i32 = 1;
 const STYLE_CROSSES: i32 = 2;
 
 pub fn window(s: &State) -> Option<&WindowSettings> {
-    match s.ui.view {
+    window_of(s, s.ui.view)
+}
+
+fn window_of(s: &State, view: View) -> Option<&WindowSettings> {
+    match view {
         View::Board => Some(&s.ui.pcbnew.base.window.inner),
         View::Footprint => Some(&s.ui.footprint_editor.base.window.inner),
         View::Schematic => Some(&s.ui.eeschema.base.window.inner),
@@ -94,20 +103,23 @@ pub fn toggle_overrides(s: &mut State) {
 }
 
 pub fn view(s: &State) -> Option<El> {
-    if !shown(s) {
-        return None;
-    }
-    let settings = &window(s)?.grid;
-    let (index, nm_per_iu, origin) = frame(s);
-    let viewport = s.canvases[index].viewport();
+    view_of(s, s.ui.view)
+}
+
+pub fn view_of(s: &State, view: View) -> Option<El> {
+    let settings = &window_of(s, view).filter(|window| window.grid.show)?.grid;
+    let (index, nm_per_iu, origin) = frame_of(s, view);
+    let canvas = &s.canvases[index];
+    let viewport = canvas.viewport();
     if viewport[0] <= 0.0 {
         return None;
     }
-    let grid_nm = s.grid();
+    let slot = grid_slot(view);
+    let grid_nm = s.ui.grids[slot].get(s.ui.grid[slot]).copied().unwrap_or(0);
     if grid_nm <= 0 {
         return None;
     }
-    let (o, ux, uy) = (screen(s, V2::ZERO), screen(s, V2::new(1_000_000, 0)), screen(s, V2::new(0, 1_000_000)));
+    let (o, ux, uy) = (screen_on(canvas, V2::ZERO), screen_on(canvas, V2::new(1_000_000, 0)), screen_on(canvas, V2::new(0, 1_000_000)));
     let (per_x, per_y) = (f64::from(ux[0] - o[0]) / 1e6, f64::from(uy[1] - o[1]) / 1e6);
     let lattice = Lattice { viewport, o, per: (per_x, per_y), size: grid_nm as f64 / nm_per_iu, origin: (f64::from(origin.x), f64::from(origin.y)) };
     paint(settings, &lattice, s.theme.c.ink.alpha(0.28))

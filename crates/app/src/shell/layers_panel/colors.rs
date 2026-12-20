@@ -66,6 +66,10 @@ fn manager() -> Option<SettingsManager> {
     user_settings_dir().map(SettingsManager::new)
 }
 
+fn writer() -> Option<SettingsManager> {
+    manager().filter(|_| !crate::dialogs::practice())
+}
+
 pub fn load_user_theme() -> Option<Theme> {
     load_theme(USER)
 }
@@ -83,7 +87,7 @@ fn load_theme(name: &str) -> Option<Theme> {
 }
 
 fn create_footprint_theme(current: &HashMap<i32, Color4d>) -> Option<Theme> {
-    let mut manager = manager()?;
+    let mut manager = writer()?;
     let directory = manager.color_settings_path();
     let settings = manager.add_new_color_settings(USER_FOOTPRINTS);
     settings.values.set_name("User");
@@ -99,7 +103,7 @@ fn create_footprint_theme(current: &HashMap<i32, Color4d>) -> Option<Theme> {
 }
 
 fn store_footprint_color(layer: i32, color: Color4d) -> Option<Theme> {
-    let mut manager = manager()?;
+    let mut manager = writer()?;
     manager.get_color_settings(USER_FOOTPRINTS).values.set_color(layer, color);
     manager.save_color_settings(USER_FOOTPRINTS, "board").ok()?;
     Some(Arc::new(manager.get_color_settings(USER_FOOTPRINTS).values.colors.clone()))
@@ -119,7 +123,7 @@ pub(crate) fn read_override_item_colors(manager: &mut SettingsManager) -> bool {
 
 fn store_override_item_colors(on: bool) -> std::io::Result<()> {
     if user_theme_file_is_read()
-        && let Some(mut manager) = manager()
+        && let Some(mut manager) = writer()
     {
         return write_override_item_colors(&mut manager, on);
     }
@@ -192,7 +196,7 @@ fn namespace_of(layer: i32) -> &'static str {
 }
 
 fn create_user_theme(current: &HashMap<i32, Color4d>) -> Option<Theme> {
-    let mut manager = manager()?;
+    let mut manager = writer()?;
     let directory = manager.color_settings_path();
     let settings = manager.add_new_color_settings(USER);
     settings.values.set_name("User");
@@ -208,7 +212,7 @@ fn create_user_theme(current: &HashMap<i32, Color4d>) -> Option<Theme> {
 }
 
 pub fn restore_user_theme(file: &str, before: Option<&Theme>) -> std::io::Result<()> {
-    let Some(mut manager) = manager() else { return Ok(()) };
+    let Some(mut manager) = writer() else { return Ok(()) };
     restore_user_theme_in(&mut manager, file, before)
 }
 
@@ -232,7 +236,7 @@ pub(crate) fn restore_user_theme_in(manager: &mut SettingsManager, file: &str, b
 }
 
 fn store_color(file: &str, layer: i32, color: Color4d) -> Option<Theme> {
-    let mut manager = manager()?;
+    let mut manager = writer()?;
     manager.get_color_settings(file).values.set_color(layer, color);
     manager.save_color_settings(file, namespace_of(layer)).ok()?;
     Some(Arc::new(manager.get_color_settings(file).values.colors.clone()))

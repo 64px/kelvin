@@ -11,10 +11,13 @@ use kelvin_engine::settings::pcbnew_settings::new_pcbnew_settings;
 use kelvin_render::pcb::{DisplayOptions, TrackClearanceMode, ZoneDisplayMode};
 
 use super::keymap::Action;
+
 use super::ratsnest;
 use super::{BOARD, FOOTPRINT, State, View};
 use crate::dialogs::save_app_settings;
 use crate::shell::feedback::Kind;
+
+const TOUR_RATSNEST_THICKNESS: f64 = 2.0;
 
 fn track_clearance(mode: i32) -> TrackClearanceMode {
     match mode {
@@ -59,7 +62,7 @@ impl State {
     pub fn board_display_options(&self) -> DisplayOptions {
         let p = &self.ui.pcbnew;
         DisplayOptions {
-            net_names: p.pcb_display_net_names_mode,
+            net_names: if self.tour.is_some() { 0 } else { p.pcb_display_net_names_mode },
             pad_clearance: p.pcb_display_pad_clearance,
             track_clearance: track_clearance(p.pcb_display_track_clearance_mode),
             pad_fill: p.pcb_display_pad_fill,
@@ -72,7 +75,8 @@ impl State {
             force_show_fields_when_fp_selected: p.pcb_display_force_show_fields_when_fp_selected,
             zone_display: self.appearance.zone_display,
             show_page_limits: p.pcb_display_show_page_borders,
-            ratsnest_thickness: p.pcb_display_ratsnest_thickness,
+            ratsnest_thickness: if self.tour.is_some() { p.pcb_display_ratsnest_thickness.max(TOUR_RATSNEST_THICKNESS) } else { p.pcb_display_ratsnest_thickness },
+            pad_keyline: self.tour.is_some(),
             printing: false,
             plotting: false,
         }
@@ -111,6 +115,9 @@ impl State {
     }
 
     pub(crate) fn set_global_ratsnest(&mut self, shown: bool) {
+        if self.tour.is_some() {
+            return;
+        }
         self.ui.pcbnew.pcb_display_ratsnest_global = shown;
         save_app_settings(new_pcbnew_settings, &self.ui.pcbnew);
         self.appearance.set_visible(LAYER_RATSNEST, shown);

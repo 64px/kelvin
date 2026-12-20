@@ -12,7 +12,7 @@ pub fn occupies_palette(s: &State) -> bool {
 }
 
 pub fn palette_button(s: &State) -> Option<El> {
-    if !s.ui.ai {
+    if !crate::ai_switch::on(s) {
         return None;
     }
     let c = &s.theme.c;

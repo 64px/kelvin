@@ -23,7 +23,8 @@ const COLLAPSED_W: f32 = 104.0;
 const SWITCH_ANCHOR: &str = "view-switch";
 
 fn shown_segments(s: &State) -> impl Iterator<Item = &'static (View, &'static str, &'static str, f32, Action)> + '_ {
-    SEGMENTS.iter().enumerate().filter(move |(index, segment)| *index < PRIMARY || (!s.manager.shown && segment.0 == s.ui.view)).map(|(_, segment)| segment)
+    let touring = s.tour.is_some();
+    SEGMENTS.iter().enumerate().filter(move |(index, segment)| if touring { *index < 2 } else { *index < PRIMARY || (!s.manager.shown && segment.0 == s.ui.view) }).map(|(_, segment)| segment)
 }
 
 pub(super) fn switch_w(s: &State) -> f32 {
@@ -153,10 +154,17 @@ pub(super) fn compact() -> bool {
 
 pub fn search_trigger(s: &State) -> El {
     let c = &s.theme.c;
-    row()
-        .key("search")
-        .size(space::ROW_H, space::ROW_H)
-        .center()
+    let named = s.tour.is_some();
+    let caps = s.keymap.caps(Action::Palette);
+    if s.tour_search_primary() {
+        return super::chrome::button_caps(&s.theme.kit, c, "search", "Search", caps, super::chrome::Weight::Primary).min_h(32.0).help("Search or run a command").on_press_tx(|s: &mut State, tx| {
+            tx.instant();
+            s.run(Action::Palette);
+        });
+    }
+    let button = row().key("search").h(space::ROW_H).gap(step::S1H).items_center().justify_center();
+    let button = if named { button.px(step::S2) } else { button.w(space::ROW_H) };
+    button
         .radius(radius::CHIP)
         .role("button")
         .label("Search or run a command")
@@ -171,6 +179,8 @@ pub fn search_trigger(s: &State) -> El {
             s.run(Action::Palette);
         })
         .child(icon(&glyphs::SEARCH, 16.0).color(c.ink_muted))
+        .children(named.then(|| text("Search").font(ty::BODY_MEDIUM).color(c.ink)))
+        .children(named.then(|| super::chrome::keycaps(c, &caps, c.ink_muted, c.ink.alpha(0.06))))
 }
 
 pub(super) fn field(label: &str, value: String, c: &Colors) -> El {

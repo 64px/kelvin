@@ -82,6 +82,10 @@ impl Workspace {
 }
 
 pub(crate) fn hand_app_to(from: &mut State, to: &mut State) {
+    hand_app(from, to, true);
+}
+
+fn hand_app(from: &mut State, to: &mut State, viewports: bool) {
     let kept_by_the_window = [Class::Window, Class::Carried];
     from.swap_fields(to, &kept_by_the_window);
     from.ui.swap_fields(&mut to.ui, &kept_by_the_window);
@@ -102,17 +106,21 @@ pub(crate) fn hand_app_to(from: &mut State, to: &mut State) {
     from.ui.toasts = leaving;
     from.leaving.hand_to(&mut to.leaving);
     to.waker = from.waker.take();
-    for (canvas, old) in to.canvases.iter_mut().zip(&from.canvases) {
+    for (canvas, old) in to.canvases.iter_mut().zip(&from.canvases).filter(|_| viewports) {
         canvas.set_viewport(old.viewport());
     }
 }
 
-fn hand_tab_to(from: &mut State, to: &mut State) {
-    hand_app_to(from, to);
+fn hand_tab_over(from: &mut State, to: &mut State, viewports: bool) {
+    hand_app(from, to, viewports);
     from.manager.swap_fields(&mut to.manager, &[Class::Tab]);
     from.palette.swap_fields(&mut to.palette, &[Class::Tab]);
     from.ui.swap_fields(&mut to.ui, &[Class::Carried]);
     to.palette.menu = None;
+}
+
+fn hand_tab_to(from: &mut State, to: &mut State) {
+    hand_tab_over(from, to, true);
     if to.split.on || from.split.on {
         super::dock::reflect(to);
         split::settle(to);
@@ -132,6 +140,17 @@ fn hand_agents_back(from: &mut State, to: &mut State) {
 }
 
 pub(crate) fn route_agent_event(s: &mut State, event: super::attach::Event) -> Option<super::attach::Event> {
+    if s.tour.is_some() {
+        match s.tour_origin_agents().filter(|origin| origin.serves(&event)) {
+            Some(origin) => origin.hold_for_return(event),
+            None => s.agents.busy(event),
+        }
+        return None;
+    }
+    if s.agents.unknown(&event) {
+        s.agents.refuse_unknown(event);
+        return None;
+    }
     if s.agents.denies(&event) {
         s.agents.turn_away(event);
         return None;
@@ -224,7 +243,7 @@ pub fn parked_scenes(s: &State) -> Vec<u64> {
     s.workspace.parked().flat_map(|state| state.canvases.iter().map(|canvas| canvas.scene.id())).collect()
 }
 
-fn why_busy(s: &State) -> Option<&'static str> {
+pub(in crate::shell) fn why_busy(s: &State) -> Option<&'static str> {
     if s.plugin_runs() {
         Some("A plugin runs in this tab. Try again when it ends.")
     } else if s.engine_running() {
@@ -281,7 +300,7 @@ fn settle(s: &mut State) {
 
 pub fn activate(s: &mut State, index: usize) -> bool {
     s.workspace.ensure_first();
-    if index == s.workspace.active || index >= s.workspace.tabs.len() || busy(s) {
+    if s.tour.is_some() || index == s.workspace.active || index >= s.workspace.tabs.len() || busy(s) {
         return false;
     }
     let Some(mut incoming) = s.workspace.tabs[index].parked.take() else { return false };
@@ -318,7 +337,34 @@ pub(super) fn park_and_add(s: &mut State) {
     s.ui.view = View::Board;
 }
 
+pub(in crate::shell) fn park_for_tour(s: &mut State) -> Box<State> {
+    s.workspace.ensure_first();
+    let mut fresh = Box::new(State::blank());
+    hand_tab_to(s, &mut fresh);
+    std::mem::swap(s, &mut *fresh);
+    s.ui.view = View::Board;
+    fresh
+}
+
+fn retire(s: &mut State) {
+    s.ui.marquee = None;
+    s.ui.pointer = None;
+    s.ui.pointer_held = None;
+}
+
+pub(in crate::shell) fn unpark_from_tour(s: &mut State, mut origin: Box<State>, resized: bool) -> Box<State> {
+    retire(s);
+    hand_tab_over(s, &mut origin, resized);
+    hand_agents_back(s, &mut origin);
+    std::mem::swap(s, &mut *origin);
+    s.emphasize();
+    origin
+}
+
 pub fn new_tab(s: &mut State) {
+    if s.tour_closed() {
+        return;
+    }
     if refuse_if_busy(s) {
         return;
     }
@@ -331,6 +377,9 @@ pub fn new_tab(s: &mut State) {
 }
 
 pub fn open_project(s: &mut State, file: PathBuf, override_foreign: bool) -> bool {
+    if s.tour_closed() {
+        return false;
+    }
     if let Some(index) = tab_of(s, &file) {
         s.manager.shown = false;
         if index != s.workspace.active() {
