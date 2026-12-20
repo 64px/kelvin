@@ -1,19 +1,26 @@
 # 022 teardrops
 
-A board designer can enable T-junction fillets once in Board Setup or add and remove them across the board in Set Teardrops. Keep the board-wide scope clear beside the control. KiCad removes these fillets on refill.
+Branch `022-teardrop` includes the release baseline 620a30841 through ea104ba46. All results below come from Windows seat-eng2 in debug on 2026-12-20. Evidence lives in `~/kelvin-build/022/teardrop/`. The scripts are `proof.sh` and `followup.sh`. The orchestrator owns final saved-file review.
 
-The parked branch includes the planned main baseline 620a30841 via ea104ba46. The two later main commits at pickup only update orchestration notes. The previous lane left an unbuilt UI at 869d41286. PC seat-eng2 was still running its teardrop tests at pickup. Evidence goes to ~/kelvin-build/022/teardrop/.
+## Changes
 
-Open checks include setup on and off, reopening mixed copper, KiCad DRC and forced saves on five QA boards, before and after scenes, focused tests and 0.2.2 gates. The parked notes claim UUIDs survive a save, but format_zone omits them on all teardrops. The commit hook also checks for a Project picker before the engine creates that picker.
+- c0da37086 restored three imports dropped by the file error split. The first build had seven errors.
+- dfbf0e5ce puts the board-wide T-junction checkbox at the top of Board Setup → Teardrops, makes it searchable and warns that KiCad 10 removes the fillets on refill. Apply sends only changed targets. Set Teardrops offers a board-wide scope for Add and Remove, hidden for specified values and Remove all. Its scope remembers the last selection independently of the Board Setup enable flag.
+- dd501b1b1 applies a pending project edit before the engine creates its undo picker, and clears that signal after a fill. Disabling the target removes the fillets. KiCad omits UUIDs on saved teardrops, so testing the UUID version after reopening did not work. Kelvin now marks generated zones in memory. On opening an enabled project with track-end zones, it regenerates a copy and matches the saved layer, net and exact outlines. It leaves unmatched zones alone. No board writer change. The existing project setting stays under `board.design_settings.teardrop_t_junction`. See the T-junction entry in `docs/deviations.md`.
 
-The first baseline build failed with seven errors after f5bd84214 dropped imports of ChangedOnDisk, ProjectError and LoadError. Restored them in c0da37086. Board Setup now puts the board-wide checkbox first and warns about KiCad refill. Set Teardrops hides the target for specified values and Remove all. The settings page sends only changed targets.
+## Regression checks
 
-Engine changes in verification track pending project edits through a fill and mark T zones in memory. On open, a project with the target enabled and track-end zones rebuilds a copy and matches exact layer, net and outlines. Unmatched zones stay intact. No new board tokens. An external change to the rules or geometry can prevent a match until the next full regeneration.
+The two new tests failed on the pre-fix build (`red.log`), failed after separate one-line mutations in one build (`mutants.log`), and passed after restoring both lines (`green.log`).
 
-PC runs in progress. red.log is the pre-fix behavior after restoring the imports. proof.sh records the two independent one-line mutations, engine tests, baseline and final screenshots, DRC, app tests and gates. See proof.log for the current stage. Raw logs and PNGs are in C:/kelvin-build/tmp-v02-seat-eng2/td022 until copied.
+- `turning_t_junctions_on_and_off_in_board_setup_updates_only_the_fillets_and_undo_restores_them` failed with 1 zone instead of 3 when `edit_project` left the pending flag false. It also compares the entire board after disabling the target and after undo.
+- `reopening_a_t_and_editing_an_unrelated_drawing_does_not_duplicate_its_fillets` produced 4 fillets instead of 2 when the saved outline match was disabled. It compares the saved zone blocks after a Dwgs.User edit and checks that disabling the target removes both.
 
-Both regressions reproduced on the PC before the fixes (red.log, 0 passed, 2 failed). Enabling the T target in Board Setup left 1 ordinary zone instead of 3 total. Reopening a saved T and adding a Dwgs.User line produced 4 fillets instead of 2. The PC took 5m19s to compile these two tests.
+`cargo te -- core:: pcb:: kiid:: offline::` passed 1,620 with 0 failures and 66 ignored. This includes 67 teardrop tests, the loaded-byte tests (including issue24649), priority tiebreaks, sparse settings, curve counts, undo and 1,280 full-rebuild comparisons (16 runs of 80 edits). App filters `setup:: dialogs::pcb:: shell::dialog_tests:: zone_fill teardrop` passed 94 with 0 failures and 3 ignored.
 
-PC snapshot be8675e07. The two one-line break checks ran together in mutants.log. Setting teardrop_settings_changed to false in edit_project left 1 zone on enable. Disabling the outline match in identify_t_fillets duplicated the saved T on the unrelated drawing edit. Both tests failed at the intended assertion. Restored both lines and verified an empty git diff before running the broader engine filters.
+## Screen evidence
 
-After restoring the two lines, `cargo te -- core:: pcb:: kiid:: offline::` passed 1,620, failed 0 and ignored 66 in 215.12 s (green.log). This includes the two new tests, the two loaded-byte cases, the priority tiebreak, sparse project settings, curve counts, undo and all 1,280 steps of the full-rebuild property test. The Mac line checker found 0 over. App, CLI and xtask verification is still running on seat-eng2.
+I inspected these `--scene --snap` images of a private copy of pic_programmer and their Rune trees. Scripted pointer input selected each option. Space switched it off again. Board Setup went from one changed section to none. Set Teardrops went from 175 added zones and 64 changes to 187 and 65, then back to 175 and 64.
+
+- Before, neither control existed in `before-board-setup-teardrops.png` or `before-teardrops.png`.
+- Board Setup, grade A. The label, refill warning and footer are readable at both sizes. `setup-960-light.png`, `setup-960-dark.png` (off at 960×640), `setup-1440-light.png`, `setup-1440-dark.png` (on at 1440×900), `setup-key-off.png`.
+- Set Teardrops, grade A. Scope and preview are visible together in `dialog-960-light.png`, `dialog-960-dark.png`, `dialog-1440-light.png`, `dialog-1440-dark.png`, `dialog-key-off.png`. In `specified.png` the T option is absent from the form and tree. Grade B for that existing scrolling form because a partial row reaches the fold.
