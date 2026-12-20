@@ -514,6 +514,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         }
         keys.rule_offer = None;
         keys.rule_details = None;
+        keys.told_unsaved = None;
     }
     if !args["deliver"].is_null() {
         reply["delivery"] = if save && !save_ok {
@@ -549,7 +550,11 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
             object.insert("saved".into(), saved);
         }
         if let Some(files) = unwritten {
-            object.insert("unsaved".into(), json!(files.join(", ")));
+            let told = files.join(", ");
+            if keys.told_unsaved.as_ref() != Some(&told) {
+                object.insert("unsaved".into(), json!(told));
+                keys.told_unsaved = Some(told);
+            }
         }
         if !hints.is_empty() {
             object.insert(
@@ -743,6 +748,16 @@ mod tests {
             return Ok(said(json!({ "applied": true }).to_string()));
         }
         left_behind(log, tool, args)
+    }
+
+    #[test]
+    fn the_unsaved_files_are_named_once_until_a_save_clears_them() {
+        let mut keys = Keys::default();
+        let edit = |keys: &mut Keys, inner: fn(&mut Log, &str, Value) -> Result<Answer, String>, args: Value| run(&mut Log::new(), keys, inner, args).unwrap().text;
+        assert!(edit(&mut keys, left_behind, json!({ "code": "x" })).contains("unsaved: a.kicad_pcb"));
+        assert!(!edit(&mut keys, left_behind, json!({ "code": "y" })).contains("unsaved"), "the second edit does not say it again");
+        edit(&mut keys, clean_save, json!({ "code": "x", "save": true }));
+        assert!(edit(&mut keys, left_behind, json!({ "code": "z" })).contains("unsaved: a.kicad_pcb"), "after a save the next edit names the file again");
     }
 
     #[test]

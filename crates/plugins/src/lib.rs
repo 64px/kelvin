@@ -10,6 +10,7 @@ mod facade;
 mod guest;
 mod heap;
 mod host;
+pub mod intent;
 mod invoke;
 mod logs;
 mod manifest;

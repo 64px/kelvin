@@ -148,7 +148,7 @@ pub(super) fn rule_id(keys: &mut super::Keys, stamp: &super::Stamp, diff: &Value
     {
         return Some(id.clone());
     }
-    let id = format!("rules-{}", &kelvin_engine::kiid::Kiid::random().to_string()[..8]);
+    let id = format!("rules-{}", &binding[..8]);
     keys.rule_offer = Some((binding, id.clone()));
     Some(id)
 }
@@ -349,4 +349,14 @@ pub(super) fn auto_layout(deliver: &Value) -> Value {
         fields.entry("layout").or_insert_with(|| json!("auto"));
     }
     deliver
+
+    #[test]
+    fn a_rule_offer_is_named_by_what_it_covers_so_a_fresh_session_offers_the_same_id() {
+        let stamp = (Some(4), Some("one".to_owned()));
+        let diff = json!([{ "path": "a", "before": 1, "after": 2 }]);
+        let (mut first, mut second) = (Keys::default(), Keys::default());
+        let id = rule_id(&mut first, &stamp, &diff).unwrap();
+        assert_eq!(rule_id(&mut second, &stamp, &diff), Some(id.clone()), "the id is the same in a new session");
+        assert_ne!(rule_id(&mut second, &stamp, &json!([{ "path": "a", "before": 1, "after": 3 }])), Some(id), "another change is another id");
+    }
 }

@@ -50,11 +50,11 @@ pub struct SpatialArgs {
     pub focus: Option<Place>,
 }
 
-fn tenth(value: f64) -> f64 {
+pub(super) fn tenth(value: f64) -> f64 {
     (value * 10.0).round() / 10.0
 }
 
-fn rect_mm(rect: &Box2I) -> [f64; 4] {
+pub(super) fn rect_mm(rect: &Box2I) -> [f64; 4] {
     [tenth(mm(rect.left().into())), tenth(mm(rect.top().into())), tenth(mm(rect.right().into())), tenth(mm(rect.bottom().into()))]
 }
 
@@ -160,32 +160,34 @@ fn largest(free: &[Vec<bool>]) -> Option<(usize, usize, usize, usize, usize)> {
 }
 
 impl Ax<'_> {
+    pub(super) fn window(&self, board: &Board, outline: Option<&Box2I>, args: &SpatialArgs) -> Result<(Box2I, Option<V2>), AxError> {
+        match (&args.area, &args.focus) {
+            (Some(area), _) => Ok((box_of(*area), None)),
+            (None, Some(place)) => {
+                let target = self.place_box(place)?;
+                Ok((target.inflated_by(nm(FOCUS_MARGIN_MM)), Some(target.center())))
+            }
+            (None, None) => {
+                let mut all = outline.copied();
+                for footprint in &board.footprints {
+                    if let Some(bounds) = footprint_bbox(board, footprint, false) {
+                        match all.as_mut() {
+                            Some(all) => {
+                                all.merge(&bounds);
+                            }
+                            None => all = Some(bounds),
+                        }
+                    }
+                }
+                Ok((all.unwrap_or_else(|| Box2I::by_corners(V2::new(0, 0), V2::new(nm(100.0), nm(100.0)))), None))
+            }
+        }
+    }
+
     pub fn spatial(&self, args: &SpatialArgs) -> Result<Spatial, AxError> {
         let board = self.board()?;
         let outline = outline(board);
-        let margin = nm(FOCUS_MARGIN_MM);
-        let whole = || {
-            let mut all = outline;
-            for footprint in &board.footprints {
-                if let Some(bounds) = footprint_bbox(board, footprint, false) {
-                    match all.as_mut() {
-                        Some(all) => {
-                            all.merge(&bounds);
-                        }
-                        None => all = Some(bounds),
-                    }
-                }
-            }
-            all
-        };
-        let (window, focus) = match (&args.area, &args.focus) {
-            (Some(area), _) => (box_of(*area), None),
-            (None, Some(place)) => {
-                let target = self.place_box(place)?;
-                (target.inflated_by(margin), Some(target.center()))
-            }
-            (None, None) => (whole().unwrap_or_else(|| Box2I::by_corners(V2::new(0, 0), V2::new(nm(100.0), nm(100.0)))), None),
-        };
+        let (window, focus) = self.window(board, outline.as_ref(), args)?;
         let centre = focus.unwrap_or_else(|| window.center());
         let mut in_window: Vec<(i64, usize, Box2I)> = board
             .footprints

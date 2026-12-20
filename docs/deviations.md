@@ -1159,6 +1159,42 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Outputs: no file differs; the pictures that other `render` calls draw are unchanged.
 - Decided: owner's order of 2026-12-18.
 
+### `render` takes `look: "grid"`
+
+- Lane: 022-agent-context
+- Reason class: none of the three; the owner's plan of 2026-12-20 for 0.2.2.
+- KiCad source: none. The `render` tool is a Kelvin feature.
+- KiCad does: nothing, because the feature does not exist in KiCad.
+- Kelvin does: `render {look: "grid"}` answers with a character map of the board (or of `box` or `focus`): one character per square cell, `#` where a part's box touches the cell, `k` for a keepout rectangle that forbids tracks or footprints, `1` to `9` for the number of unrouted connections whose straight line crosses the cell, `.` for free. The reply names the box, the cell size, the free rectangles of at least 3 mm and the keepout boxes (`Ax::grid`, `crates/engine/src/ax/grid.rs`). The map has at most 288 cells.
+- Why: an agent that wants to know where a part fits pays 130 to 280 KB of picture for what 450 bytes of text say.
+- Test: `grid_cells_sit_where_the_parts_the_airwire_and_the_keepout_are_in_millimetres`, `the_grid_of_a_sixty_part_board_stays_under_six_hundred_bytes` (`crates/engine/src/ax/tests/grid.rs`).
+- Outputs: no file differs.
+- Decided: owner's order of 2026-12-20.
+
+### `.kelvin/intent.toml` and `kelvin.intent()`
+
+- Lane: 022-agent-context
+- Reason class: none of the three; the owner's plan of 2026-12-20 for 0.2.2.
+- KiCad source: none.
+- KiCad does: nothing, because the feature does not exist in KiCad.
+- Kelvin does: a project may hold `.kelvin/intent.toml` beside its files: `fab`, `rails`, `critical_nets`, `high_speed_nets`, `locked_parts` and `notes`. `open` and `summary` show it when it exists, and name the problem when it does not parse. `kelvin.intent()` reads it; `kelvin.intent({...})` replaces the keys it names and writes the file (undone with the run, never written by a preview). No KiCad file is read or written for it, and the entries are advice to the agent: nothing refuses an edit because of them.
+- Why: every new agent session otherwise finds the power rails and the parts not to move again from the design.
+- Test: `a_script_keeps_the_intent_beside_the_project_and_no_kicad_file_changes`, `a_broken_file_is_named_not_trusted_and_a_patch_that_would_break_it_is_refused`, `a_throw_after_the_write_puts_the_file_back_and_a_preview_never_writes` (`crates/plugins/src/intent.rs`).
+- Outputs: no KiCad file differs.
+- Decided: owner's order of 2026-12-20.
+
+### A Claude agent in the Agent Bar stays up between messages
+
+- Lane: 022-agent-context
+- Reason class: none of the three; the owner's plan of 2026-12-20 for 0.2.2.
+- KiCad source: none.
+- KiCad does: nothing, because the Agent Bar does not exist in KiCad.
+- Kelvin does: the Agent Bar starts Claude with `--input-format stream-json` and keeps the process, its Kelvin attach connection and its prompt cache for the next message, for at most 5 minutes without a message (the process ends itself by closing its input). A new conversation, another agent, another project, Stop and a process that has exited start a fresh process that resumes the saved session. Codex and Droid have no input that stays open and start per message as before.
+- Why: each message otherwise pays the start of the agent program, of its Kelvin server and of its tool list again.
+- Test: `a_second_message_goes_to_the_same_agent_process_and_the_same_attach_session`, `an_agent_left_idle_closes_its_own_input_and_exits_but_a_busy_one_is_left_alone` (`crates/app/src/shell/agentbar/tests.rs`).
+- Outputs: no file differs.
+- Decided: owner's order of 2026-12-20.
+
 ## IPC clients
 
 ### An open commit belongs to one connection

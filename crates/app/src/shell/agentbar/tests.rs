@@ -71,7 +71,9 @@ fn app_agents_launch_without_the_legacy_surface() {
     let claude = agent(Like::Claude).launch(&ask(Some("abc")), vars());
     assert!(claude.args.windows(2).any(|pair| pair == ["--setting-sources", "user"]) && claude.args.windows(2).any(|pair| pair == ["--resume", "abc"]), "{:?}", claude.args);
     assert!(claude.args.windows(2).any(|pair| pair == ["--tools", ""]), "only the kelvin tools: {:?}", claude.args);
-    assert!(!claude.args.iter().any(|arg| arg.contains("-5V")) && claude.stdin == "-5V rail: move U1", "the prompt goes on stdin");
+    assert!(!claude.args.iter().any(|arg| arg.contains("-5V")) && claude.stdin == agents::user_line("-5V rail: move U1"), "the prompt goes on stdin as a stream-json user message");
+    assert!(claude.args.windows(2).any(|pair| pair == ["--input-format", "stream-json"]) && claude.keep == Some(run::WARM_FOR), "Claude stays up between messages: {:?}", claude.args);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(claude.stdin.trim_end()).unwrap(), json!({ "type": "user", "message": { "role": "user", "content": "-5V rail: move U1" } }));
     let at = claude.args.iter().position(|arg| arg == "--mcp-config").unwrap();
     let config: serde_json::Value = serde_json::from_str(&claude.args[at + 1]).unwrap();
     assert_eq!(config["mcpServers"]["kelvin"]["args"], json!(["mcp", "--attach", "4000"]));
@@ -100,7 +102,9 @@ fn app_agents_launch_without_the_legacy_surface() {
     let fresh = agent(Like::Codex).launch(&ask(None), vars());
     assert!(fresh.stdin.starts_with(agents::BRIEF) && fresh.stdin.ends_with("-5V rail: move U1"), "a new codex session gets the brief with the prompt");
     assert!(!codex.args.iter().any(|arg| arg.contains("t0ken")), "{:?}", codex.args);
+    assert_eq!(codex.keep, None, "Codex has no input that stays open between messages");
     let droid = agent(Like::Droid).launch(&ask(None), vars());
+    assert_eq!(droid.keep, None);
     assert!(!droid.args.iter().any(|arg| arg.contains("t0ken")) && !droid.files[0].1.contains("t0ken"), "{:?}", droid.args);
     assert!(droid.args.windows(2).any(|pair| pair == ["--only-tools", "MCP:kelvin"]) && droid.args.windows(2).any(|pair| pair == ["--cwd", "/w/pic-1"]), "{:?}", droid.args);
     assert_eq!(droid.files[0].0, work.join(".factory").join("mcp.json"));
@@ -114,7 +118,7 @@ fn app_agents_launch_without_the_legacy_surface() {
 #[test]
 fn claude_and_codex_streams_give_the_session_and_the_answer() {
     assert_eq!(read_line(r#"{"type":"system","subtype":"init","session_id":"s1"}"#), vec![Said::Session("s1".into())]);
-    assert_eq!(read_line(r#"{"type":"result","result":"Done.","session_id":"s1"}"#), vec![Said::Session("s1".into()), Said::Reply("Done.".into())]);
+    assert_eq!(read_line(r#"{"type":"result","result":"Done.","session_id":"s1"}"#), vec![Said::Session("s1".into()), Said::Reply("Done.".into()), Said::Done]);
     assert_eq!(read_line(r#"{"type":"thread.started","thread_id":"t9"}"#), vec![Said::Session("t9".into())]);
     assert_eq!(read_line(r#"{"type":"thread.started","thread_id":"-p --x"}"#), Vec::<Said>::new(), "an id that could be read as an option is ignored");
     assert_eq!(read_line(r#"{"type":"item.completed","item":{"type":"agent_message","text":"Moved."}}"#), vec![Said::Reply("Moved.".into())]);
@@ -227,9 +231,12 @@ fn a_stand_in_agent_proposes_through_the_bar_and_the_accepted_move_undoes_in_one
     assert!(record["argv"].as_array().unwrap().windows(2).any(|pair| pair == [json!("--setting-sources"), json!("user")]));
     assert!(env.contains(&"KELVIN_ATTACH_TOKEN") && !record["argv"].to_string().contains(s.agents.token.as_ref().unwrap().text()), "{env:?}");
     let session = s.agent_bar.conversation.sessions.get("Claude").cloned().expect("the session is kept");
+    assert!(s.agent_bar.warm.is_some(), "an answered Claude run stays up for the next message");
+    stop(&mut s);
+    assert!(s.agent_bar.warm.is_none());
     ask(&mut s, "-5 V rail aside: how many parts");
     until(&mut s, "the second answer", |s| s.agent_bar.running.is_none());
-    assert!(s.agent_bar.conversation.turns.last().unwrap().reply.ends_with(&format!("(resumed {session})")));
+    assert!(s.agent_bar.conversation.turns.last().unwrap().reply.contains(&format!("(resumed {session})")));
     let file = store::file_for(&dir.join("store"), &s.agent_bar.project.clone().unwrap());
     let (kept, problem) = store::Conversation::load(&file, Path::new(""));
     assert_eq!((kept.turns.len(), problem), (2, None), "the conversation persists for the project");
@@ -747,4 +754,72 @@ fn a_provider_mark_follows_the_configured_type_and_unknown_authors_stay_neutral(
     assert_eq!(like_named("Some Plugin"), None);
     let names: std::collections::BTreeSet<&str> = Like::ALL.into_iter().map(|like| crate::connect_agents::marks::of_like(like).name).collect();
     assert_eq!(names.len(), Like::ALL.len(), "each provider has its own mark");
+}
+
+fn last_reply(s: &State) -> String {
+    s.agent_bar.conversation.turns.last().unwrap().reply.clone()
+}
+
+fn session_ids(s: &State) -> Vec<u64> {
+    s.agents.sessions.iter().map(|known| known.0).collect()
+}
+
+#[test]
+fn a_second_message_goes_to_the_same_agent_process_and_the_same_attach_session() {
+    let (mut s, dir) = with_bar("warm");
+    ask(&mut s, "how many parts");
+    until(&mut s, "the first answer", |s| s.agent_bar.running.is_none());
+    let first = last_reply(&s);
+    let process = first.split("[process ").nth(1).and_then(|rest| rest.split(',').next()).unwrap_or_default().to_owned();
+    assert!(!process.is_empty() && first.ends_with("turn 1]"), "{first}");
+    assert!(s.agent_bar.warm.is_some() && s.agent_bar.running.is_none());
+    let attached = session_ids(&s);
+    assert_eq!(attached.len(), 1, "the agent joined once: {attached:?}");
+    ask(&mut s, "how many parts again");
+    until(&mut s, "the second answer", |s| s.agent_bar.running.is_none());
+    assert!(last_reply(&s).ends_with(&format!("[process {process}, turn 2]")), "{}", last_reply(&s));
+    assert_eq!(session_ids(&s), attached, "one attach session served both messages");
+    assert_eq!(s.agent_bar.conversation.turns.iter().map(|turn| turn.outcome.clone()).collect::<Vec<_>>(), [Outcome::Answered, Outcome::Answered]);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_new_conversation_or_another_project_does_not_reuse_the_warm_agent() {
+    let (mut s, dir) = with_bar("warm-new");
+    ask(&mut s, "how many parts");
+    until(&mut s, "the first answer", |s| s.agent_bar.running.is_none());
+    new_conversation(&mut s);
+    assert!(s.agent_bar.warm.is_none(), "a new conversation starts a new agent");
+    ask(&mut s, "how many parts");
+    until(&mut s, "the answer", |s| s.agent_bar.running.is_none());
+    assert!(last_reply(&s).ends_with("turn 1]"), "{}", last_reply(&s));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+fn python() -> &'static str {
+    if cfg!(windows) { "python" } else { "python3" }
+}
+
+#[test]
+fn an_agent_left_idle_closes_its_own_input_and_exits_but_a_busy_one_is_left_alone() {
+    let dir = crate::test_ref::scratch("idle-agent");
+    let script = dir.join("agent.py");
+    std::fs::write(&script, "import sys, time\nfor line in sys.stdin:\n    if 'slow' in line:\n        time.sleep(2.5)\n    print('{\"type\":\"result\",\"result\":\"ok\"}', flush=True)\n").unwrap();
+    let launch = agents::Launch { program: PathBuf::from(python()), args: vec![script.display().to_string()], env: std::env::vars().collect(), stdin: "first\n".into(), files: Vec::new(), keep: Some(Duration::from_millis(1000)) };
+    let mut process = run::Process::start(&launch, &dir, None).unwrap();
+    let wait = |process: &mut run::Process, done: &dyn Fn(&mut run::Process) -> bool| {
+        let started = Instant::now();
+        while !done(process) {
+            assert!(started.elapsed() < Duration::from_secs(20), "timed out");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    wait(&mut process, &|process| process.said.recv_timeout(Duration::from_millis(20)).is_ok_and(|said| said == Said::Reply("ok".into())));
+    process.send("slow\n".into()).unwrap();
+    std::thread::sleep(Duration::from_millis(1800));
+    assert!(matches!(process.ended(), run::Ended::Running), "a turn in progress is never closed for idling");
+    wait(&mut process, &|process| process.said.recv_timeout(Duration::from_millis(20)).is_ok_and(|said| said == Said::Reply("ok".into())));
+    wait(&mut process, &|process| matches!(process.ended(), run::Ended::Finished { .. }));
+    assert!(process.send("again\n".into()).is_err(), "a closed agent takes no more messages");
+    std::fs::remove_dir_all(dir).unwrap();
 }

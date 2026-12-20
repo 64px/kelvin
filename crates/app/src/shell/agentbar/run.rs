@@ -1,9 +1,11 @@
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::{Duration, Instant};
 
 use rune::Waker;
 use serde_json::Value;
@@ -11,12 +13,15 @@ use serde_json::Value;
 use super::agents::{Launch, session_id_ok};
 
 const KEPT_ERRORS: usize = 6;
+pub const WARM_FOR: Duration = Duration::from_secs(300);
+const WATCH_EVERY: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Said {
     Session(String),
     Reply(String),
     Note(String),
+    Done,
 }
 
 pub fn read_line(line: &str) -> Vec<Said> {
@@ -39,6 +44,7 @@ pub fn read_line(line: &str) -> Vec<Said> {
             if let Some(text) = event.get("result").and_then(Value::as_str) {
                 said.push(Said::Reply(text.to_owned()));
             }
+            said.push(Said::Done);
         }
         "assistant" => {
             let blocks = event.pointer("/message/content").and_then(Value::as_array).into_iter().flatten();
@@ -68,6 +74,39 @@ pub struct Process {
     job: Option<Job>,
     pub said: Receiver<Said>,
     errors: Arc<Mutex<VecDeque<String>>>,
+    turns: Option<Arc<Turns>>,
+}
+
+struct Turns {
+    stdin: Mutex<Option<ChildStdin>>,
+    busy: AtomicBool,
+    since: Mutex<Instant>,
+}
+
+impl Turns {
+    fn write(self: &Arc<Self>, line: String) -> std::io::Result<()> {
+        if self.stdin.lock().unwrap_or_else(PoisonError::into_inner).is_none() {
+            return Err(std::io::ErrorKind::BrokenPipe.into());
+        }
+        self.busy.store(true, Ordering::SeqCst);
+        *self.since.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
+        let turns = self.clone();
+        std::thread::Builder::new().name("kelvin-agent-prompt".into()).spawn(move || {
+            if let Some(stdin) = turns.stdin.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+                let _ = stdin.write_all(line.as_bytes()).and_then(|()| stdin.flush());
+            }
+        })?;
+        Ok(())
+    }
+
+    fn close_when_idle(this: &Weak<Self>, after: Duration) -> bool {
+        let Some(turns) = this.upgrade() else { return false };
+        if turns.busy.load(Ordering::SeqCst) || turns.since.lock().unwrap_or_else(PoisonError::into_inner).elapsed() < after {
+            return true;
+        }
+        turns.stdin.lock().unwrap_or_else(PoisonError::into_inner).take();
+        false
+    }
 }
 
 pub enum Ended {
@@ -75,13 +114,17 @@ pub enum Ended {
     Finished { ok: bool, last_error: Option<String> },
 }
 
-fn spawn_reader(stream: impl std::io::Read + Send + 'static, send: Option<Sender<Said>>, errors: Arc<Mutex<VecDeque<String>>>, waker: Option<Waker>) -> std::io::Result<()> {
+fn spawn_reader(stream: impl std::io::Read + Send + 'static, send: Option<Sender<Said>>, errors: Arc<Mutex<VecDeque<String>>>, waker: Option<Waker>, turns: Option<Arc<Turns>>) -> std::io::Result<()> {
     std::thread::Builder::new().name("kelvin-agent-output".into()).spawn(move || {
         for line in BufReader::new(stream).lines() {
             let Ok(line) = line else { break };
             match &send {
                 Some(send) => {
                     for said in read_line(&line) {
+                        if said == Said::Done && let Some(turns) = &turns {
+                            *turns.since.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
+                            turns.busy.store(false, Ordering::SeqCst);
+                        }
                         if send.send(said).is_err() {
                             return;
                         }
@@ -122,20 +165,39 @@ impl Process {
         #[cfg(windows)]
         let job = Job::holding(&child);
         let mut stdin = child.stdin.take().expect("stdin is piped");
-        let prompt = launch.stdin.clone();
-        if let Err(error) = std::thread::Builder::new().name("kelvin-agent-prompt".into()).spawn(move || {
-            let _ = stdin.write_all(prompt.as_bytes());
-        }) {
+        let turns = launch.keep.map(|idle| (idle, Arc::new(Turns { stdin: Mutex::new(None), busy: AtomicBool::new(false), since: Mutex::new(Instant::now()) })));
+        let sent = match &turns {
+            Some((idle, turns)) => {
+                *turns.stdin.lock().unwrap_or_else(PoisonError::into_inner) = Some(stdin);
+                let watched = Arc::downgrade(turns);
+                turns.write(launch.stdin.clone()).and_then(|()| {
+                    let idle = *idle;
+                    std::thread::Builder::new().name("kelvin-agent-idle".into()).spawn(move || {
+                        while Turns::close_when_idle(&watched, idle) {
+                            std::thread::sleep(WATCH_EVERY.min(idle / 2));
+                        }
+                    })?;
+                    Ok(())
+                })
+            }
+            None => {
+                let prompt = launch.stdin.clone();
+                std::thread::Builder::new().name("kelvin-agent-prompt".into()).spawn(move || {
+                    let _ = stdin.write_all(prompt.as_bytes());
+                }).map(|_| ())
+            }
+        };
+        if let Err(error) = sent {
             let _ = child.kill();
             return Err(error);
         }
         let (send, said) = channel();
         let errors = Arc::new(Mutex::new(VecDeque::new()));
-        if let Err(error) = spawn_reader(child.stdout.take().expect("stdout is piped"), Some(send), errors.clone(), waker.clone()) {
+        if let Err(error) = spawn_reader(child.stdout.take().expect("stdout is piped"), Some(send), errors.clone(), waker.clone(), turns.as_ref().map(|(_, turns)| turns.clone())) {
             let _ = child.kill();
             return Err(error);
         }
-        if let Err(error) = spawn_reader(child.stderr.take().expect("stderr is piped"), None, errors.clone(), waker) {
+        if let Err(error) = spawn_reader(child.stderr.take().expect("stderr is piped"), None, errors.clone(), waker, None) {
             let _ = child.kill();
             return Err(error);
         }
@@ -145,7 +207,18 @@ impl Process {
             job,
             said,
             errors,
+            turns: turns.map(|(_, turns)| turns),
         })
+    }
+
+    pub fn warm(&self) -> bool {
+        self.turns.is_some()
+    }
+
+    pub fn send(&self, line: String) -> std::io::Result<()> {
+        let turns = self.turns.as_ref().ok_or(std::io::ErrorKind::Unsupported)?;
+        while self.said.try_recv().is_ok() {}
+        turns.write(line)
     }
 
     pub fn ended(&mut self) -> Ended {

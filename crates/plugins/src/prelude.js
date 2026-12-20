@@ -1002,6 +1002,7 @@
     },
     tryCopper: (request) => call("try_copper", request ?? {}),
     checkpoint: (name) => call("checkpoint", { name }),
+    intent: (patch) => call("intent", patch ?? {}),
     changes: (since) => call("changes", since === undefined || since === "disk" ? {} : { since }),
     brief: (summary, details) => {
       if (summary === undefined || details === undefined) throw bad("kelvin.brief", "give a summary and details", "return kelvin.brief(rows.length, rows)");

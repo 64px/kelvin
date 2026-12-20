@@ -602,6 +602,10 @@ impl Host<'_> {
                 let may_start = !self.state.for_agent();
                 export::blender(self.engine, &self.state.reach, may_start, &mut self.state.outputs, args)
             }
+            "intent" => {
+                permissions.require(if args.as_object().is_some_and(|fields| !fields.is_empty()) { Permission::FilesWrite } else { Permission::FilesRead }, "kelvin.intent")?;
+                crate::intent::run(self.engine, &self.state.reach, &mut self.state.outputs, args)
+            }
             "commands" => Ok(self.commands(args["filter"].as_str().unwrap_or_default())),
             "help" => help(args["name"].as_str().unwrap_or_default(), self.state),
             "outline" => self.outline(),

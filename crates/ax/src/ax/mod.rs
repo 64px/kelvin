@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 pub use clients::{Client, Link, Machine, Os, Seen, find_program, search_dirs, survey};
 pub use install::{Preview, connect, disconnect, preview};
 pub use picture::{Drawing, Framed, MarkDraw, MarkKind, Picture, RenderArgs, Views};
+use picture::Look;
 use reply::trimmed;
 pub use reply::{Format, Out, Syntax, format_of, parse, syntax_of};
 pub use session_help::session_search;
@@ -196,9 +197,17 @@ pub fn open(mut args: Value, syntax: Syntax) -> Result<(Engine, Reply), String> 
         .map_err(|error| out.error(&AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "pass the path of a .kicad_pro, .kicad_sch or .kicad_pcb file")))?;
     let ax = engine.ax();
     ax.prepare_check();
-    let summary = ax.summary();
+    let mut summary = ax.summary();
+    shown_intent(&engine, &mut summary);
     let text = out.text(&summary, &[]);
     Ok((engine, Reply::text(text)))
+}
+
+fn shown_intent(engine: &Engine, summary: &mut facade::Summary) {
+    let dir = &engine.design().dir;
+    if !dir.as_os_str().is_empty() {
+        kelvin_plugins::intent::shown(dir, summary);
+    }
 }
 
 pub fn create_project(mut args: Value, syntax: Syntax) -> Result<(Engine, Reply), String> {
@@ -267,7 +276,8 @@ fn summary(engine: &Engine, args: Value, out: Out) -> Result<Reply, AxError> {
             Ok(Reply::text(out.text(&facts, &out.hints(&next, |_| false))))
         }
         None => {
-            let summary = ax.summary();
+            let mut summary = ax.summary();
+            shown_intent(engine, &mut summary);
             Ok(Reply::text(out.text(&summary, &out.hints(&summary.next, |_| false))))
         }
     }
@@ -299,6 +309,8 @@ fn check(engine: &Engine, args: Value, out: Out) -> Result<Started, AxError> {
         let mut report = job.run();
         if out.syntax == Syntax::Shell {
             shell_render_hints(&pages, &mut report);
+        } else if out.format == Format::Toon {
+            report.took_ms = None;
         }
         let next = out.hints(&report.next, |hint| hint.tool == "check" && hint.args.iter().any(|(name, _)| *name == "box"));
         Ok(Reply::text(out.text(&report, &next)))
@@ -340,9 +352,15 @@ fn render(engine: &Engine, views: &mut Views, args: Value, out: Out) -> Result<S
     if args.changes {
         return render_changes(engine, out, args.long_side()?);
     }
-    if let Some(look) = args.text_look() {
-        let spatial = engine.ax().spatial(&look)?;
-        return Ok(Started::done(Reply::text(out.text(&spatial, &[]))));
+    if let Some((look, area)) = args.text_look() {
+        let text = match look {
+            Look::Text => out.text(&engine.ax().spatial(&area)?, &[]),
+            Look::Grid => {
+                let grid = engine.ax().grid(&area)?;
+                if out.format == Format::Json { out.text(&grid, &[]) } else { grid.text() }
+            }
+        };
+        return Ok(Started::done(Reply::text(text)));
     }
     let reply = move |(picture, png): (Picture, Vec<u8>)| Reply { text: out.text(&picture, &[]), images: if png.is_empty() { Vec::new() } else { vec![png] } };
     Ok(match picture::start(engine, views, args)? {
