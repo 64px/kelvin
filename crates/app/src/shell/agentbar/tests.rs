@@ -807,8 +807,8 @@ fn python() -> &'static str {
 fn an_agent_left_idle_closes_its_own_input_and_exits_but_a_busy_one_is_left_alone() {
     let dir = crate::test_ref::scratch("idle-agent");
     let script = dir.join("agent.py");
-    std::fs::write(&script, "import sys, time\nfor line in sys.stdin:\n    if 'slow' in line:\n        time.sleep(2.5)\n    print('{\"type\":\"result\",\"result\":\"ok\"}', flush=True)\n").unwrap();
-    let launch = agents::Launch { program: PathBuf::from(python()), args: vec![script.display().to_string()], env: std::env::vars().collect(), stdin: "first\n".into(), files: Vec::new(), keep: Some(Duration::from_millis(1000)) };
+    std::fs::write(&script, "import sys, time\nfor line in sys.stdin:\n    if 'slow' in line:\n        time.sleep(1.5)\n    print('{\"type\":\"result\",\"result\":\"ok\"}', flush=True)\n").unwrap();
+    let launch = agents::Launch { program: PathBuf::from(python()), args: vec![script.display().to_string()], env: std::env::vars().collect(), stdin: "first\n".into(), files: Vec::new(), keep: Some(Duration::from_millis(700)) };
     let mut process = run::Process::start(&launch, &dir, None).unwrap();
     let wait = |process: &mut run::Process, done: &dyn Fn(&mut run::Process) -> bool| {
         let started = Instant::now();
@@ -819,7 +819,7 @@ fn an_agent_left_idle_closes_its_own_input_and_exits_but_a_busy_one_is_left_alon
     };
     wait(&mut process, &|process| process.said.recv_timeout(Duration::from_millis(20)).is_ok_and(|said| said == Said::Reply("ok".into())));
     process.send("slow\n".into()).unwrap();
-    std::thread::sleep(Duration::from_millis(1800));
+    std::thread::sleep(Duration::from_millis(900));
     assert!(matches!(process.ended(), run::Ended::Running), "a turn in progress is never closed for idling");
     wait(&mut process, &|process| process.said.recv_timeout(Duration::from_millis(20)).is_ok_and(|said| said == Said::Reply("ok".into())));
     process.send("more\n".into()).expect("a turn that outlasted the idle limit did not close the input");
