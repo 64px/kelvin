@@ -83,6 +83,7 @@ pub struct Zone {
     pub hatch_pitch: i32,
     pub priority: u32,
     pub teardrop_type: TeardropType,
+    pub t_junction: bool,
     pub pad_connection: ZoneConnection,
     pub clearance: i32,
     pub min_thickness: i32,
@@ -135,6 +136,7 @@ impl Zone {
             hatch_pitch: mm_to_iu(0.5),
             priority: 0,
             teardrop_type: TeardropType::None,
+            t_junction: false,
             pad_connection: ZoneConnection::Thermal,
             clearance: mm_to_iu(0.5),
             min_thickness,
@@ -204,6 +206,10 @@ impl Zone {
 
     pub fn is_teardrop_area(&self) -> bool {
         self.teardrop_type != TeardropType::None
+    }
+
+    pub fn is_track_keepout(&self) -> bool {
+        self.is_rule_area && self.do_not_allow_tracks && !self.is_teardrop_area()
     }
 }
 

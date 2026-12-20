@@ -5,7 +5,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::pcb::board::Board;
-use crate::pcb::design_settings::BoardDesignSettings;
+use crate::pcb::design_settings::{curved_edges_of, BoardDesignSettings, T_JUNCTION_KEY};
 use crate::pcb::units::mm_to_iu;
 use crate::project::project_file::ProjectFile;
 
@@ -16,7 +16,9 @@ use super::super::CommandError;
 use super::{DESIGN_SETTINGS, mm, refuse_unknown};
 
 pub const TEARDROP_TARGETS: [(&str, &str); 3] = [("round", "td_round_shape"), ("rect", "td_rect_shape"), ("track", "td_track_end")];
+const T_JUNCTION_OPTION: &str = "td_ontjunction";
 const TEARDROP_FIELDS: [&str; 8] = ["max_length", "max_width", "length_ratio", "width_ratio", "width_to_size_filter_ratio", "curved_edges", "allow_two_tracks", "prefer_zone_connection"];
+const T_JUNCTION_FIELDS: [&str; 9] = ["max_length", "max_width", "length_ratio", "width_ratio", "width_to_size_filter_ratio", "curved_edges", "allow_two_tracks", "prefer_zone_connection", "enabled"];
 const MEANDER_FIELDS: [&str; 6] = ["min_amplitude", "max_amplitude", "spacing", "corner_style", "corner_radius_percentage", "single_sided"];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -30,6 +32,12 @@ struct Teardrop {
     curved_edges: bool,
     allow_two_tracks: bool,
     on_pads_in_zones: bool,
+}
+
+impl Teardrop {
+    fn t_junction() -> Teardrop {
+        Teardrop { max_length: 2_000_000, max_width: 6_000_000, length_ratio: 1.0, width_ratio: 3.0, filter_ratio: 1.0, curved_edges: true, ..Teardrop::default() }
+    }
 }
 
 impl Default for Teardrop {
@@ -51,6 +59,8 @@ impl Default for Teardrop {
 struct Teardrops {
     options: [(&'static str, bool); 5],
     targets: [Teardrop; 3],
+    t_junction: Option<Teardrop>,
+    t_junction_option: Option<bool>,
 }
 
 fn iu_of(value: &Value) -> Option<i64> {
@@ -61,6 +71,8 @@ fn load_teardrops(file: &ProjectFile) -> Teardrops {
     let mut list = Teardrops {
         options: [("td_onvia", true), ("td_onpthpad", true), ("td_onsmdpad", true), ("td_ontrackend", false), ("td_onroundshapesonly", false)],
         targets: [Teardrop::default(); 3],
+        t_junction: None,
+        t_junction_option: None,
     };
     let entries = |key: &str| match file.get(&format!("{DESIGN_SETTINGS}.{key}")) {
         Some(Value::Array(entries)) => entries.iter().filter_map(Value::as_object).filter(|entry| !entry.is_empty()).cloned().collect(),
@@ -76,8 +88,8 @@ fn load_teardrops(file: &ProjectFile) -> Teardrops {
             if let Some(value) = entry.get("td_allow_use_two_tracks").and_then(Value::as_bool) {
                 target.allow_two_tracks = value;
             }
-            if entry.get("td_curve_segcount").and_then(Value::as_i64).is_some_and(|count| count > 0) {
-                target.curved_edges = true;
+            if let Some(curved) = entry.get("td_curve_segcount").and_then(curved_edges_of) {
+                target.curved_edges = curved;
             }
             if let Some(value) = entry.get("td_on_pad_in_zone").and_then(Value::as_bool) {
                 target.on_pads_in_zones = value;
@@ -87,57 +99,73 @@ fn load_teardrops(file: &ProjectFile) -> Teardrops {
     for entry in entries("teardrop_parameters") {
         let Some(name) = entry.get("td_target_name").and_then(Value::as_str) else { continue };
         let Some(index) = TEARDROP_TARGETS.iter().position(|(_, canonical)| *canonical == name) else { continue };
-        let target = &mut list.targets[index];
-        if let Some(value) = entry.get("td_enabled").and_then(Value::as_bool) {
-            target.enabled = value;
-        }
-        if let Some(value) = entry.get("td_maxlen").and_then(iu_of) {
-            target.max_length = value;
-        }
-        if let Some(value) = entry.get("td_maxheight").and_then(iu_of) {
-            target.max_width = value;
-        }
-        if let Some(value) = entry.get("td_length_ratio").and_then(Value::as_f64) {
-            target.length_ratio = value;
-        }
-        if let Some(value) = entry.get("td_height_ratio").and_then(Value::as_f64) {
-            target.width_ratio = value;
-        }
-        if entry.get("td_curve_segcount").and_then(Value::as_i64).is_some_and(|count| count > 0) {
-            target.curved_edges = true;
-        }
-        if let Some(value) = entry.get("td_width_to_size_filter_ratio").and_then(Value::as_f64) {
-            target.filter_ratio = value;
-        }
-        if let Some(value) = entry.get("td_allow_use_two_tracks").and_then(Value::as_bool) {
-            target.allow_two_tracks = value;
-        }
-        if let Some(value) = entry.get("td_on_pad_in_zone").and_then(Value::as_bool) {
-            target.on_pads_in_zones = value;
-        }
+        read_entry(&mut list.targets[index], &entry);
+    }
+    if let Some(Value::Object(entry)) = file.get(&format!("{DESIGN_SETTINGS}.{T_JUNCTION_KEY}")) {
+        let mut target = Teardrop::t_junction();
+        read_entry(&mut target, entry);
+        list.t_junction = Some(target);
+        list.t_junction_option = entry.get(T_JUNCTION_OPTION).and_then(Value::as_bool);
     }
     list
+}
+
+fn read_entry(target: &mut Teardrop, entry: &Map<String, Value>) {
+    if let Some(value) = entry.get("td_enabled").and_then(Value::as_bool) {
+        target.enabled = value;
+    }
+    if let Some(value) = entry.get("td_maxlen").and_then(iu_of) {
+        target.max_length = value;
+    }
+    if let Some(value) = entry.get("td_maxheight").and_then(iu_of) {
+        target.max_width = value;
+    }
+    if let Some(value) = entry.get("td_length_ratio").and_then(Value::as_f64) {
+        target.length_ratio = value;
+    }
+    if let Some(value) = entry.get("td_height_ratio").and_then(Value::as_f64) {
+        target.width_ratio = value;
+    }
+    if let Some(curved) = entry.get("td_curve_segcount").and_then(curved_edges_of) {
+        target.curved_edges = curved;
+    }
+    if let Some(value) = entry.get("td_width_to_size_filter_ratio").and_then(Value::as_f64) {
+        target.filter_ratio = value;
+    }
+    if let Some(value) = entry.get("td_allow_use_two_tracks").and_then(Value::as_bool) {
+        target.allow_two_tracks = value;
+    }
+    if let Some(value) = entry.get("td_on_pad_in_zone").and_then(Value::as_bool) {
+        target.on_pads_in_zones = value;
+    }
 }
 
 pub fn read_teardrops(file: &ProjectFile) -> Value {
     let list = load_teardrops(file);
     let mut out = Map::new();
     for ((name, _), target) in TEARDROP_TARGETS.iter().zip(&list.targets) {
-        let mut entry = json!({
-            "max_length": target.max_length,
-            "max_width": target.max_width,
-            "length_ratio": target.length_ratio,
-            "width_ratio": target.width_ratio,
-            "width_to_size_filter_ratio": target.filter_ratio,
-            "curved_edges": target.curved_edges,
-            "allow_two_tracks": target.allow_two_tracks,
-        });
+        let mut entry = target_json(target);
         if *name != "track" {
             entry["prefer_zone_connection"] = json!(!target.on_pads_in_zones);
         }
         out.insert((*name).to_string(), entry);
     }
+    let mut t_junction = target_json(&list.t_junction.unwrap_or_else(Teardrop::t_junction));
+    t_junction["enabled"] = json!(list.t_junction.is_some_and(|target| target.enabled));
+    out.insert("t_junction".to_string(), t_junction);
     Value::Object(out)
+}
+
+fn target_json(target: &Teardrop) -> Value {
+    json!({
+        "max_length": target.max_length,
+        "max_width": target.max_width,
+        "length_ratio": target.length_ratio,
+        "width_ratio": target.width_ratio,
+        "width_to_size_filter_ratio": target.filter_ratio,
+        "curved_edges": target.curved_edges,
+        "allow_two_tracks": target.allow_two_tracks,
+    })
 }
 
 pub const TEARDROPS: CommandDef = CommandDef {
@@ -152,6 +180,7 @@ pub const TEARDROPS: CommandDef = CommandDef {
         ArgDef::new("round", ArgKind::Json, "Object for round pads and vias: max_length, max_width (integer nm); length_ratio, width_ratio, width_to_size_filter_ratio (fractions); curved_edges, allow_two_tracks, prefer_zone_connection (true or false). Omitted or null keeps all; each omitted field is kept. Example: {\"max_length\":1000000,\"length_ratio\":0.5}."),
         ArgDef::new("rect", ArgKind::Json, "Object for rectangular pads, with the fields of round. Omitted object or field is kept. Example: {\"curved_edges\":true}."),
         ArgDef::new("track", ArgKind::Json, "Object for track-to-track joints, with the fields of round; prefer_zone_connection is ignored. Omitted object or field is kept. Example: {\"max_width\":2000000}."),
+        ArgDef::new("t_junction", ArgKind::Json, "Object for the fillets in the inside corners of a T-junction of tracks, with the fields of round and enabled (true or false); prefer_zone_connection is ignored. length_ratio is the length up the stem and width_ratio the span along the crossing track, as multiples of the crossing track width (defaults 1 and 3). width_to_size_filter_ratio is the widest stem as a multiple of the crossing track width. Omitted object or field is kept. Example: {\"enabled\":true}."),
     ],
     kicad_actions: &[],
     run: teardrops_set,
@@ -187,36 +216,50 @@ fn object<'a>(args: &'a Args, name: &str, known: &[&str]) -> Result<Option<&'a M
     }
 }
 
+fn apply_given(target: &mut Teardrop, given: &Map<String, Value>, name: &str, prefer_zone_connection: bool) -> Result<(), CommandError> {
+    if let Some(value) = length(given, name, "max_length")? {
+        target.max_length = value;
+    }
+    if let Some(value) = length(given, name, "max_width")? {
+        target.max_width = value;
+    }
+    if let Some(value) = number(given, name, "length_ratio")? {
+        target.length_ratio = value;
+    }
+    if let Some(value) = number(given, name, "width_ratio")? {
+        target.width_ratio = value;
+    }
+    if let Some(value) = number(given, name, "width_to_size_filter_ratio")? {
+        target.filter_ratio = value;
+    }
+    if let Some(value) = flag(given, name, "curved_edges")? {
+        target.curved_edges = value;
+    }
+    if let Some(value) = flag(given, name, "allow_two_tracks")? {
+        target.allow_two_tracks = value;
+    }
+    if prefer_zone_connection
+        && let Some(value) = flag(given, name, "prefer_zone_connection")?
+    {
+        target.on_pads_in_zones = !value;
+    }
+    Ok(())
+}
+
 fn teardrops_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let mut list = load_teardrops(commit.project_file()?);
     for ((name, _), target) in TEARDROP_TARGETS.iter().zip(&mut list.targets) {
         let Some(given) = object(args, name, &TEARDROP_FIELDS)? else { continue };
-        if let Some(value) = length(given, name, "max_length")? {
-            target.max_length = value;
+        apply_given(target, given, name, *name != "track")?;
+    }
+    if let Some(given) = object(args, "t_junction", &T_JUNCTION_FIELDS)? {
+        let kept = list.t_junction;
+        let mut target = kept.unwrap_or_else(Teardrop::t_junction);
+        apply_given(&mut target, given, "t_junction", false)?;
+        if let Some(value) = flag(given, "t_junction", "enabled")? {
+            target.enabled = value;
         }
-        if let Some(value) = length(given, name, "max_width")? {
-            target.max_width = value;
-        }
-        if let Some(value) = number(given, name, "length_ratio")? {
-            target.length_ratio = value;
-        }
-        if let Some(value) = number(given, name, "width_ratio")? {
-            target.width_ratio = value;
-        }
-        if let Some(value) = number(given, name, "width_to_size_filter_ratio")? {
-            target.filter_ratio = value;
-        }
-        if let Some(value) = flag(given, name, "curved_edges")? {
-            target.curved_edges = value;
-        }
-        if let Some(value) = flag(given, name, "allow_two_tracks")? {
-            target.allow_two_tracks = value;
-        }
-        if *name != "track"
-            && let Some(value) = flag(given, name, "prefer_zone_connection")?
-        {
-            target.on_pads_in_zones = !value;
-        }
+        list.t_junction = (kept.is_some() || target != Teardrop::t_junction()).then_some(target);
     }
     commit.edit_project(|file| {
         store_teardrops(file, &list);
@@ -224,28 +267,55 @@ fn teardrops_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     })
 }
 
+fn target_entry(target: &Teardrop) -> Map<String, Value> {
+    let Value::Object(entry) = json!({
+        "td_enabled": target.enabled,
+        "td_maxlen": mm(target.max_length),
+        "td_maxheight": mm(target.max_width),
+        "td_length_ratio": target.length_ratio,
+        "td_height_ratio": target.width_ratio,
+        "td_curve_segcount": if target.curved_edges { 1 } else { 0 },
+        "td_width_to_size_filter_ratio": target.filter_ratio,
+        "td_allow_use_two_tracks": target.allow_two_tracks,
+        "td_on_pad_in_zone": target.on_pads_in_zones,
+    }) else { unreachable!("a json object literal is an object") };
+    entry
+}
+
 fn store_teardrops(file: &mut ProjectFile, list: &Teardrops) {
+    let original = load_teardrops(file);
     let options: Map<String, Value> = list.options.iter().map(|(key, value)| ((*key).to_string(), json!(value))).collect();
     let parameters: Vec<Value> = TEARDROP_TARGETS
         .iter()
         .zip(&list.targets)
         .map(|((_, canonical), target)| {
-            json!({
-                "td_target_name": canonical,
-                "td_enabled": target.enabled,
-                "td_maxlen": mm(target.max_length),
-                "td_maxheight": mm(target.max_width),
-                "td_length_ratio": target.length_ratio,
-                "td_height_ratio": target.width_ratio,
-                "td_curve_segcount": if target.curved_edges { 1 } else { 0 },
-                "td_width_to_size_filter_ratio": target.filter_ratio,
-                "td_allow_use_two_tracks": target.allow_two_tracks,
-                "td_on_pad_in_zone": target.on_pads_in_zones,
-            })
+            let mut entry = target_entry(target);
+            entry.insert("td_target_name".to_string(), json!(canonical));
+            Value::Object(entry)
         })
         .collect();
     file.set(&format!("{DESIGN_SETTINGS}.teardrop_options"), json!([options]));
     file.set(&format!("{DESIGN_SETTINGS}.teardrop_parameters"), Value::Array(parameters));
+    let t_junction_path = format!("{DESIGN_SETTINGS}.{T_JUNCTION_KEY}");
+    if list.t_junction == original.t_junction && list.t_junction_option == original.t_junction_option {
+        return;
+    }
+    if let Some(target) = &list.t_junction {
+        let base = target_entry(&original.t_junction.unwrap_or_else(Teardrop::t_junction));
+        let mut object = match file.get(&t_junction_path) {
+            Some(Value::Object(existing)) => existing.clone(),
+            _ => Map::new(),
+        };
+        for (key, value) in target_entry(target) {
+            if base.get(&key) != Some(&value) {
+                object.insert(key, value);
+            }
+        }
+        if let Some(value) = list.t_junction_option.filter(|_| list.t_junction_option != original.t_junction_option) {
+            object.insert(T_JUNCTION_OPTION.to_string(), json!(value));
+        }
+        file.set(&t_junction_path, Value::Object(object));
+    }
 }
 
 pub struct GlobalTargets {
@@ -254,15 +324,24 @@ pub struct GlobalTargets {
     pub smd_pads: bool,
     pub track_to_track: bool,
     pub round_shapes_only: bool,
+    pub t_junction: bool,
 }
 
 pub fn global_targets(file: &ProjectFile) -> GlobalTargets {
-    let [vias, pth_pads, smd_pads, track_to_track, round_shapes_only] = load_teardrops(file).options.map(|(_, on)| on);
-    GlobalTargets { vias, pth_pads, smd_pads, track_to_track, round_shapes_only }
+    let list = load_teardrops(file);
+    let [vias, pth_pads, smd_pads, track_to_track, round_shapes_only] = list.options.map(|(_, on)| on);
+    GlobalTargets { vias, pth_pads, smd_pads, track_to_track, round_shapes_only, t_junction: list.t_junction_option.unwrap_or(false) }
 }
 
-pub fn set_global_targets(file: &mut ProjectFile, targets: &GlobalTargets, track_enabled: Option<bool>) {
+pub fn set_global_targets(file: &mut ProjectFile, targets: &GlobalTargets, track_enabled: Option<bool>, t_junction_enabled: Option<bool>) {
     let mut list = load_teardrops(file);
+    if targets.t_junction || list.t_junction_option.is_some() {
+        list.t_junction.get_or_insert_with(Teardrop::t_junction);
+        list.t_junction_option = Some(targets.t_junction);
+    }
+    if let Some(enabled) = t_junction_enabled.filter(|&enabled| enabled || list.t_junction.is_some()) {
+        list.t_junction.get_or_insert_with(Teardrop::t_junction).enabled = enabled;
+    }
     list.options = [("td_onvia", targets.vias), ("td_onpthpad", targets.pth_pads), ("td_onsmdpad", targets.smd_pads), ("td_ontrackend", targets.track_to_track), ("td_onroundshapesonly", targets.round_shapes_only)];
     if let Some(enabled) = track_enabled {
         list.targets[2].enabled = enabled;

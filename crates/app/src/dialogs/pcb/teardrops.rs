@@ -28,7 +28,7 @@ const fn value(name: &'static str, kind: ArgKind, hint: &'static str, label: &'s
     Control::new(ArgDef::new(name, kind, hint), label, "Specified Values").help(KEEP)
 }
 
-static CONTROLS: [Control; 19] = [
+static CONTROLS: [Control; 20] = [
     Control::new(ArgDef::new("action", ArgKind::Text, "").values(&["add", "specified", "remove", "remove_all"]).default("\"add\""), "", "Action")
         .choices(&["Add teardrops with default values for shape", "Add teardrops with specified values", "Remove teardrops", "Remove all teardrops"])
         .help("With existing teardrops only, the first two change existing teardrops and add none. Remove all ignores the filters. The defaults are on the Teardrops page of Board Setup."),
@@ -45,6 +45,8 @@ static CONTROLS: [Control; 19] = [
     target("smd_pads", "SMD pads"),
     Control::new(ArgDef::new("track_to_track", ArgKind::Bool, "").default("false"), "Track to track", "Scope")
         .help("Track-to-track teardrops follow the default values of Board Setup, so they take no specified values."),
+    Control::new(ArgDef::new("t_junctions", ArgKind::Bool, "").default("false"), "T-junctions (entire board)", "Scope")
+        .help("Filters do not apply to T-junctions. KiCad 10 removes these teardrops when it refills zones."),
     Control::new(ArgDef::new("net", ArgKind::Text, ""), "Filter items by net", "Filter Items").help("Type to narrow the list.").picker(Picker::Net("Any net")),
     Control::new(ArgDef::new("netclass", ArgKind::Text, ""), "Filter items by net class", "Filter Items").picker(Picker::NetClass("Any net class")),
     Control::new(ArgDef::new("layer", ArgKind::Text, ""), "Filter items by layer", "Filter Items").picker(Picker::Copper("Any layer")),
@@ -80,9 +82,10 @@ fn check(values: &Values) -> Option<(&'static str, String)> {
 }
 
 fn shown(values: &Values, name: &str) -> bool {
-    let specified = values.get("action").and_then(Value::as_str) == Some("specified");
+    let action = values.get("action").and_then(Value::as_str);
     match name {
-        "prefer_zone_connection" | "allow_two_tracks" | "width_to_size_filter_percent" | "length_percent" | "max_length" | "width_percent" | "max_width" | "curved_edges" => specified,
+        "t_junctions" => !matches!(action, Some("specified" | "remove_all")),
+        "prefer_zone_connection" | "allow_two_tracks" | "width_to_size_filter_percent" | "length_percent" | "max_length" | "width_percent" | "max_width" | "curved_edges" => action == Some("specified"),
         _ => true,
     }
 }
@@ -94,6 +97,7 @@ fn load(s: &State, form: &mut Form) {
     form.toggle("pth_pads", targets.pth_pads);
     form.toggle("smd_pads", targets.smd_pads);
     form.toggle("track_to_track", targets.track_to_track);
+    form.toggle("t_junctions", targets.t_junction);
     form.toggle("round_pads_only", targets.round_shapes_only);
 }
 

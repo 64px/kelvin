@@ -95,12 +95,13 @@ impl LoadedBoard {
         }
     }
 
-    fn fill_all_zones(&mut self, reporter: &mut Reporter) {
+    fn fill_all_zones(&mut self, reporter: &mut Reporter) -> Result<(), i32> {
         if !self.connected {
             build_connectivity(&mut self.board);
         }
-        self.connectivity = fill_all_zones(&mut self.board, &self.file.path, reporter);
+        self.connectivity = fill_all_zones(&mut self.board, &self.file.path, reporter)?;
         self.connected = true;
+        Ok(())
     }
 
     fn connect(&mut self) {
@@ -341,7 +342,9 @@ fn plot_svg(job: &ExportPcbSvg, mut loaded: DropLater<LoadedBoard>, reporter: &m
         return output_directory_failed(reporter);
     }
     if job.plot.check_zones_before_plot {
-        loaded.fill_all_zones(reporter);
+        if let Err(code) = loaded.fill_all_zones(reporter) {
+            return code;
+        }
     }
     let (layers, common_layers) = job_plot_layers(&job.plot, &loaded.board, reporter);
     if layers.is_empty() {
@@ -371,7 +374,9 @@ fn job_export_dxf(job: &ExportPcbDxf, text_mode: PlotTextMode, reporter: &mut Re
         return output_directory_failed(reporter);
     }
     if job.plot.check_zones_before_plot {
-        loaded.fill_all_zones(reporter);
+        if let Err(code) = loaded.fill_all_zones(reporter) {
+            return code;
+        }
     }
     let mut plot_opts = PlotParams::default();
     plot_job_to_plot_opts(&mut plot_opts, &PlotJob::Dxf(job), &layers, &common_layers, reporter);
@@ -411,7 +416,9 @@ fn job_export_pdf(job: &ExportPcbPdf, hidden_items: &[i32], reporter: &mut Repor
         return output_directory_failed(reporter);
     }
     if job.plot.check_zones_before_plot {
-        loaded.fill_all_zones(reporter);
+        if let Err(code) = loaded.fill_all_zones(reporter) {
+            return code;
+        }
     }
     let names = if plot_all_layers_one_file { PlotNames::from_overrides(&job.base) } else { PlotNames::default() };
     loaded.connect_for(&layers, &common_layers);
@@ -435,7 +442,9 @@ fn job_export_ps(job: &ExportPcbPs, reporter: &mut Reporter) -> i32 {
         return output_directory_failed(reporter);
     }
     if job.plot.check_zones_before_plot {
-        loaded.fill_all_zones(reporter);
+        if let Err(code) = loaded.fill_all_zones(reporter) {
+            return code;
+        }
     }
     let mut plot_opts = PlotParams::default();
     plot_job_to_plot_opts(&mut plot_opts, &PlotJob::Ps(job), &layers, &common_layers, reporter);
@@ -467,7 +476,9 @@ fn job_export_gerbers(job: &ExportPcbGerbers, reporter: &mut Reporter) -> i32 {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     if job.plot.check_zones_before_plot {
-        loaded.fill_all_zones(reporter);
+        if let Err(code) = loaded.fill_all_zones(reporter) {
+            return code;
+        }
     }
     let (plot_layer_sequence, plot_on_all_layers_sequence, verbatim_sequence, layers_to_plot) = {
         let board = &loaded.board;

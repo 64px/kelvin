@@ -423,6 +423,10 @@ fn job_export_drc(job: &PcbDrc, reporter: &mut Reporter) -> i32 {
 
     if job.refill_zones {
         let report = drc.refill_zones();
+        if let Some(message) = report.rules_refusal("The zones were not refilled") {
+            reporter.report(format!("{message}\n"), Severity::Error);
+            return ERR_EXCEPTION;
+        }
         if !report.refill_converged {
             reporter.report(refill_warning(MAX_REFILL_ITERATIONS), Severity::Warning);
         }

@@ -445,6 +445,9 @@ fn fill_indices(commit: &mut Commit, indices: &[u32]) -> Result<(), CommandError
         let rules = commit.design().rules_source();
         let progress = crate::progress_reporter::ProgressReporter::new(1);
         let report = crate::pcb::zone_fill::fill_board_zones_subset_with_progress(&mut filled, path, commit.project_file().ok(), indices, &progress, rules.text, &rules.name);
+        if let Some(message) = report.rules_refusal("the zones were not filled") {
+            return Err(CommandError::Refused(message));
+        }
         merge_filled(commit, &filled)?;
         if report.refill_converged {
             listed.retain(|zone| !report.refused.contains(zone));

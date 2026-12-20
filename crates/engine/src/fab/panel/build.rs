@@ -347,6 +347,9 @@ pub fn build(sources: &[Source], spec: &Spec, plan: &Plan, beside: &Path) -> Res
     }
     if spec.separation == Separation::Tabs && !plan.tabs.is_empty() && !board.zones.is_empty() {
         let report = crate::pcb::zone_fill::fill_zones_with_project(&mut board, beside, &project);
+        if let Some(message) = report.rules_refusal("the zones around the mouse bite holes were not refilled") {
+            return Err(FabError::Invalid(message));
+        }
         notes.push("copper zones are refilled around the mouse bite holes".to_string());
         notes.extend(report.refused.into_iter().map(crate::pcb::zone_fill::refused_zone_warning));
     }

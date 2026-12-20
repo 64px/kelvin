@@ -10,12 +10,14 @@ use crate::geom::shape_line_chain::Intersection;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::util::ki_round;
 use crate::geom::{V2, V2D};
-use crate::libeval::drc_rule::DrcConstraintType;
+use crate::libeval::drc_rule::{DrcConstraintType, Severity};
 
 use super::super::board::Board;
 use super::super::board_connected_item::ItemRef;
 use super::super::drc::describe::track_length;
+use super::super::drc::edge_clearance::{collect_edges, edge_constraint, edge_constraint_of_candidate, edge_shape};
 use super::super::drc::engine::DrcEngine;
+use super::super::drc::geometry::zone_outline_poly_set;
 use super::super::drc::rtree::DrcRtree;
 use super::super::expr::item::ItemId;
 use super::super::expr::ExprBoard;
@@ -27,7 +29,7 @@ use super::super::table::Table;
 use super::super::track::{BoardTrack, Track};
 use super::{is_point_on_ends, track_at, TdTrack, TeardropManager};
 
-fn idx_from_lay_net(layer: PcbLayerId, netcode: i32) -> i32 {
+pub(super) fn idx_from_lay_net(layer: PcbLayerId, netcode: i32) -> i32 {
     (netcode << 8) + (layer.0 & 0xFF)
 }
 
@@ -173,6 +175,70 @@ impl TeardropManager<'_> {
             }
         }
         self.copper_rtree = Some(tree);
+        self.gather_keepouts_and_edges(board, expr);
+    }
+
+    fn gather_keepouts_and_edges(&mut self, board: &Board, expr: &ExprBoard) {
+        let mut gather_keepout = |zone: &super::super::zone::Zone| {
+            if zone.is_track_keepout() {
+                let outline = zone_outline_poly_set(zone);
+                self.track_keepouts.push((zone.layers, outline.bbox(0), outline));
+            }
+        };
+        board.zones.iter().for_each(&mut gather_keepout);
+        board.footprints.iter().flat_map(|footprint| &footprint.zones).for_each(&mut gather_keepout);
+        self.edges = collect_edges(expr, self.max_error);
+        self.edge_shapes = self.edges.iter().map(|edge| edge_shape(expr, edge)).collect();
+        let worst = self.engine.query_worst_constraint(DrcConstraintType::EdgeClearance, false).map_or(0, |constraint| constraint.value.min());
+        self.edge_bound = worst.max(self.rules.design.copper_edge_clearance);
+    }
+
+    fn edge_clearance(&mut self, expr: &ExprBoard, source: u32, index: usize, teardrop: &ShapePolySet) -> Option<i32> {
+        let by_geometry = self.engine.has_geometry_dependent_rules;
+        if !by_geometry && let Some(&cached) = self.edge_clearance_cache.get(&(source, index)) {
+            return cached;
+        }
+        let item = ItemId::Track(source);
+        let constraint = if by_geometry {
+            edge_constraint_of_candidate(self.engine, expr, &self.edges[index], item, DrcConstraintType::EdgeClearance, Shape::PolySet(Box::new(teardrop.clone())))
+        } else {
+            edge_constraint(self.engine, expr, &self.edges[index], item, DrcConstraintType::EdgeClearance).0
+        };
+        let min = constraint.value.min();
+        let clearance = (constraint.severity(self.engine) != Severity::Ignore && min >= 0).then(|| 0.max(min - expr.drc_epsilon()));
+        if !by_geometry {
+            self.edge_clearance_cache.insert((source, index), clearance);
+        }
+        clearance
+    }
+
+    fn violates_keepout_or_edge(&mut self, expr: &ExprBoard, teardrop: &ShapePolySet, source: u32, layer: PcbLayerId) -> bool {
+        let reach = teardrop.bbox(0);
+        for (layers, bbox, outline) in &self.track_keepouts {
+            if !layers.contains(layer) || !bbox.intersects(&reach) {
+                continue;
+            }
+            let mut overlap = teardrop.clone();
+            overlap.boolean_intersection(outline);
+            if overlap.outline_count() > 0 && overlap.area() > 0.0 {
+                return true;
+            }
+        }
+        let mut within_any_clearance = reach;
+        within_any_clearance.inflate_by(self.edge_bound.saturating_add(1));
+        for index in 0..self.edges.len() {
+            if !within_any_clearance.intersects(&Shape::as_ref(&self.edge_shapes[index]).bbox(0)) {
+                continue;
+            }
+            let Some(clearance) = self.edge_clearance(expr, source, index, teardrop) else { continue };
+            let shape = &self.edge_shapes[index];
+            let mut near = reach;
+            near.inflate_by(clearance + 1);
+            if near.intersects(&Shape::as_ref(shape).bbox(0)) && ShapeRef::PolySet(teardrop).collide(&Shape::as_ref(shape), clearance, None, None) {
+                return true;
+            }
+        }
+        false
     }
 
     fn zone_connections(&mut self, zone: u32, layer: PcbLayerId) -> &Vec<BTreeSet<ItemRef>> {
@@ -195,6 +261,27 @@ impl TeardropManager<'_> {
     }
 
     fn collides_with_other_nets(&mut self, expr: &ExprBoard, points: &[V2], source: u32, other: ItemId, track: &TdTrack) -> bool {
+        let layer = track_at(expr.board, source).layer;
+        let exempt: Vec<ItemId> = [Some(other), Some(ItemId::Track(source)), track.index.map(ItemId::Track)].into_iter().flatten().collect();
+        let anchors = || {
+            let mut shapes = vec![expr.effective_shape(other, layer), expr.effective_shape(ItemId::Track(source), layer)];
+            shapes.push(match track.index {
+                Some(index) => expr.effective_shape(ItemId::Track(index), layer),
+                None => track.track.effective_shape(layer, expr.board),
+            });
+            shapes
+        };
+        self.collides_exempt(expr, points, source, &exempt, anchors)
+    }
+
+    pub(super) fn collides_exempt(
+        &mut self,
+        expr: &ExprBoard,
+        points: &[V2],
+        source: u32,
+        exempt: &[ItemId],
+        anchors: impl FnOnce() -> Vec<Shape>,
+    ) -> bool {
         if points.len() < 3 {
             return false;
         }
@@ -208,17 +295,10 @@ impl TeardropManager<'_> {
         let board = expr.board;
         let source_track = track_at(board, source);
         let (layer, netcode) = (source_track.layer, source_track.net);
-        let exempt: Vec<ItemId> = [Some(other), Some(ItemId::Track(source)), track.index.map(ItemId::Track)].into_iter().flatten().collect();
-        let anchor_shapes: Vec<Shape> = if netcode <= 0 {
-            let mut shapes = vec![expr.effective_shape(other, layer), expr.effective_shape(ItemId::Track(source), layer)];
-            shapes.push(match track.index {
-                Some(index) => expr.effective_shape(ItemId::Track(index), layer),
-                None => track.track.effective_shape(layer, board),
-            });
-            shapes
-        } else {
-            Vec::new()
-        };
+        if self.violates_keepout_or_edge(expr, &teardrop, source, layer) {
+            return true;
+        }
+        let anchor_shapes: Vec<Shape> = if netcode <= 0 { anchors() } else { Vec::new() };
         let mut touches_anchor: HashMap<ItemId, bool> = HashMap::new();
         let mut is_same_conductor = |item: ItemId| -> bool {
             let item_net = copper_netcode(board, item);

@@ -9,6 +9,8 @@ mod stamp;
 pub use stamp::Stamp;
 mod disk_stamps;
 use disk_stamps::{ChangedOnDisk, DiskStamps};
+mod file_errors;
+pub use file_errors::{OpenError, SaveError};
 #[cfg(test)]
 mod stamp_tests;
 mod circuit;
@@ -51,6 +53,10 @@ mod pcb_edit_attributes;
 mod pcb_increment;
 mod pcb_global_teardrops;
 mod pcb_teardrops;
+#[cfg(test)]
+mod pcb_teardrops_property_tests;
+#[cfg(test)]
+mod pcb_teardrops_tests;
 mod pcb_group;
 mod pcb_pad_primitives;
 mod pcb_pad_properties;
@@ -525,7 +531,6 @@ use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::ItemRef;
 use crate::pcb::connectivity::{ConnectivityData, RnDynamicLine};
-use crate::pcb::lexer::PcbError;
 use crate::library::LibraryManager;
 use crate::project::{Project, ProjectError, drawing_sheet::DrawingSheet, local_settings::LocalSettings};
 use crate::sch::{self, LoadError};
@@ -541,7 +546,7 @@ pub use runs::{Checkpoint, RunUndoError, RunUndone};
 use runs::Entry;
 pub use sch_project::CREATE_PROJECT_CALL;
 pub use pcb_property::completed as board_property_completed;
-pub use pcb_teardrops::{free_teardrop_ids, teardrop_edit, teardrops_possible};
+pub use pcb_teardrops::{foreign_ids, free_teardrop_ids, teardrop_edit, teardrops_possible};
 pub use pcb_text::{GraphicsDefault, graphics_defaults};
 pub use project::{PROJECT_OPS, ProjectOpDef, project_op};
 pub use queries::{QUERIES, QueryDef, find_query, instead_of};
@@ -705,54 +710,6 @@ impl fmt::Display for BatchError {
 }
 
 impl std::error::Error for BatchError {}
-
-#[derive(Debug)]
-pub enum OpenError {
-    Unsupported(PathBuf),
-    Io { path: PathBuf, error: std::io::Error },
-    Project(ProjectError),
-    Schematic(LoadError),
-    Board { path: PathBuf, error: PcbError },
-    DrawingSheet { path: PathBuf, message: String },
-}
-
-impl fmt::Display for OpenError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            OpenError::Unsupported(path) => write!(f, "{}: open takes a .kicad_pro, .kicad_sch, .kicad_pcb, or .kicad_wks file", path.display()),
-            OpenError::Io { path, error } => write!(f, "{}: {error}", path.display()),
-            OpenError::Project(error) => error.fmt(f),
-            OpenError::Schematic(error) => error.fmt(f),
-            OpenError::Board { path, error } => write!(f, "{}: {error}", path.display()),
-            OpenError::DrawingSheet { path, message } => write!(f, "{}: {message}", path.display()),
-        }
-    }
-}
-
-impl std::error::Error for OpenError {}
-
-#[derive(Debug)]
-pub struct SaveError {
-    pub path: PathBuf,
-    pub error: std::io::Error,
-}
-
-impl SaveError {
-    pub fn changed_on_disk(&self) -> Option<&[PathBuf]> {
-        self.error.get_ref().and_then(|inner| inner.downcast_ref::<ChangedOnDisk>()).map(|changed| changed.0.as_slice())
-    }
-}
-
-impl fmt::Display for SaveError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.changed_on_disk().is_some() {
-            return self.error.fmt(f);
-        }
-        write!(f, "{}: {}", self.path.display(), self.error)
-    }
-}
-
-impl std::error::Error for SaveError {}
 
 const EMPTY_DRAWING_SHEET_FILE: &str = "empty.kicad_wks";
 

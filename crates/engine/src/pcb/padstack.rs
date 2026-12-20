@@ -313,6 +313,22 @@ impl Default for Teardrop {
     }
 }
 
+impl Teardrop {
+    pub fn t_junction() -> Teardrop {
+        Teardrop {
+            max_len: mm_to_iu(2.0),
+            max_width: mm_to_iu(6.0),
+            best_length_ratio: 1.0,
+            best_width_ratio: 3.0,
+            filter_ratio: 1.0,
+            curved_edges: true,
+            enabled: false,
+            allow_two_tracks: true,
+            on_pads_in_zones: false,
+        }
+    }
+}
+
 impl Parser<'_> {
     pub fn parse_teardrop_parameters(&mut self, td: &mut Teardrop) -> Result<()> {
         td.enabled = false;
