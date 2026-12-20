@@ -21,11 +21,11 @@ const VALUES: &str = r#"const pick = (rows) => Object.fromEntries(rows.map(r => 
 return {symbols: pick(kelvin.find({kind:"symbol", ref:"R*"})), parts: pick(kelvin.find({kind:"part", ref:"R*"}))};"#;
 
 #[test]
-fn thirteen_resistor_values_change_in_one_patch_on_the_symbol_and_the_footprint() {
+fn every_resistor_value_changes_in_one_patch_on_the_symbol_and_the_footprint() {
     let mut engine = demo("pic_programmer");
     let before = run(&mut engine, VALUES);
     let refs: Vec<String> = before["parts"].as_object().unwrap().keys().cloned().collect();
-    assert!(refs.len() >= 13, "{refs:?}");
+    assert!(refs.len() > 13, "{refs:?}");
     let depth = engine.undo_depth();
     let code = format!("const refs = {}; return kelvin.patch(refs.map(ref => ({{ref, value: \"4k7\"}})));", json!(refs));
     let reply = run(&mut engine, &code);

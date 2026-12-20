@@ -545,22 +545,24 @@ fn the_session_recipes_restore_only_work_after_the_mark_and_save_the_requested_t
 }
 
 #[test]
-fn every_resistor_value_changes_in_one_do_call_with_no_search() {
+fn thirteen_resistor_values_change_in_one_do_call_with_no_search() {
     let dir = copy_demo("pic_programmer");
     let mut client = Client::start_with(&dir.join("pic_programmer.kicad_pro"), &[], &[]);
     let started = client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     assert!(started["instructions"].as_str().unwrap().contains(r#"kelvin.patch([{ref:"R1",value:"4k7"}"#), "{started}");
-    let values = "return 'S=' + kelvin.find({kind:'symbol', ref:'R*'}).map(s => s.value).join(',') + ';P=' + kelvin.find({kind:'part', ref:'R*'}).map(p => p.value).join(',')";
-    let listed = |text: &str, side: &str| -> Vec<String> { text.split(&format!("{side}=")).nth(1).unwrap().split([';', '"', '\n']).next().unwrap().split(',').map(str::to_owned).collect() };
-    let before = client.text("do", json!({ "code": values, "verify": "none" })).unwrap();
-    let count = listed(&before, "S").len();
-    assert!(count >= 13 && !before.contains("4k7"), "{before}");
+    let values = "return 'P=' + kelvin.find({kind:'part', ref:'R*'}).map(p => p.ref + ':' + p.value).join(',')";
+    let listed = |text: &str| -> Vec<(String, String)> {
+        let rows = text.split("P=").nth(1).unwrap().split(['"', '\n']).next().unwrap();
+        rows.split(',').map(|row| row.split_once(':').map(|(name, value)| (name.to_owned(), value.to_owned())).unwrap()).collect()
+    };
+    let before = listed(&client.text("do", json!({ "code": values, "verify": "none" })).unwrap());
+    assert!(before.len() > 13 && before.iter().all(|(_, value)| value != "4k7"), "{before:?}");
     client.tool_calls.clear();
-    let patched = client.text("do", json!({ "code": "const out = kelvin.patch(kelvin.find({ref:'R*'}).map(p => ({ref: p.ref, value: '4k7'}))); return 'PATCHED ' + out.patched", "verify": "none" })).unwrap();
+    let code = "const out = kelvin.patch(kelvin.find({ref:'R*'}).slice(0, 13).map(p => ({ref: p.ref, value: '4k7'}))); return 'PATCHED ' + out.patched";
+    let patched = client.text("do", json!({ "code": code, "verify": "none" })).unwrap();
     assert_eq!(client.tool_calls, ["do"], "one tool call and no search");
-    assert!(patched.contains(&format!("PATCHED {}", 2 * count)), "{count} resistors: {patched}");
-    let after = client.text("do", json!({ "code": values, "verify": "none" })).unwrap();
-    for side in ["S", "P"] {
-        assert_eq!(listed(&after, side), vec!["4k7"; count], "{after}");
-    }
+    assert!(patched.contains("PATCHED 26"), "13 footprints and their 13 symbols: {patched}");
+    let after = listed(&client.text("do", json!({ "code": values, "verify": "none" })).unwrap());
+    let changed: Vec<&str> = before.iter().zip(&after).filter(|(was, now)| was != now).map(|(_, now)| now.1.as_str()).collect();
+    assert_eq!(changed, vec!["4k7"; 13], "{after:?}");
 }
