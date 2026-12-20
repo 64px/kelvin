@@ -160,14 +160,9 @@ impl BoardColors {
 }
 
 pub(crate) fn loaded<T: Params + Default>(new: fn() -> JsonSettings<T>) -> JsonSettings<T> {
-    let dir = if session_only() { None } else { user_settings_dir() };
-    loaded_from(new, dir.as_deref())
-}
-
-pub(crate) fn loaded_from<T: Params + Default>(new: fn() -> JsonSettings<T>, dir: Option<&std::path::Path>) -> JsonSettings<T> {
     let mut settings = new();
-    if dir.is_some() {
-        let _ = settings.load_from_file(dir);
+    if !session_only() {
+        let _ = settings.load_from_file(user_settings_dir().as_deref());
     }
     settings.store();
     settings

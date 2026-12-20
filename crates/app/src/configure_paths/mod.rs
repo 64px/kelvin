@@ -14,7 +14,6 @@ use serde_json::{Map, Value};
 pub use view::view;
 
 use crate::dialogs::session_only;
-use crate::preferences::loaded_from;
 use crate::shell::State;
 use crate::theme::kit;
 
@@ -70,6 +69,15 @@ fn rows_of(common: &JsonSettings<CommonSettings>) -> Vec<Variable> {
     rows
 }
 
+fn loaded_in(dir: Option<&std::path::Path>) -> JsonSettings<CommonSettings> {
+    let mut settings = new_common_settings();
+    if dir.is_some() {
+        let _ = settings.load_from_file(dir);
+    }
+    settings.store();
+    settings
+}
+
 fn panel(s: &mut State) -> &mut ConfigurePaths {
     s.configure_paths.as_mut().expect("Configure Paths is open")
 }
@@ -90,7 +98,7 @@ impl State {
     }
 
     fn open_configure_paths_in(&mut self, dir: Option<&std::path::Path>) {
-        let common = loaded_from(new_common_settings, dir);
+        let common = loaded_in(dir);
         let mut rows = rows_of(&common);
         let environment = crate::library_tables::environment(self);
         for name in crate::library_tables::variables_in_use(self) {
