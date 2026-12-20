@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Build one MCP bundle (.mcpb) per platform from an unpacked Kelvin release.
 
-usage: python3 -I scripts/mcpb/build.py PLATFORM RELEASE_ROOT OUT_DIR [--version X.Y.Z] [--mcpb PATH]
+usage: python3 -I scripts/mcpb/build.py PLATFORM RELEASE_ROOT OUT_DIR --icon PNG --license FILE [--version X.Y.Z] [--mcpb PATH]
+
+--version defaults to the workspace version in Cargo.toml.
 
 PLATFORM      macos-arm64 | linux-x86_64 | windows-x64
 RELEASE_ROOT  macos-arm64: Kelvin.app/Contents of the mounted dmg
@@ -14,6 +16,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tomllib
 
 STOCK_FOLDERS = ["demos", "footprints", "schemas", "scripting", "symbols", "template"]
 
@@ -88,12 +91,17 @@ def manifest(name, version, platform):
     }
 
 
+def workspace_version():
+    manifest = tomllib.loads((pathlib.Path(__file__).resolve().parents[2] / "Cargo.toml").read_text())
+    return manifest["workspace"]["package"]["version"]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("platform", choices=sorted(PLATFORMS))
     parser.add_argument("release_root", type=pathlib.Path)
     parser.add_argument("out_dir", type=pathlib.Path)
-    parser.add_argument("--version", default="0.2.0")
+    parser.add_argument("--version", default=workspace_version())
     parser.add_argument("--mcpb", default="mcpb")
     parser.add_argument("--icon", type=pathlib.Path, required=True)
     parser.add_argument("--license", type=pathlib.Path, required=True)

@@ -72,12 +72,12 @@ fn bytes(value: &str, name: &str) -> Result<u64, String> {
 
 fn release_table(sizes: &str) -> Result<(&str, &str), String> {
     let (_, current) = sizes.split_once("## Release measurements\n").ok_or("missing release measurements")?;
-    current.split_once("\n## December 8 rehearsal\n").ok_or_else(|| "missing rehearsal boundary".into())
+    current.split_once("\n## Earlier release hashes\n").ok_or_else(|| "missing earlier release hashes".into())
 }
 
 pub(crate) fn archive_records<'a>(sizes: &'a str, notes: &str) -> Result<Vec<(&'static str, u64, &'a str)>, String> {
-    let (table, rehearsal) = release_table(sizes)?;
-    let rehearsal = rehearsal.split("```").nth(1).ok_or("missing rehearsal checksums")?;
+    let (table, earlier) = release_table(sizes)?;
+    let earlier = earlier.split("```").nth(1).ok_or("missing earlier release checksums")?;
     let (_, hashes) = notes.split_once("## SHA-256\n").ok_or("missing SHA-256 section in release notes")?;
     let hashes = hashes.split("\n## ").next().unwrap_or_default();
     let mut records = Vec::new();
@@ -88,13 +88,13 @@ pub(crate) fn archive_records<'a>(sizes: &'a str, notes: &str) -> Result<Vec<(&'
         if *file != format!("`{name}`") || hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(format!("missing or malformed release measurement for {name}: {row}"));
         }
-        let old = one_line(rehearsal, name)?;
+        let old = one_line(earlier, name)?;
         let digest = old.strip_suffix(&format!("  {name}")).unwrap_or_default();
         if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(format!("invalid rehearsal checksum for {name}"));
+            return Err(format!("invalid earlier release checksum for {name}"));
         }
-        if rehearsal.to_ascii_lowercase().contains(&hash.to_ascii_lowercase()) {
-            return Err(format!("{name}: December 8 rehearsal hash cannot verify a release"));
+        if earlier.to_ascii_lowercase().contains(&hash.to_ascii_lowercase()) {
+            return Err(format!("{name}: an earlier release hash cannot verify this release"));
         }
         if one_line(hashes, name)? != format!("{hash}  {name}") {
             return Err(format!("{name}: SHA-256 in release notes differs from release measurements"));
@@ -134,35 +134,45 @@ fn folder_claim(text: &str, unpacked: u64, notes: bool) -> Result<(), String> {
 }
 
 fn package_claims(sizes: &str, notes: &str, readme: &str) -> Result<(), String> {
-    let downloads = notes.split_once("## Download\n").ok_or("missing Download section")?.1.split("\n### ").next().unwrap_or_default();
     for (name, count, _) in archive_records(sizes, notes)? {
-        let row = one_line(downloads, name)?;
-        let fields: Vec<_> = row.split('|').map(str::trim).collect();
-        let ["", _, file, claim, ""] = fields.as_slice() else { return Err(format!("invalid download row: {row}")) };
-        if *file != format!("`{name}`") {
-            return Err(format!("invalid download filename: {row}"));
-        }
-        size_claim(claim, count, name)?;
+        let link = Regex::new(&format!(r"\[{}\]\([^)]*\)\*{{0,2}} \(([\d.]+ Mi?B)\)", regex::escape(name))).unwrap();
+        let claims: Vec<_> = link.captures_iter(notes).collect();
+        let [claim] = claims.as_slice() else { return Err(format!("{name}: expected one download link with a size in the release notes, found {}", claims.len())) };
+        size_claim(&claim[1], count, name)?;
         for row in readme.lines().filter(|line| line.starts_with('|') && line.contains(name)) {
             let claim = row.trim_end_matches('|').rsplit('|').next().unwrap_or_default().trim();
             size_claim(claim, count, name)?;
         }
     }
-    let line = one_line(release_table(sizes)?.0, "Windows unpacked bytes")?;
-    let unpacked = bytes(line.strip_prefix("Windows unpacked bytes = ").unwrap_or_default(), "Windows folder")?;
-    folder_claim(notes, unpacked, true)?;
-    if readme.contains(README_FOLDER) {
-        folder_claim(readme, unpacked, false)?;
+    let (notes_folder, readme_folder) = (notes.contains("folder there"), readme.contains(README_FOLDER));
+    if notes_folder || readme_folder {
+        let line = one_line(release_table(sizes)?.0, "Windows unpacked bytes")?;
+        let unpacked = bytes(line.strip_prefix("Windows unpacked bytes = ").unwrap_or_default(), "Windows folder")?;
+        if notes_folder {
+            folder_claim(notes, unpacked, true)?;
+        }
+        if readme_folder {
+            folder_claim(readme, unpacked, false)?;
+        }
     }
     Ok(())
 }
 
+fn release_version(root: &std::path::Path) -> Result<String, String> {
+    let path = root.join("Cargo.toml");
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let manifest: toml::Table = text.parse().map_err(|e| format!("{}: {e}", path.display()))?;
+    manifest.get("workspace").and_then(|w| w.get("package")).and_then(|p| p.get("version")).and_then(|v| v.as_str()).map(str::to_owned)
+        .ok_or_else(|| format!("{}: no [workspace.package] version", path.display()))
+}
+
 pub(crate) fn release_documents(root: &std::path::Path) -> Result<(String, String), String> {
-    let read = |name: &str| {
+    let version = release_version(root)?;
+    let read = |name: String| {
         let path = root.join("docs/release").join(name);
         std::fs::read_to_string(&path).map(|text| text.replace("\r\n", "\n")).map_err(|e| format!("{}: {e}", path.display()))
     };
-    Ok((read("0.2.0.md")?, read("0.2.0-notes.md")?))
+    Ok((read(format!("{version}.md"))?, read(format!("{version}-notes.md"))?))
 }
 
 fn check() -> Result<(), String> {
@@ -227,33 +237,53 @@ fn a_figure_the_scoreboard_does_not_hold_fails() {
 
 #[cfg(test)]
 #[test]
-fn package_claims_reject_the_rehearsal_download_and_the_unmeasured_demo_folder() {
+fn package_claims_reject_an_earlier_release_hash_and_a_wrong_size() {
     let mut sizes = String::from("## Release measurements\nWindows unpacked bytes = 735000000\n");
-    let mut notes = String::from("## Download\n");
+    let mut notes = String::new();
     let mut hashes = String::new();
     let mut old = String::new();
     for (i, name) in PACKAGES.iter().enumerate() {
         let hash = (i + 1).to_string().repeat(64);
         sizes.push_str(&format!("| `{name}` | 90169749 | {hash} |\n"));
-        notes.push_str(&format!("| System | `{name}` | 90 MB |\n"));
+        notes.push_str(&format!("1. download **[{name}](https://example.org/{name})** (90.2 MB)\n"));
         hashes.push_str(&format!("{hash}  {name}\n"));
         old.push_str(&format!("{}  {name}\n", "a".repeat(64)));
     }
-    sizes.push_str(&format!("\n## December 8 rehearsal\n```\n{old}```\n"));
-    notes.push_str(&format!("\n### Windows\nIt unpacks a `Kelvin` folder there (about 701 MiB including the demos).\n## SHA-256\n```\n{hashes}```\n"));
+    sizes.push_str(&format!("\n## Earlier release hashes\n```\n{old}```\n"));
+    notes.push_str(&format!("It unpacks a `Kelvin` folder there (about 701 MiB including the demos).\n## SHA-256\n```\n{hashes}```\n"));
     let check = |data: &str, draft: &str| package_claims(data, draft, "It unpacks a `Kelvin` folder of 735 MB.\nSet the path to the folder of that installation.");
     check(&sizes, &notes).unwrap();
     assert!(package_claims(&sizes, &notes, "It unpacks a `Kelvin` folder of 354 MB.").unwrap_err().starts_with("Windows folder states 354 MB"));
-    check(&sizes, &notes.replacen("90 MB", "86 MiB", 1)).unwrap();
+    check(&sizes, &notes.replacen("90.2 MB", "86.0 MiB", 1)).unwrap();
     let wrong = check(&sizes, &notes.replace("701 MiB", "705 MiB")).unwrap_err();
     assert!(wrong.starts_with("Windows folder states 705 MiB, data gives 735000000 bytes"), "{wrong}");
-    assert!(check(&sizes, &notes.replacen("90 MB", "86 MB", 1)).is_err());
+    assert!(check(&sizes, &notes.replacen("90.2 MB", "86 MB", 1)).is_err());
     assert!(check(&sizes, &notes.replace("701 MiB", "pending")).is_err());
     assert!(check(&sizes.replacen("90169749", "unknown", 1), &notes).is_err());
     assert!(check(&sizes.replace("Windows unpacked bytes = 735000000", ""), &notes).is_err());
-    assert!(check(&sizes, &notes.replacen("| System |", "| System | `Kelvin-windows-x64.exe` | 90 MB |\n| System |", 1)).is_err());
+    assert!(check(&sizes, &format!("{notes}[Kelvin-windows-x64.exe](https://example.org/again) (90.2 MB)\n")).is_err());
     assert!(check(&sizes.replace("Kelvin-macos-arm64.dmg", "missing"), &notes).is_err());
     assert!(check(&sizes, &notes.replace("Kelvin-linux-x86_64.tar.xz", "missing")).is_err());
     let stale = |text: &str| text.replace(&"1".repeat(64), &"a".repeat(64));
-    assert!(check(&stale(&sizes), &stale(&notes)).unwrap_err().contains("rehearsal hash"));
+    assert!(check(&stale(&sizes), &stale(&notes)).unwrap_err().contains("earlier release hash"));
+    let without_folder = notes.replace("It unpacks a `Kelvin` folder there (about 701 MiB including the demos).\n", "");
+    package_claims(&sizes.replace("Windows unpacked bytes = 735000000\n", ""), &without_folder, "no folder claim").unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn release_documents_follow_the_workspace_version() {
+    let root = std::env::temp_dir().join(format!("kelvin-release-documents-{}", std::process::id()));
+    let folder = root.join("docs/release");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(root.join("Cargo.toml"), "[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"9.8.7\"\n").unwrap();
+    for (name, text) in [("9.8.7.md", "sizes 9.8.7"), ("9.8.7-notes.md", "notes 9.8.7"), ("0.2.0.md", "sizes 0.2.0"), ("0.2.0-notes.md", "notes 0.2.0")] {
+        std::fs::write(folder.join(name), text).unwrap();
+    }
+    let found = release_documents(&root);
+    std::fs::remove_file(folder.join("9.8.7-notes.md")).unwrap();
+    let missing = release_documents(&root).unwrap_err();
+    std::fs::remove_dir_all(&root).unwrap();
+    assert_eq!(found.unwrap(), ("sizes 9.8.7".to_owned(), "notes 9.8.7".to_owned()));
+    assert!(missing.contains("9.8.7-notes.md"), "{missing}");
 }
