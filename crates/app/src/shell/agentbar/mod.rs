@@ -362,11 +362,8 @@ pub fn new_conversation(s: &mut State) {
     }
     bar.conversation.turns.clear();
     bar.conversation.sessions.clear();
-<<<<<<< HEAD
     bar.save.clear();
-=======
     bar.warm = None;
->>>>>>> 022-agent-context
     bar.menu = None;
     bar.save();
 }
@@ -424,14 +421,9 @@ pub fn submit(s: &mut State) {
                 bar.sent = true;
                 crate::ledger::record(crate::ledger::Event::Agent { stage: "first_message".into() });
             }
-<<<<<<< HEAD
             bar.conversation.turns.push(Turn { agent: agent.name.clone(), prompt, steps: Vec::new(), reply: String::new(), outcome: Outcome::Running, scripts: Vec::new() });
             bar.save.clear();
-            bar.running = Some(Running { process, run, started: now, sessions: Vec::new(), reader_done: false });
-=======
-            bar.conversation.turns.push(Turn { agent: agent.name.clone(), prompt, steps: Vec::new(), reply: String::new(), outcome: Outcome::Running });
             bar.running = Some(running);
->>>>>>> 022-agent-context
             bar.edit = TextEdit::new("");
             bar.edit.focused = true;
             bar.problem = None;

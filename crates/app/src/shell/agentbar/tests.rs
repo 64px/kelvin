@@ -758,7 +758,6 @@ fn a_provider_mark_follows_the_configured_type_and_unknown_authors_stay_neutral(
     assert_eq!(names.len(), Like::ALL.len(), "each provider has its own mark");
 }
 
-<<<<<<< HEAD
 fn u2_uuid(s: &State) -> String {
     let engine = s.engine.as_ref().unwrap();
     let index = engine.ax().names().part("U2").unwrap() as usize;
@@ -810,7 +809,9 @@ fn a_saved_run_is_a_palette_command_that_works_on_a_fresh_selection_and_undoes_i
     assert_eq!(s.engine.as_ref().unwrap().undo_depth(), before + 1);
     s.run(crate::shell::keymap::Action::Undo);
     assert_eq!((u1_x(&s), u2_x(&s)), (u1 + 2_000_000, u2), "one undo takes the command back");
-=======
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 fn last_reply(s: &State) -> String {
     s.agent_bar.conversation.turns.last().unwrap().reply.clone()
 }
@@ -880,6 +881,5 @@ fn an_agent_left_idle_closes_its_own_input_and_exits_but_a_busy_one_is_left_alon
     wait(&mut process, &|process| process.said.recv_timeout(Duration::from_millis(20)).is_ok_and(|said| said == Said::Reply("ok".into())));
     wait(&mut process, &|process| matches!(process.ended(), run::Ended::Finished { .. }));
     assert!(process.send("again\n".into()).is_err(), "a closed agent takes no more messages");
->>>>>>> 022-agent-context
     std::fs::remove_dir_all(dir).unwrap();
 }
