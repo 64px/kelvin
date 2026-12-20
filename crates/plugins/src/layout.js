@@ -179,34 +179,24 @@
     return [...byNet].map(([net, layers]) => ({ net, layers }));
   };
 
-  const wholeBoardPours = () => {
-    const points = (k.board.outline().polygons ?? []).flatMap((polygon) => polygon.outline ?? []);
-    if (!points.length) return [];
-    const box = [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))].map((n) => n / 1e6);
-    const same = (zone) => [zone.x1, zone.y1, zone.x2, zone.y2].every((n, i) => Math.abs(n - box[i]) < 0.2);
-    const zones = [...k.find({ kind: "zone", fields: ["id", "net", "layers", "keepout", "teardrop", "x1", "y1", "x2", "y2"], limit: 1000 })];
-    return zones.filter((zone) => zone.net && !zone.keepout && !zone.teardrop && same(zone));
-  };
-
-  const suspended = (deps, thermal, body) => {
-    const rebuilt = wholeBoardPours();
-    if (rebuilt.length) k.apply("item.delete", { ids: rebuilt.map((zone) => zone.id) });
-    k.apply("zone.unfill", {});
+  const suspended = (body) => {
+    const zones = [...k.find({ kind: "zone", fields: ["id", "net", "keepout", "teardrop"], limit: 1000 })].filter((zone) => zone.net && !zone.keepout && !zone.teardrop);
+    const texts = zones.map((zone) => k.query("item", { id: zone.id }).text);
+    if (zones.length) k.apply("item.delete", { ids: zones.map((zone) => zone.id) });
     const value = body();
-    const layersOf = new Map();
-    for (const zone of rebuilt) layersOf.set(zone.net, [...new Set([...(layersOf.get(zone.net) ?? []), ...String(zone.layers).split(" ")])]);
-    for (const [net, layers] of layersOf) deps.pour({ net, layers, ...thermal });
-    k.apply("zone.fill", {});
-    return { value, again: [...layersOf.keys()] };
+    for (const text of texts) k.apply("item.add", { text });
+    if (zones.length) k.apply("zone.fill", {});
+    return { value, again: [...new Set(zones.map((zone) => zone.net))] };
   };
 
-  const thermals = (deps, skip = []) => {
-    const fixed = [];
-    for (const { net, layers } of pourNets().filter((pour) => !skip.includes(pour.net))) {
-      const done = k.attempt(() => deps.pour({ net, layers, thermal: "auto" }));
-      if (done.ok && (done.value.starved_thermal === undefined)) fixed.push(net);
-    }
-    return fixed;
+  const solidify = (deps) => {
+    const zones = new Set([...k.find({ kind: "zone", fields: ["id"], limit: 1000 })].map((zone) => zone.id));
+    const rows = deps.copperState().rules.filter((row) => row.rule === "starved_thermal").flatMap((row) => row.violations);
+    const pads = [...new Set(rows.flatMap((row) => row.uuids ?? []).filter((id) => !zones.has(id)))];
+    if (!pads.length) return [];
+    k.apply("board.set_pad_properties", { selection: pads, zone_connection: "solid" });
+    k.apply("zone.fill", {});
+    return [...new Set(rows.map((row) => String(row.items).split(", ").pop()))];
   };
 
   const resolve = (target, o) => {
@@ -243,17 +233,16 @@
       const ids = copperOf(picked.names);
       if (ids.length) k.apply("item.delete", { ids });
       const pours = pourNets();
-      const thermal = o.fix_thermals === false ? {} : { thermal: "auto" };
       const route = () => reroute_nets(picked.names, seconds, picked.box);
       const quiet = o.suspend_zones !== false && pours.length > 0;
-      const { value: routed, again } = quiet ? suspended(deps, thermal, route) : { value: route(), again: [] };
+      const { value: routed, again } = quiet ? suspended(route) : { value: route(), again: [] };
       if (o.refill !== false && !quiet) k.apply("zone.fill", {});
       const reply = { ripped: ids.length, routed: routed.routed, vias: routed.vias };
-      if (again.length) reply.repoured = again;
+      if (again.length) reply.refilled = again;
       if (routed.failed.length) reply.failed = routed.failed.slice(0, 8).map((row) => ({ net: row.net, from: row.from, to: row.to, kind: row.kind ?? "open", why: row.why }));
       if (o.fix_thermals !== false && pours.length) {
-        const fixed = thermals(deps, again);
-        if (fixed.length) reply.thermals = fixed;
+        const solid = solidify(deps);
+        if (solid.length) reply.solid_pads = solid;
       }
       reply.opens_before = before.opens;
       return reply;
@@ -300,7 +289,7 @@
         if (openNets.length) {
           keep("reroute", () => {
             const route = () => reroute_nets(openNets, Math.min(left(), 30));
-            const routed = pourNets().length ? suspended(deps, { thermal: "auto" }, route).value : route();
+            const routed = pourNets().length ? suspended(route).value : route();
             step.failed = routed.failed.slice(0, 6).map((row) => ({ net: row.net, from: row.from, to: row.to, kind: row.kind ?? "open" }));
           });
           for (const row of (step.failed ?? []).slice(0, 4)) {
@@ -312,12 +301,12 @@
               if (!opened.moved.length) return false;
               report.moved.push(...opened.moved);
               const route = () => reroute_nets([row.net], Math.min(left(), 15));
-              if (pourNets().length) suspended(deps, { thermal: "auto" }, route);
+              if (pourNets().length) suspended(route);
               else route();
             });
           }
         }
-        if (now.errors.starved_thermal && Date.now() < deadline) keep("thermal", () => (thermals(deps).length ? true : false));
+        if (now.errors.starved_thermal && Date.now() < deadline) keep("thermal", () => solidify(deps).length > 0);
         if (now.total && Date.now() < deadline) {
           keep("silk", () => {
             const tidy = k.apply("board.tidy_silkscreen", {}).output[0];

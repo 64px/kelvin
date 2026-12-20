@@ -881,7 +881,7 @@
     return change.value;
   };
 
-  const layoutDeps = () => ({ pour: spec => pour(spec), copperState });
+  const layoutDeps = () => ({ copperState });
 
   const addedId = (applied) => applied?.diff?.added?.find((one) => one && typeof one.id === "string")?.id;
 
