@@ -30,9 +30,20 @@
     if (!Array.isArray(value) || value.length !== 2 || !value.every((n) => typeof n === "number" && Number.isFinite(n))) throw refuse(target, `${key} is ${shown(value)}; expected [x, y] in mm`, hint);
     return value;
   };
-  const glob = (patterns) => {
-    const tests = patterns.map((pattern) => new RegExp("^" + pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$"));
-    return (name) => tests.some((test) => test.test(name));
+  const glob = (pattern) => {
+    const test = new RegExp("^" + pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
+    return (name) => test.test(name) || test.test(name.replace(/^.*\//, ""));
+  };
+  const expand = (target, patterns, hint) => {
+    const rows = [...k.find({ kind: "net", fields: ["net", "class"], limit: 1000000 })].map((row) => row.net);
+    const found = new Set();
+    for (const pattern of patterns) {
+      const ok = glob(pattern);
+      const hits = rows.filter(ok);
+      if (!hits.length) throw refuse(target, `no net matches ${JSON.stringify(pattern)}; nets include ${rows.slice(0, 8).join(", ")}`, hint);
+      for (const hit of hits) found.add(hit);
+    }
+    return [...found];
   };
   const sum = (values) => values.reduce((total, n) => total + n, 0);
 
@@ -147,16 +158,16 @@
   };
 
   const copperOf = (nets) => {
-    const ok = glob(nets);
+    const wanted = nets && new Set(nets);
     const rows = ["track", "via"].flatMap((kind) => [...k.find({ kind, fields: ["id", "net"], limit: 1000000 })]);
-    return rows.filter((row) => ok(row.net)).map((row) => row.id);
+    return rows.filter((row) => !wanted || wanted.has(row.net)).map((row) => row.id);
   };
 
   const REROUTE_HINT = 'kelvin.board.reroute({nets: ["VM", "OUT*"]}) or {classes: ["Power"]}, {box: [x1, y1, x2, y2]}, {all: true}';
   const reroute_nets = (names_, seconds, region) => {
     const args = { retry: true, max_seconds: Math.max(1, Math.round(seconds)) };
     if (region) args.region_mm = region;
-    else args.nets = names_;
+    else if (names_) args.nets = names_;
     const done = k.apply("board.autoroute", args).output[0] ?? {};
     return { routed: done.routed ?? 0, vias: done.vias ?? 0, failed: done.failed ?? [], opens: done.board_opens };
   };
@@ -180,7 +191,7 @@
   const resolve = (target, o) => {
     const given = ["nets", "classes", "box", "all"].filter((key) => o[key] !== undefined && o[key] !== false);
     if (given.length !== 1 && !(o.class && !given.length)) throw refuse(target, `give exactly one of nets, classes, box and all; got ${given.join(", ") || "none"}`, REROUTE_HINT);
-    if (o.nets !== undefined) return { names: names(target, "nets", o.nets, REROUTE_HINT), what: "nets" };
+    if (o.nets !== undefined) return { names: expand(target, names(target, "nets", o.nets, REROUTE_HINT), REROUTE_HINT), what: "nets" };
     if (o.classes !== undefined) {
       const wanted = names(target, "classes", o.classes, REROUTE_HINT);
       const rows = [...k.find({ kind: "net", fields: ["net", "class"], limit: 1000000 })];
@@ -191,9 +202,8 @@
       const nets = new Set(["track", "via"].flatMap((kind) => [...k.find({ kind, box: o.box, fields: ["net"], limit: 1000000 })].map((row) => row.net)));
       return { names: [...nets], what: "box", box: o.box };
     }
-    if (o.all === true) return { names: ["*"], what: "all" };
-    const patterns = (o.class.nets ?? []).map(String);
-    return { names: patterns, what: "class" };
+    if (o.all === true) return { names: null, what: "all" };
+    return { names: expand(target, (o.class.nets ?? []).map(String), REROUTE_HINT), what: "class" };
   };
 
   const reroute = (given, deps) => {
@@ -205,8 +215,8 @@
     const picked = resolve(target, o);
     return finish(guarded(deps, { opens: false }, (before) => {
       if (o.class) {
-        const { nets: patterns = [], name, ...sizes } = o.class;
-        k.setup({ net_classes: { classes: [{ name, ...sizes }], patterns: patterns.map((pattern) => ({ pattern, netclass: name })) } });
+        const { nets: _, name, ...sizes } = o.class;
+        k.setup({ net_classes: { classes: [{ name, ...sizes }], patterns: picked.names.map((pattern) => ({ pattern, netclass: name })) } });
       }
       const ids = copperOf(picked.names);
       if (ids.length) k.apply("item.delete", { ids });
@@ -325,7 +335,7 @@
     const size = points.length ? `${round(Math.max(...xs) - Math.min(...xs))}x${round(Math.max(...ys) - Math.min(...ys))}mm` : "no outline";
     const copper = k.summary().board?.copper ?? [];
     const parts = [...k.find({ kind: "part", fields: ["ref", "footprint", "x", "y", "angle", "side", "locked"], limit: 100000 })];
-    const classes = k.rules().net_classes ?? [];
+    const classes = k.rules().classes ?? [];
     const rows = [...k.find({ kind: "net", fields: ["net", "class"], limit: 100000 })];
     const members = (name) => rows.filter((row) => row.class === name).map((row) => row.net.replace(/^\//, ""));
     const zones = pourNets();
