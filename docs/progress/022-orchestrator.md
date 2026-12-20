@@ -4,7 +4,7 @@ Plan: `docs/plans/2026-12-20-0.2.2.md` and `docs/plans/2026-12-20-roadmap.md` (o
 
 | Lane | Model | PC seat | Task id suffix | Review before merge |
 | --- | --- | --- | --- | --- |
-| teardrop (from 021-teardrop b1a691857) | Sonnet 5.5 | seat-eng2 | 81e3c2b5 | Astra, file compatibility |
+| teardrop (from 021-teardrop b1a691857) | GPT-6.3 Astra high (owner, 18:55) | seat-eng2 | e7bc2d6d | orchestrator, file compatibility |
 | attach-sim (from 021-attach-sim 33ab391d3) | Opus 5.5 high (escalated in 0.2.1) | seat-app4 | 7f5d1f12 | Astra round 5, security |
 | patch-and-lock | Sonnet 5.5 xhigh | seat-ax | 90941109 | |
 | converge-stage1 | Sonnet 5.5 xhigh | seat-eng | c8e91aaf | |
@@ -23,3 +23,4 @@ Merge: lane head into `main` after the lane's own check and slop checks; I run t
 ## Log
 
 - 2026-12-20 18:45 Eleven lanes started.
+- 18:55 Owner: "for teardrop yeah .just get astra 6.3 high to do it". Sonnet teardrop lane (81e3c2b5) cancelled after it merged main (ea104ba46, f5bd84214); its unbuilt T-junction toggle committed as WIP 869d41286. Astra lane e7bc2d6d continues on branch 022-teardrop.
