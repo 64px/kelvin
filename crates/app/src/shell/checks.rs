@@ -7,7 +7,6 @@ mod measure;
 mod panel;
 pub(super) mod price_cliffs;
 mod run;
-pub(in crate::shell) mod warm;
 
 pub use edit::{CheckPick, pick};
 pub use measure::measurement_tag;

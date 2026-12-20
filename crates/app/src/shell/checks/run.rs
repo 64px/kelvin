@@ -135,7 +135,7 @@ pub struct Problem {
     pub rules: bool,
 }
 
-pub(super) enum Outcome {
+enum Outcome {
     Design(Finished<DrcMarkers>, Option<(Board, Vec<Kiid>)>, Stamp, u64),
     Electrical(Finished<ErcMarkers>, Vec<Option<ScreenMarker>>),
     Failed(CheckFailure),
@@ -155,7 +155,6 @@ pub struct Checks {
     pub shown: Checker,
     pub running: Option<Running>,
     pub(in crate::shell) fill: Option<super::super::zone_fill::Run>,
-    pub(in crate::shell) warm: super::warm::Warm,
     pub drc: Option<Finished<DrcMarkers>>,
     pub erc: Option<Finished<ErcMarkers>>,
     severities: [i32; 2],
@@ -189,7 +188,6 @@ impl Default for Checks {
             shown: Checker::Electrical,
             running: None,
             fill: None,
-            warm: super::warm::Warm::default(),
             drc: None,
             erc: None,
             severities: [RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING; 2],
@@ -413,32 +411,6 @@ fn spawn(name: &str, waker: Option<Waker>, check: impl FnOnce() -> Result<Outcom
     result
 }
 
-pub(super) struct DrcJob {
-    pub(super) input: DrcInput,
-    pub(super) options: RunOptions,
-    pub(super) refill: bool,
-    pub(super) of: Stamp,
-    revision: u64,
-}
-
-impl DrcJob {
-    pub(super) fn phases(&self) -> i32 {
-        phase_count() + if self.refill { REFILL_PHASES } else { 0 }
-    }
-
-    pub(super) fn run(self, reporter: &ProgressReporter) -> Result<Outcome, String> {
-        let DrcJob { mut input, options, refill, of, revision } = self;
-        let started = Instant::now();
-        let filled = if refill { input.refill_zones(reporter) } else { None };
-        let markers = match input.run(options, Some(reporter), |context, engine, violations, parity| DrcMarkers::new(context, engine, violations, parity)) {
-            Ok(markers) => markers,
-            Err(refused) => return Ok(Outcome::Failed(CheckFailure { text: refused.to_string(), rules: matches!(refused, DrcRefused::CustomRules(_)) })),
-        };
-        let seconds = started.elapsed().as_secs_f64();
-        Ok(Outcome::Design(Finished { markers, seconds, cancelled: reporter.is_cancelled() }, filled, of, revision))
-    }
-}
-
 impl State {
     pub(super) fn report_units(&self) -> (EdaUnits, ErcUnits) {
         match self.doc.cursor.units {
@@ -448,7 +420,7 @@ impl State {
         }
     }
 
-    pub(super) fn start_check(&mut self, checker: Checker, progress: Arc<ProgressReporter>, result: Receiver<Result<Outcome, String>>, phases: u64) {
+    fn start_check(&mut self, checker: Checker, progress: Arc<ProgressReporter>, result: Receiver<Result<Outcome, String>>, phases: u64) {
         self.forget_deleted_marker();
         let followed = if self.checks.shown == checker { self.followed_finding() } else { None };
         self.show_checker(checker);
@@ -512,39 +484,40 @@ impl State {
         self.start_check(Checker::Electrical, progress, result, 0);
     }
 
-    pub(super) fn drc_job(&self) -> Option<DrcJob> {
-        let engine = self.engine.as_ref()?;
-        let input = DrcInput::new(engine).ok()?;
-        let options = RunOptions {
-            units: self.report_units().0,
-            report_all_track_errors: self.ui.pcbnew.drc_report_all_track_errors,
-            test_footprints: self.checks.test_footprints,
-        };
-        Some(DrcJob { input, options, refill: self.checks.refill_zones, of: engine.stamp(), revision: engine.revision() })
-    }
-
     pub(in crate::shell) fn run_drc(&mut self) {
         if self.checks.running.is_some() {
             return;
         }
-        let Some(mut job) = self.drc_job() else {
+        let refill = self.checks.refill_zones;
+        let Some((of, revision, Ok(mut input))) = self.engine.as_ref().map(|engine| (engine.stamp(), engine.revision(), DrcInput::new(engine))) else {
             self.say(super::super::feedback::Kind::Refusal { near: None }, "No board", "The design rules check needs a board.");
             return;
         };
-        if job.options.test_footprints {
-            let refused = self.engine.as_ref().filter(|engine| engine.design().schematic.is_some()).and_then(|engine| job.input.use_open_schematic(engine).err());
+        let mut options = RunOptions {
+            units: self.report_units().0,
+            report_all_track_errors: self.ui.pcbnew.drc_report_all_track_errors,
+            test_footprints: self.checks.test_footprints,
+        };
+        if options.test_footprints {
+            let refused = self.engine.as_ref().filter(|engine| engine.design().schematic.is_some()).and_then(|engine| input.use_open_schematic(engine).err());
             if let Some(error) = refused {
                 self.say(super::super::feedback::Kind::Refusal { near: None }, "Parity not tested", error.to_string());
-                job.options.test_footprints = false;
+                options.test_footprints = false;
             }
         }
-        if self.adopt_warm_drc(&job) {
-            return;
-        }
-        let phases = job.phases();
+        let phases = phase_count() + if refill { REFILL_PHASES } else { 0 };
         let progress = Arc::new(ProgressReporter::new(phases));
         let reporter = progress.clone();
-        let result = spawn("kelvin-drc", self.waker.clone(), move || job.run(&reporter));
+        let result = spawn("kelvin-drc", self.waker.clone(), move || {
+            let started = Instant::now();
+            let filled = if refill { input.refill_zones(&reporter) } else { None };
+            let markers = match input.run(options, Some(&reporter), |context, engine, violations, parity| DrcMarkers::new(context, engine, violations, parity)) {
+                Ok(markers) => markers,
+                Err(refused) => return Ok(Outcome::Failed(CheckFailure { text: refused.to_string(), rules: matches!(refused, DrcRefused::CustomRules(_)) })),
+            };
+            let seconds = started.elapsed().as_secs_f64();
+            Ok(Outcome::Design(Finished { markers, seconds, cancelled: reporter.is_cancelled() }, filled, of, revision))
+        });
         self.start_check(Checker::Design, progress, result, phases.max(0) as u64);
     }
 
@@ -654,7 +627,7 @@ impl State {
         }
     }
 
-    pub(super) fn finish_check(&mut self, result: Result<Outcome, String>) {
+    fn finish_check(&mut self, result: Result<Outcome, String>) {
         let Some(running) = self.checks.running.take() else { return };
         let checker = running.checker;
         let followed = self.checks.followed.take();

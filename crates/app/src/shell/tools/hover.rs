@@ -140,7 +140,6 @@ pub fn update(s: &mut State, point: [f32; 2]) -> bool {
 }
 
 pub fn touched(s: &mut State, touch: Touch) -> bool {
-    s.cancel_warm();
     let cleared = clear(s);
     match touch {
         Touch::Zoom => cleared,
