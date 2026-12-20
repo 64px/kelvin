@@ -469,6 +469,7 @@ fn outline_cases() -> Vec<Case> {
         Case { text: "Italic Arial", face: "Arial", italic: true, ..base.clone() },
         Case { text: "Bold italic Times", face: "Times New Roman", bold: true, italic: true, ..base.clone() },
         Case { text: "Fake style script", face: "Segoe Script", bold: true, italic: true, ..base.clone() },
+        Case { text: "Bold variable font", face: "Bahnschrift", bold: true, mirror: true, ..base.clone() },
         Case { text: "AVAWTo kerning fi office", face: "Arial", halign: "left", valign: "bottom", ..base.clone() },
         Case { text: "AVAWTo kerning fi office", face: "Times New Roman", halign: "right", valign: "top", ..base.clone() },
         Case { text: "Rotated 30", face: "Arial", angle: 30.0, ..base.clone() },
