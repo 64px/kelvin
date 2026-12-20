@@ -9,6 +9,7 @@ struct Client {
     input: ChildStdin,
     output: BufReader<ChildStdout>,
     next_id: u64,
+    tool_calls: Vec<String>,
 }
 
 impl Client {
@@ -28,7 +29,7 @@ impl Client {
             .expect("kelvin starts");
         let input = child.stdin.take().unwrap();
         let output = BufReader::new(child.stdout.take().unwrap());
-        Client { child, input, output, next_id: 1 }
+        Client { child, input, output, next_id: 1, tool_calls: Vec::new() }
     }
 
     fn request(&mut self, method: &str, params: Value) -> Value {
@@ -47,6 +48,7 @@ impl Client {
     }
 
     fn text(&mut self, tool: &str, arguments: Value) -> Result<String, String> {
+        self.tool_calls.push(tool.to_owned());
         let result = self.request("tools/call", json!({ "name": tool, "arguments": arguments }));
         let text = result["content"][0]["text"].as_str().unwrap_or_default().to_string();
         if result["isError"] == true { Err(text) } else { Ok(text) }
@@ -540,4 +542,25 @@ fn the_session_recipes_restore_only_work_after_the_mark_and_save_the_requested_t
     assert!(std::fs::read_to_string(&board).unwrap().contains("(title \"FIRST\")"));
     drop(client);
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn every_resistor_value_changes_in_one_do_call_with_no_search() {
+    let dir = copy_demo("pic_programmer");
+    let mut client = Client::start_with(&dir.join("pic_programmer.kicad_pro"), &[], &[]);
+    let started = client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    assert!(started["instructions"].as_str().unwrap().contains(r#"kelvin.patch([{ref:"R1",value:"4k7"}"#), "{started}");
+    let values = "return {symbols: kelvin.find({kind:'symbol', ref:'R*'}).map(s => s.value), parts: kelvin.find({kind:'part', ref:'R*'}).map(p => p.value)}";
+    let before: Value = serde_json::from_str(client.text("do", json!({ "code": values })).unwrap().trim_start_matches("result: ")).unwrap();
+    client.tool_calls.clear();
+    let patched = client.text("do", json!({ "code": "return kelvin.patch(kelvin.find({ref:'R*'}).map(p => ({ref: p.ref, value: '4k7'})))" })).unwrap();
+    assert_eq!(client.tool_calls, ["do"], "one tool call and no search");
+    let count = before["parts"].as_array().unwrap().len();
+    assert!(count >= 13 && patched.contains(&format!("\"patched\":{}", 2 * count)), "{count} resistors: {patched}");
+    let after: Value = serde_json::from_str(client.text("do", json!({ "code": values })).unwrap().trim_start_matches("result: ")).unwrap();
+    for side in ["symbols", "parts"] {
+        assert_eq!(after[side].as_array().unwrap().len(), count);
+        assert!(after[side].as_array().unwrap().iter().all(|value| value == "4k7"), "{after}");
+    }
+    assert_ne!(before, after);
 }

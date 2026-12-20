@@ -465,4 +465,14 @@ mod tests {
         let sent: Vec<Value> = app.join().unwrap().into_iter().skip(1).map(|message| message.get("tool").unwrap_or(&message["cancel"]).clone()).collect();
         assert_eq!(sent, [json!("summary"), json!(true), json!("check")]);
     }
+
+    #[test]
+    fn if_revision_reaches_the_app_on_the_call_that_writes_and_on_no_other() {
+        let sent = against(App::Observes, |remote| {
+            surface(remote, "do", json!({"code": "return 1", "if_revision": 5})).unwrap();
+        });
+        let carried: Vec<(&str, Option<u64>)> = sent.iter().map(|message| (message["tool"].as_str().unwrap(), message["args"]["if_revision"].as_u64())).collect();
+        assert!(carried.contains(&("execute", Some(5))), "{carried:?}");
+        assert!(carried.iter().filter(|(tool, _)| *tool != "execute").all(|(_, saw)| saw.is_none()), "{carried:?}");
+    }
 }

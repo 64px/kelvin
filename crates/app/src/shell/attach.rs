@@ -984,3 +984,5 @@ fn refused(named: Option<Out>, cause: &str, hint: &str) -> String {
 mod tests;
 #[cfg(test)]
 mod practice_tests;
+#[cfg(test)]
+mod stale_tests;

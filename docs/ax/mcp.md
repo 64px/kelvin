@@ -102,6 +102,21 @@ The wire refuses `open` because the app holds its own project. `redo` applies at
 
 The app also answers every engine command and every design query by its own name, with `_` for each dot: `item.move` is `item_move`. A command called this way goes to the person's review, like `edit`. The Git queries are not answered by their own names; `query` takes them. The command and query families grow with the engine. A new name of any other kind goes into the table above.
 
+### Edits made while the person works
+
+A write that rests on an old read is refused, and nothing changes. Attached sessions in Trusted and Auto-apply mode apply at once, so the app keeps, per session, the revision of the agent's last read (`open`, `render`, any query) or last passed write, and refuses the next write when a change that the agent did not make came after it. Review mode shows a proposal to the person and is not guarded by default.
+
+Guarded calls are `execute`, `plugin` run, `edit`, `apply_batch` and every command by its own name; `undo` and `save` are not. Two refusals, both `{"applied": false}`:
+
+| `error` | When | Fields |
+| --- | --- | --- |
+| `stale_revision` | The design changed since the agent's read, or since the revision in `if_revision` | `you_saw`, `now`, `changed` (the last 4 changes: `by`, `what`, `items`, `more_items`), `earlier_changes`, `changed_unknown` (more than 64 edits since, so the list is partial), `next` |
+| `user_is_dragging` | The person holds an item in a drag or a tool gesture | `next` |
+
+`do` takes `if_revision`, the revision a call rests on (`kelvin.summary().revision` in a script, `now` in a refusal). The app refuses the call when its revision is another number, in every mode. In a local `kelvin mcp` session the `do` tool makes the same check. The agent's own edits never count as a change, so its writes in a row pass. `open {}` reads the design as it is now, and the same call then passes.
+
+`kelvin.patch(edits)` is one atomic step with one undo: `kelvin.patch([{ref: "R1", value: "4k7"}, {id, width: 0.3}])` sets `value`, `fields`, `pos` (mm), `angle`, `layer`, `net`, `width` (mm) and `locked` on symbols, footprints, tracks, vias, zones and pads, and checks every entry before it changes any.
+
 ## Progress
 
 A call that carries `params._meta.progressToken` gets `notifications/progress` about every 2 seconds while it runs:

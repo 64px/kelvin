@@ -71,7 +71,7 @@
         }
     }
 
-    fn u1_x(s: &State) -> i32 {
+    pub(super) fn u1_x(s: &State) -> i32 {
         let engine = s.engine.as_ref().unwrap();
         let index = engine.ax().names().part("U1").unwrap() as usize;
         engine.design().board.as_ref().unwrap().1.footprints[index].pos.x
@@ -301,7 +301,7 @@
         in_mode(s, AgentMode::ApplyThenReview);
     }
 
-    fn in_mode(s: &mut State, mode: AgentMode) {
+    pub(super) fn in_mode(s: &mut State, mode: AgentMode) {
         use crate::shell::agentbar;
         let root = s.engine.as_ref().unwrap().design().dir.clone();
         s.agent_bar.home = Some(agentbar::Home::in_folder(&root, Vec::new(), None));
@@ -319,7 +319,7 @@
         }
     }
 
-    fn move_step(s: &mut State) {
+    pub(super) fn move_step(s: &mut State) {
         let answer = ask(s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
         let reply = answer.recv_timeout(std::time::Duration::from_secs(5)).unwrap().unwrap();
         assert!(reply["text"].as_str().unwrap().contains("applied: true"), "{reply}");

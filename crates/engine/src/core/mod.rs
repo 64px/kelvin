@@ -529,7 +529,6 @@ use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::ItemRef;
 use crate::pcb::connectivity::{ConnectivityData, RnDynamicLine};
-use crate::pcb::lexer::PcbError;
 use crate::library::LibraryManager;
 use crate::project::{Project, ProjectError, drawing_sheet::DrawingSheet, local_settings::LocalSettings};
 use crate::sch::{self, LoadError};

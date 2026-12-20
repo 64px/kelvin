@@ -9,3 +9,58 @@ pub(super) fn refuse_if_moved<S>(state: &mut S, inner: Inner<S>, saw: u64) -> Re
         _ => Ok(()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::super::{Answer, Keys, run, said};
+
+    struct Session {
+        revision: u64,
+        ran: Vec<String>,
+    }
+
+    fn call(session: &mut Session, tool: &str, _args: Value) -> Result<Answer, String> {
+        let reply = match tool {
+            "summary" => json!({"board": {}, "revision": session.revision}),
+            "execute" => {
+                session.ran.push(tool.to_owned());
+                json!({"revision": session.revision, "result": 1})
+            }
+            "check" => json!({"revision": session.revision}),
+            other => panic!("unexpected {other}"),
+        };
+        Ok(said(reply.to_string()))
+    }
+
+    #[test]
+    fn a_script_that_names_an_older_revision_is_refused_before_it_runs() {
+        let mut session = Session { revision: 7, ran: Vec::new() };
+        let refused = run(&mut session, &mut Keys::local(), call, json!({"code": "return 1", "if_revision": 6})).unwrap_err();
+        let refusal: Value = serde_json::from_str(&refused).unwrap();
+        assert_eq!((refusal["error"].as_str(), refusal["applied"].as_bool(), refusal["you_saw"].as_u64(), refusal["now"].as_u64()), (Some("stale_revision"), Some(false), Some(6), Some(7)));
+        assert!(session.ran.is_empty(), "{:?}", session.ran);
+    }
+
+    #[test]
+    fn a_script_that_names_the_current_revision_runs_and_the_ask_is_forgotten_after() {
+        let mut session = Session { revision: 7, ran: Vec::new() };
+        let mut keys = Keys::local();
+        run(&mut session, &mut keys, call, json!({"code": "return 1", "if_revision": 7})).unwrap();
+        assert_eq!(session.ran, ["execute"]);
+        assert_eq!(keys.asked_revision(), None);
+        session.revision = 8;
+        run(&mut session, &mut keys, call, json!({"code": "return 1"})).unwrap();
+        assert_eq!(session.ran.len(), 2, "no if_revision, no check");
+    }
+
+    #[test]
+    fn if_revision_is_refused_on_a_call_that_has_nothing_to_guard_or_names_no_revision() {
+        let mut session = Session { revision: 7, ran: Vec::new() };
+        for args in [json!({"if_revision": 7}), json!({"code": "return 1", "if_revision": -1}), json!({"code": "return 1", "if_revision": "7"}), json!({"undo": "undo", "if_revision": 7})] {
+            let refused = run(&mut session, &mut Keys::local(), call, args.clone()).unwrap_err();
+            assert!(refused.contains("if_revision"), "{args}: {refused}");
+        }
+    }
+}
