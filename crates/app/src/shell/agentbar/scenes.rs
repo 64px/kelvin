@@ -25,7 +25,7 @@ fn opened(s: &mut State, agents: Vec<Agent>) {
 }
 
 fn turn(prompt: &str, steps: &[&str], reply: &str, outcome: Outcome) -> Turn {
-    Turn { agent: "Claude".into(), prompt: prompt.into(), steps: steps.iter().map(|step| (*step).to_owned()).collect(), reply: reply.into(), outcome }
+    Turn { agent: "Claude".into(), prompt: prompt.into(), steps: steps.iter().map(|step| (*step).to_owned()).collect(), reply: reply.into(), outcome, scripts: Vec::new() }
 }
 
 pub fn empty(s: &mut State) {
@@ -189,6 +189,27 @@ pub fn mode_menu_read_only(s: &mut State) {
 pub fn history(s: &mut State) {
     bar(s);
     s.agent_bar.menu = Some(Menu::History);
+}
+
+fn scripted(s: &mut State) {
+    history(s);
+    let mut nudged = turn("Nudge the selected parts 2 mm right", &["summary", "execute  a script"], "Moved U2 2 mm right. You accepted it.", Outcome::Answered);
+    nudged.scripts = vec!["const step = 2;".to_owned()];
+    s.agent_bar.conversation.turns.push(nudged);
+}
+
+pub fn save_command(s: &mut State) {
+    scripted(s);
+}
+
+pub fn save_command_name(s: &mut State) {
+    scripted(s);
+    super::save::begin(s, 2);
+}
+
+pub fn save_command_done(s: &mut State) {
+    scripted(s);
+    s.agent_bar.save.saved = Some((2, "Nudge the selected parts 2 mm right".to_owned()));
 }
 
 fn settle_board_check(s: &mut State) {

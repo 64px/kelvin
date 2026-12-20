@@ -473,7 +473,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("agent-bar-provider-menu", agentbar::scenes::provider_menu),
     ("agent-bar-mode-menu", agentbar::scenes::mode_menu),
     ("agent-bar-mode-menu-read-only", agentbar::scenes::mode_menu_read_only),
-    ("agent-bar-history", agentbar::scenes::history),
+    ("agent-bar-history", agentbar::scenes::history), ("agent-bar-save-command", agentbar::scenes::save_command), ("agent-bar-save-command-name", agentbar::scenes::save_command_name), ("agent-bar-save-command-done", agentbar::scenes::save_command_done),
     ("agent-bar", agentbar::scenes::bar),
     ("agent-bar-empty", agentbar::scenes::empty),
     ("agent-bar-none", agentbar::scenes::none),

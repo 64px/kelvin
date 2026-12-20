@@ -158,6 +158,7 @@ fn until(s: &mut State, what: &str, done: impl Fn(&State) -> bool) {
     while !done(s) {
         assert!(started.elapsed() < Duration::from_secs(60), "timed out waiting for {what}; turns: {:?}", s.agent_bar.conversation.turns);
         s.agent_events();
+        s.plugins_poll();
         poll(s);
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -747,4 +748,58 @@ fn a_provider_mark_follows_the_configured_type_and_unknown_authors_stay_neutral(
     assert_eq!(like_named("Some Plugin"), None);
     let names: std::collections::BTreeSet<&str> = Like::ALL.into_iter().map(|like| crate::connect_agents::marks::of_like(like).name).collect();
     assert_eq!(names.len(), Like::ALL.len(), "each provider has its own mark");
+}
+
+fn u2_uuid(s: &State) -> String {
+    let engine = s.engine.as_ref().unwrap();
+    let index = engine.ax().names().part("U2").unwrap() as usize;
+    engine.design().board.as_ref().unwrap().1.footprints[index].uuid.to_string()
+}
+
+#[test]
+fn a_saved_run_is_a_palette_command_that_works_on_a_fresh_selection_and_undoes_in_one_step() {
+    let (mut s, dir) = with_bar("save-command");
+    let (u1, u2) = (u1_x(&s), u2_x(&s));
+    ask(&mut s, "script: step 3 mm for U1");
+    until(&mut s, "the first script proposal", |s| s.agents.pending.is_some());
+    s.settle_proposal(false);
+    until(&mut s, "the end of the first run", |s| s.agent_bar.running.is_none());
+    assert!(s.agent_bar.conversation.turns[0].scripts.is_empty(), "a rejected script is never kept: {:?}", s.agent_bar.conversation.turns[0]);
+    assert_eq!(u1_x(&s), u1);
+    ask(&mut s, "script: step 2 mm for U1");
+    until(&mut s, "the script proposal", |s| s.agents.pending.is_some());
+    s.settle_proposal(true);
+    until(&mut s, "the end of the run", |s| s.agent_bar.running.is_none());
+    assert_eq!((u1_x(&s), u2_x(&s)), (u1 + 2_000_000, u2), "the agent's script moved U1 only");
+    let turn = s.agent_bar.conversation.turns.last().unwrap();
+    assert_eq!(turn.scripts.len(), 1, "{turn:?}");
+
+    save::begin(&mut s, 1);
+    assert_eq!(s.agent_bar.save.name.text, "script: step 2 mm for U1");
+    s.agent_bar.save.name = rune::TextEdit::new("Nudge parts");
+    save::commit(&mut s);
+    assert_eq!(s.agent_bar.save.saved, Some((1, "Nudge parts".to_owned())), "{:?}", s.agent_bar.save.problem);
+    let folder = kelvin_plugins::project_plugins(&s.engine.as_ref().unwrap().design().dir).join("nudge-parts");
+    let source = std::fs::read_to_string(folder.join("index.js")).unwrap();
+    assert!(source.starts_with("const step = params.step;\n"), "{source}");
+    assert!(s.native.listed().any(|plugin| plugin.manifest.id == "nudge-parts" && plugin.manifest.params[0].default == Some(json!(2))), "the command is in the palette without a restart");
+    assert!(crate::shell::palette::listed(&s).iter().any(|target| matches!(target, crate::shell::palette::Target::Native(id) if id == "nudge-parts")), "Cmd+K lists it");
+
+    let before = s.engine.as_ref().unwrap().undo_depth();
+    let picked = kelvin_engine::kiid::Kiid::parse(&u2_uuid(&s)).unwrap();
+    std::sync::Arc::make_mut(&mut s.selected).insert(picked);
+    s.native.panel = Some(crate::shell::plugins::Panel::of(&s.native, "nudge-parts", None));
+    s.run_panel_plugin();
+    while s.native.running() {
+        s.plugins_poll();
+    }
+    let at = s.engine.as_ref().unwrap().ax().names().part("U2").unwrap() as usize;
+    assert_eq!(s.ghost_board().unwrap().footprints[at].pos.x, u2 + 2_000_000, "the ghost shows U2 two millimetres on");
+    assert_eq!(u2_x(&s), u2, "nothing changes before the user accepts");
+    s.settle_proposal(true);
+    assert_eq!((u1_x(&s), u2_x(&s)), (u1 + 2_000_000, u2 + 2_000_000), "the command moved the new selection, not U1 again");
+    assert_eq!(s.engine.as_ref().unwrap().undo_depth(), before + 1);
+    s.run(crate::shell::keymap::Action::Undo);
+    assert_eq!((u1_x(&s), u2_x(&s)), (u1 + 2_000_000, u2), "one undo takes the command back");
+    std::fs::remove_dir_all(dir).unwrap();
 }

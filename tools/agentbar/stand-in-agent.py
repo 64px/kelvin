@@ -76,6 +76,10 @@ def main():
     move = re.search(r"move (\S+) by (-?[0-9.]+) ?mm", prompt)
     if "review" in prompt:
         calls.append(("check", {"review": True}))
+    script = re.search(r"script: step (\d+)", prompt)
+    if script:
+        code = "const step = %s;\nconst picked = kelvin.selection();\nconst targets = picked.length ? picked : ['U1'];\nfor (const ref of targets) {\n  const part = kelvin.footprint(ref);\n  kelvin.apply('item.move', { ids: [part.id], dx: mm(step) });\n}\nreturn targets;" % script.group(1)
+        calls.append(("execute", {"code": code}))
     if move:
         calls.append(("find", {"kind": "part", "ref": move.group(1)}))
         calls.append(("edit", {"calls": [{"command": "item.move", "args": {"ids": [move.group(1)], "dx": move.group(2) + "mm"}}]}))
@@ -88,7 +92,9 @@ def main():
         said.append((tool, ok, text))
     resumed = " (resumed %s)" % session if argument("--resume") else ""
     last_tool, last_ok, last_text = said[-1]
-    if last_tool == "edit":
+    if last_tool == "execute":
+        answer = "Ran the script; you accepted it." if last_ok else "You rejected the script: %s" % last_text.splitlines()[0]
+    elif last_tool == "edit":
         answer = "Moved %s by %s mm; you accepted it." % (move.group(1), move.group(2)) if last_ok else "You rejected the move: %s" % last_text.splitlines()[0]
     elif last_tool == "check":
         answer = "The review is done: " + " ".join(line.strip() for line in last_text.splitlines()[:2])

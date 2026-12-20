@@ -30,6 +30,7 @@ mod run;
 mod sandbox;
 mod sim;
 pub mod sim_summary;
+mod saved;
 mod scaffold;
 mod stitch;
 pub mod sugar;
@@ -49,6 +50,7 @@ pub use outside::{admit, barred_query, refused_in_preview, runs_alone, staged_in
 pub use policy::{Level, Operation, Permission, Permissions, Route, file_arguments, level_for, operation, project_needs, route_of};
 pub use reads::{matches, wanted};
 pub use report::{REPLY_RESULT_BYTES, changes, footprint_wizard, listing, outcome, reply};
+pub use saved::{command_id, save_command};
 pub use scaffold::{PARAMS_FILE, Scaffolded, params_types, scaffold, stale_params_types};
 pub use testing::{Delta, RuleCount, Scratch, Test, copy_design, test};
 pub use registry::{Broken, Changes, Plugin, Registry, Scope, Stamp, config_dir, project_plugins, scope_of, user_plugins};
