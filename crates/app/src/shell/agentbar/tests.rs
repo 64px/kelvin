@@ -760,6 +760,12 @@ fn u2_uuid(s: &State) -> String {
 fn a_saved_run_is_a_palette_command_that_works_on_a_fresh_selection_and_undoes_in_one_step() {
     let (mut s, dir) = with_bar("save-command");
     let (u1, u2) = (u1_x(&s), u2_x(&s));
+    ask(&mut s, "script: step 3 mm for U1");
+    until(&mut s, "the first script proposal", |s| s.agents.pending.is_some());
+    s.settle_proposal(false);
+    until(&mut s, "the end of the first run", |s| s.agent_bar.running.is_none());
+    assert!(s.agent_bar.conversation.turns[0].scripts.is_empty(), "a rejected script is never kept: {:?}", s.agent_bar.conversation.turns[0]);
+    assert_eq!(u1_x(&s), u1);
     ask(&mut s, "script: step 2 mm for U1");
     until(&mut s, "the script proposal", |s| s.agents.pending.is_some());
     s.settle_proposal(true);
@@ -768,11 +774,11 @@ fn a_saved_run_is_a_palette_command_that_works_on_a_fresh_selection_and_undoes_i
     let turn = s.agent_bar.conversation.turns.last().unwrap();
     assert_eq!(turn.scripts.len(), 1, "{turn:?}");
 
-    save::begin(&mut s, 0);
+    save::begin(&mut s, 1);
     assert_eq!(s.agent_bar.save.name.text, "script: step 2 mm for U1");
     s.agent_bar.save.name = rune::TextEdit::new("Nudge parts");
     save::commit(&mut s);
-    assert_eq!(s.agent_bar.save.saved, Some((0, "Nudge parts".to_owned())), "{:?}", s.agent_bar.save.problem);
+    assert_eq!(s.agent_bar.save.saved, Some((1, "Nudge parts".to_owned())), "{:?}", s.agent_bar.save.problem);
     let folder = kelvin_plugins::project_plugins(&s.engine.as_ref().unwrap().design().dir).join("nudge-parts");
     let source = std::fs::read_to_string(folder.join("index.js")).unwrap();
     assert!(source.starts_with("const step = params.step;\n"), "{source}");
