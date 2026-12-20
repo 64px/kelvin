@@ -52,7 +52,7 @@ On Arch Linux, you can also install [`kelvin-bin` from the AUR](https://aur.arch
 
 </details>
 
-0.2.1 is the last version you install by hand: from now on Kelvin updates itself. If you have 0.2.0, download 0.2.1 once.
+0.2.1 is the last version you install by hand: from now on Kelvin [updates itself](https://trykelvin.app/manual/window/#updates). If you have 0.2.0, download 0.2.1 once.
 
 [Release notes](https://github.com/hridaya423/kelvin/releases/tag/v0.2.1) · [Known limits](docs/release/0.2.0-notes.md) · [SHA-256](https://github.com/hridaya423/kelvin/releases/download/v0.2.1/SHA256SUMS)
 
