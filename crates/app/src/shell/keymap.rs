@@ -997,7 +997,7 @@ const ROWS: &[Row] = &[
     Row(Action::DiffSymbol, "eeschema.InspectionTool.diffSymbol", "", "Inspect", Scope::Schematic, ""),
     Row(Action::ShowBusSyntaxHelp, "eeschema.InspectionTool.showBusSyntaxHelp", "", "Inspect", Scope::Schematic, ""),
     Row(Action::Hotkeys, "common.SuiteControl.listHotKeys", "", "General", Scope::Everywhere, "mod+f1"),
-    Row(Action::About, "common.SuiteControl.about", "", "General", Scope::Everywhere, ""),
+    Row(Action::About, "common.SuiteControl.about", "About Kelvin", "General", Scope::Everywhere, ""),
     Row(Action::AppearanceLight, "kelvin.Shell.appearanceLight", "Use light appearance", "Preferences", Scope::Everywhere, ""),
     Row(Action::AppearanceDark, "kelvin.Shell.appearanceDark", "Use dark appearance", "Preferences", Scope::Everywhere, ""),
     Row(Action::Measure, "common.Interactive.measureTool", "", "Inspect", Scope::Board, "mod+shift+m"),
