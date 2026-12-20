@@ -63,3 +63,5 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 - 4351c892ef5ffff8242d1ce8a49c4fa35da0b217ac821802ff43a258266ead8e opens the instructions with who places, routes, checks and delivers, tells an agent never to script pcbnew or type tracks, and names board.autoplace_offboard and board.autoroute inside the 247 characters that Codex shows before it loads a tool; the layout paragraph and the `do` description show a whole layout as one dsl call; `do` takes board lines in a dsl argument, is marked non-destructive and closed-world, and `render` says that look:"text" answers in text. Instructions use 1,206 bytes and the four tools 3,424.
 
 - b1fec77e7e6183c63a2e4b12b3c76bd972e68291c087a3d36dd9699cf983e3a1 is the merge of the two pins above: the attach-text surface with the shorter `open` focus wording of attach-live; tools/list 3,422 bytes.
+
+- 9a163d81a44de60befa5d99c493dd9c37edd49412ed70cf04a09181ccedd5263 shows an existing board laid out in one dsl call (place, decouple, thermal=auto, converge) and adds the `format` argument to `open`, which lists the board as dsl text; tools/list 3,449 bytes, instructions 1,225 bytes.
