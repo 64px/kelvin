@@ -21,15 +21,30 @@ Branch `022-patch-and-lock`, from `main` at 620a30841. Plan: `docs/plans/2026-12
 
 ## Done
 
-- Engine edit log (`core/edit_log.rs`), `ax::changes_since`; `open_error.rs` split out of `core/mod.rs` to stay under the line limit.
-- `kelvin.patch` (`plugins/src/patch.js`, d.ts, `SCRIPT_WRITES`), 6 tests in `plugins/src/tests_patch.rs`.
-- `if_revision` in `do` (parse, local check, wire forwarding), app guard with the drag refusal.
-- Agent text: `do` description names `if_revision`; the instructions show `kelvin.patch` in place of the single-move example.
+- Engine edit log (`core/edit_log.rs`) and `ax::changes_since`; `open_error.rs` split out of `core/mod.rs` to stay under the line limit.
+- `kelvin.patch`: `plugins/src/patch.js`, prelude stub, `kelvin.d.ts`, search vocabulary (`script.tsv`, `SYNONYMS`), `SCRIPT_WRITES`; 7 tests in `plugins/src/tests_patch.rs`.
+- `if_revision` in `do`: parse, local check (`do_tool/revision.rs`), forwarding for `execute`, `plugin`, `edit` and `apply_batch` (`session/remote.rs`), enforcement in the app.
+- App guard (`attach/stale.rs`): stale-revision and user-is-dragging refusals in Trusted mode; 5 tests in `attach/stale_tests.rs`.
+- Agent text: `do` names `if_revision`; the instructions show `kelvin.patch` in place of the single-move example. Pin and `docs/ax/text-changes.md` updated. `docs/ax/mcp.md` documents the guard.
+- Proof bar: `thirteen_resistor_values_change_in_one_do_call_with_no_search` (real `kelvin mcp`, one `do`, no `search`, `PATCHED 26`).
 
-## Remaining
+## Gates (seat-ax, debug, 2026-12-20)
 
-Run the whole set of module test filters, the gates, break-checks, the `agent-text` pin, and the proof-bar numbers.
+`cargo check --workspace --all-targets` ok; `comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size` 0; `agent-text` ok (tools/list 3,435 B, instructions 1,236 B); `021-size-check.py` 0 over. Tests: engine `ax::` 188 passed, `undo` 98, `draft` 20; plugins 447; ax 294 + 3; cli bin 142, `--test mcp` 14; app `shell::attach` 70.
+
+## Break-checks
+
+`~/kelvin-build/022/patch-and-lock/break-checks.md`: every kept test fails when its one line is changed. A test and its code (`forget_after` in `take_back`) were deleted because no test could fail: `apply_with` refuses while a draft is open.
+
+## Not proven
+
+- Auto-apply and Review are not guarded by default; only an explicit `if_revision` guards them.
+- No real mouse drag: the drag is a move gesture started through `tools::edit::start`.
+- `changed_unknown` (more than 64 edits since the read) is tested in the engine, not through the app.
+- `kelvin.patch` on a schematic-only or board-only project, and on a reference that two sheets share, is untested.
+- Two sessions that attach under the same agent name count each other's edits as their own.
+- Timings are the debug build on a busy seat.
 
 ## Evidence
 
-`~/kelvin-build/022/patch-and-lock/`
+`~/kelvin-build/022/patch-and-lock/` (`proof-bar.md`, `break-checks.md`, raw outputs).
