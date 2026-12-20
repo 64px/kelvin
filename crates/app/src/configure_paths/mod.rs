@@ -177,9 +177,7 @@ impl State {
             }
         }
         let mut paths = self.configure_paths.take().expect("Configure Paths is open");
-        paths.common.doc.set("environment.vars", Value::Object(vars));
-        paths.common.load();
-        paths.common.doc.modified = true;
+        paths.common.edit("environment.vars", Value::Object(vars));
         if let Some(dir) = dir
             && let Err(error) = paths.common.try_save_to_file(Some(dir), false)
         {
