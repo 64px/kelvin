@@ -436,7 +436,7 @@ fn on_cancel(s: &mut State) {
         s.emphasize();
         return;
     }
-    let clears_net_highlight = esc_clears_net_highlight(s);
+    let clears_net_highlight = s.esc_clears_net_highlight();
     let in_group = s.entered_group().is_some();
     match &mut s.tools.active {
         Some(_) => cancel_variant(s),
@@ -449,16 +449,10 @@ fn on_cancel(s: &mut State) {
         None if s.tools.autoroute_card.is_some() => autoroute_card::close(s),
         None if !s.selected.is_empty() => s.set_selection(Default::default()),
         None if in_group => s.leave_group(false),
+        None if s.lens_active() => s.clear_lens(),
         None if clears_net_highlight && s.sheets.as_ref().is_some_and(|x| !x.highlighted.is_empty()) => super::sch_highlight::clear(s),
         None if clears_net_highlight => s.set_net(None),
         None => {}
-    }
-}
-
-fn esc_clears_net_highlight(s: &State) -> bool {
-    match s.ui.view {
-        View::Schematic => s.ui.eeschema.input_esc_clears_net_highlight,
-        _ => s.ui.pcbnew.editing_esc_clears_net_highlight,
     }
 }
 

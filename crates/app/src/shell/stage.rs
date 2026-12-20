@@ -128,7 +128,9 @@ impl State {
         let (hover, dim) = tools::inspect_emphasis(self);
         brightened.extend(hover);
         brightened.extend(self.focus_items.iter().copied());
-        let nets = self.net.into_iter().chain(self.also_nets.iter().copied()).collect();
+        let lens = self.lens.lit();
+        brightened.extend(lens.iter().flat_map(|set| set.footprints.iter().copied()));
+        let nets = self.net.into_iter().chain(self.also_nets.iter().copied()).chain(lens.iter().flat_map(|set| set.nets.iter().copied())).collect();
         super::pcb::BoardEmphasis { selected, brightened, nets, dim }
     }
 
