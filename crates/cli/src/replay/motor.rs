@@ -1,0 +1,39 @@
+use serde_json::json;
+
+use super::{Replay, scratch};
+use crate::session::Session;
+
+const BUILD: &str = r##"const spec = {
+ parts:[
+ {ref:"U1",symbol:"Driver_Motor:DRV8871DDA"},
+ {ref:"J1",symbol:"Connector:Screw_Terminal_01x02",footprint:"TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",value:"SUPPLY_12V"},
+ {ref:"J2",symbol:"Connector:Screw_Terminal_01x02",footprint:"TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",value:"MOTOR"},
+ {ref:"J3",symbol:"Connector_Generic:Conn_01x03",footprint:"Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",value:"LOGIC"},
+ {ref:"D1",symbol:"Device:D_TVS",footprint:"Diode_SMD:D_SMB",value:"SMBJ15CA"},
+ {ref:"C1",symbol:"Device:C_Polarized",footprint:"Capacitor_THT:CP_Radial_D8.0mm_P3.50mm",value:"100uF 25V"},
+ {ref:"C2",pick:"cap 100nF 0805"},
+ {ref:"R1",pick:"res 36k 0805"},{ref:"R2",pick:"res 100k 0805"},{ref:"R3",pick:"res 100k 0805"}],
+ nets:{VM:["J1.1","D1.1","C1.1","C2.1","U1.VM"],
+  GND:["J1.2","D1.2","C1.2","C2.2","U1.1","U1.7","U1.9","R1.2","R2.2","R3.2","J3.3"],
+  ILIM:["U1.ILIM","R1.1"],IN1:["J3.1","U1.IN1","R2.1"],IN2:["J3.2","U1.IN2","R3.1"],
+  OUT1:["U1.OUT1","J2.1"],OUT2:["U1.OUT2","J2.2"]},
+ board:{place:"auto",size_mm:[50,40],holes:2}};
+return kelvin.build({...spec,finish:{pour:{net:"GND",layers:["F.Cu","B.Cu"]}}});"##;
+
+const LAYOUT: &str = "class Power w=0.5 clr=0.2 nets=/VM,/OUT1,/OUT2\nreroute all\npour GND layers=F.Cu,B.Cu thermal=auto\nconverge\ncheck";
+
+#[test]
+fn the_fourteen_layout_calls_of_the_motor_driver_run_are_one_call_and_one_undo_step() {
+    let dir = scratch("motor-layout");
+    let mut replay = Replay { session: Session::new(None), tools: crate::surface::tools(), rows: Vec::new(), opened: String::new(), dir: dir.clone() };
+    replay.call("do", json!({"path": dir.join("motor.kicad_pro"), "create": true, "code": "return 1"}));
+    let built = replay.call("do", json!({"code": BUILD, "verify": "none", "wait": 300}));
+    println!("BUILT\n{built}");
+    let depth = replay.session.engine.as_ref().expect("a design is open").undo_depth();
+    let calls = replay.rows.len();
+    let layout = replay.call("do", json!({"dsl": LAYOUT, "wait": 300}));
+    println!("LAYOUT\n{layout}");
+    let engine = replay.session.engine.as_ref().expect("a design is open");
+    assert_eq!(replay.rows.len() - calls, 1);
+    assert_eq!(engine.undo_depth(), depth + 1, "{layout}");
+}

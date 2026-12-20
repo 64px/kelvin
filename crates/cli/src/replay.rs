@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 use crate::mcp::Tool;
 use crate::session::{Session, agent_tools};
 
+mod motor;
+
 struct Replay {
     session: Session,
     tools: Vec<Tool<Session>>,
