@@ -186,6 +186,7 @@ pub struct Commit<'a> {
     typed: Option<super::typed_items::Typed>,
     teardrop_base: Option<TeardropBase>,
     skip_teardrops: bool,
+    teardrop_settings_changed: bool,
     records_changes_only: bool,
     autoplace_hooks: super::ar_autoplacer::AutoplaceHooks,
     current_track_width: Option<i32>,
@@ -210,7 +211,7 @@ pub(super) struct Finished {
 impl<'a> Commit<'a> {
     pub(super) fn new(design: &'a mut Design, project: Option<&'a Project>) -> Commit<'a> {
         let skip_teardrops = design.keep_nets_on_commit;
-        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_base: None, skip_teardrops, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_stamp: None, resume_at: None, route_resumes: Default::default(), route_tool: None, run_job: Arc::new(Job::default()), current_call: 0 }
+        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_base: None, skip_teardrops, teardrop_settings_changed: false, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_stamp: None, resume_at: None, route_resumes: Default::default(), route_tool: None, run_job: Arc::new(Job::default()), current_call: 0 }
     }
 
     pub(super) fn with_autoplace_hooks(mut self, hooks: super::ar_autoplacer::AutoplaceHooks) -> Commit<'a> {
@@ -306,6 +307,7 @@ impl<'a> Commit<'a> {
         change(&mut edited)?;
         if edited != *current {
             self.edited = Some(edited);
+            self.teardrop_settings_changed = true;
             self.route_tool = None;
         }
         Ok(())

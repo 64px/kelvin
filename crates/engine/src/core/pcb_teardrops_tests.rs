@@ -537,3 +537,37 @@ fn a_keepout_for_tracks_changes_the_fillets_of_a_t_and_leaves_an_ordinary_teardr
     assert_ne!(outlines(&engine, true), t_before, "a fillet that reaches the keepout is cut back or gone");
     assert_eq!(outlines(&engine, false), via_before, "the teardrop of the via keeps its copper in the keepout: KiCad regenerates it only for its own copper");
 }
+
+#[test]
+fn turning_t_junctions_on_and_off_in_board_setup_updates_only_the_fillets_and_undo_restores_them() {
+    let mut engine = bare_t("t-setup-toggle");
+    add(&mut engine, via(VIA, 60.0, 60.0));
+    add(&mut engine, track(TRACK, 60.0, 60.0));
+    let before = crate::pcb::write_board(engine.design().pcb());
+    assert_eq!(teardrop_blocks(&before).len(), 1);
+    let toggle = |enabled: bool| call("teardrops.set", json!({ "t_junction": { "enabled": enabled } }));
+    engine.apply_batch(&[toggle(true)]).unwrap();
+    let enabled = crate::pcb::write_board(engine.design().pcb());
+    assert_eq!(teardrop_blocks(&enabled).len(), 3);
+    engine.apply_batch(&[toggle(false)]).unwrap();
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), before);
+    engine.undo().unwrap();
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), enabled);
+}
+
+#[test]
+fn reopening_a_t_and_editing_an_unrelated_drawing_does_not_duplicate_its_fillets() {
+    let made = split_t();
+    let dir = crate::test_ref::scratch("teardrop-loaded-t");
+    let file = dir.join("b.kicad_pcb");
+    let saved = crate::pcb::write_board(made.design().pcb());
+    assert_eq!(teardrop_blocks(&saved).len(), 2);
+    std::fs::write(&file, &saved).unwrap();
+    std::fs::write(dir.join("b.kicad_pro"), made.project.as_ref().unwrap().file.write()).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    add(&mut engine, DWGS_LINE.to_owned());
+    assert_eq!(teardrop_blocks(&crate::pcb::write_board(engine.design().pcb())), teardrop_blocks(&saved));
+    engine.apply_batch(&[call("teardrops.set", json!({ "t_junction": { "enabled": false } }))]).unwrap();
+    assert_eq!(teardrops(&engine).len(), 0);
+}

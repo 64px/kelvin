@@ -44,7 +44,7 @@ use super::connectivity::algo::IsolatedIslands;
 use super::connectivity::ConnectivityData;
 use super::design_settings::BoardDesignSettings;
 use super::drc::cache::{biggest_clearance_value, max_clearance_value};
-use super::drc::engine::{DrcEngine, RulesError};
+use super::drc::engine::DrcEngine;
 use super::drc::geometry::{zone_bbox, zone_outline_poly_set, Courtyard};
 use super::expr::item::ItemId;
 use super::expr::memo::FunctionMemo;
@@ -61,6 +61,7 @@ pub use memo::{enabled as fill_memo_policy, for_board as fill_memo_for_board, Ow
 
 pub use report::FillReport;
 pub(crate) use report::validate_rules;
+pub(crate) use teardrops::identify_t_fillets;
 pub use teardrops::{update_board_teardrops, update_board_teardrops_after_edit};
 pub use hatch::{is_refused_zone_warning, refused_zone_warning};
 pub use zone_geom::higher_priority;

@@ -164,7 +164,7 @@ fn fillet(layout: &Layout, scale: f64, curved: bool, max_error: i32) -> Option<V
     }
     points.push(to_int(b));
     points.push(to_int(p + c * (u + along_cross)));
-    let mut outline = super::outline_of(&points);
+    let outline = super::outline_of(&points);
     (outline.outline_count() == 1 && outline.area() > 0.0 && !outline.is_self_intersecting()).then_some(points)
 }
 

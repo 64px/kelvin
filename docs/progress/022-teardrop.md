@@ -11,3 +11,7 @@ The first baseline build failed with seven errors after f5bd84214 dropped import
 Engine changes in verification track pending project edits through a fill and mark T zones in memory. On open, a project with the target enabled and track-end zones rebuilds a copy and matches exact layer, net and outlines. Unmatched zones stay intact. No new board tokens. An external change to the rules or geometry can prevent a match until the next full regeneration.
 
 PC runs in progress. red.log is the pre-fix behavior after restoring the imports. proof.sh records the two independent one-line mutations, engine tests, baseline and final screenshots, DRC, app tests and gates. See proof.log for the current stage. Raw logs and PNGs are in C:/kelvin-build/tmp-v02-seat-eng2/td022 until copied.
+
+Both regressions reproduced on the PC before the fixes (red.log, 0 passed, 2 failed). Enabling the T target in Board Setup left 1 ordinary zone instead of 3 total. Reopening a saved T and adding a Dwgs.User line produced 4 fillets instead of 2. The PC took 5m19s to compile these two tests.
+
+PC snapshot be8675e07. The two one-line break checks ran together in mutants.log. Setting teardrop_settings_changed to false in edit_project left 1 zone on enable. Disabling the outline match in identify_t_fillets duplicated the saved T on the unrelated drawing edit. Both tests failed at the intended assertion. Restored both lines and verified an empty git diff before running the broader engine filters.

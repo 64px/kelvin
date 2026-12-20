@@ -6,6 +6,24 @@ use super::super::board::Board;
 use super::super::drc::engine::RulesError;
 use super::{with_rules_texts, FillReport};
 
+pub(crate) fn identify_t_fillets(board: &mut Board, path: &Path, project: &ProjectFile) -> Result<(), RulesError> {
+    use super::super::zone::{TeardropType, Zone};
+
+    if board.legacy_teardrops || !board.zones.iter().any(|zone| zone.teardrop_type == TeardropType::TrackEnd) {
+        return Ok(());
+    }
+    // Forced by KiCad: track-end zones have neither UUID nor name on disk. Match the saved outlines before any edit changes the junction.
+    let mut rebuilt = board.clone();
+    let (text, name) = super::rules_file_text(path);
+    update_board_teardrops(&mut rebuilt, path, project, text.as_deref(), &name, &Default::default())?;
+    let key = |zone: &Zone| (zone.first_layer(), zone.net, zone.outline.iter().map(|chain| chain.points.clone()).collect::<Vec<_>>());
+    let mut fillets: std::collections::HashSet<_> = rebuilt.zones.iter().filter(|zone| zone.t_junction).map(key).collect();
+    for zone in board.zones.iter_mut().filter(|zone| zone.teardrop_type == TeardropType::TrackEnd) {
+        zone.t_junction = fillets.remove(&key(zone));
+    }
+    Ok(())
+}
+
 pub fn update_board_teardrops_after_edit(
     board: &mut Board,
     path: &Path,

@@ -10,7 +10,7 @@ use crate::pcb::footprint::Footprint;
 use crate::pcb::item::Drawing;
 use crate::pcb::item_bbox::{drawing_bbox, text_bbox};
 use crate::pcb::layer::{Lset, PcbLayerId};
-use crate::pcb::teardrop::{is_t_fillet, DirtyCopper, TeardropEdit};
+use crate::pcb::teardrop::{DirtyCopper, TeardropEdit};
 use crate::pcb::track::BoardTrack;
 use crate::pcb::zone::Zone;
 
@@ -90,7 +90,8 @@ pub(super) fn push_hook(commit: &mut Commit) -> Result<(), CommandError> {
     if commit.skips_teardrops() {
         return Ok(());
     }
-    if commit.changes_teardrop_inputs() {
+    let changed = commit.changes_teardrop_inputs();
+    if changed {
         commit.propagate_nets();
     }
     let Some((path, board)) = &commit.design().board else { return Ok(()) };
@@ -102,7 +103,7 @@ pub(super) fn push_hook(commit: &mut Commit) -> Result<(), CommandError> {
     let base = commit.teardrop_base();
     let anchors = base.map(|base| base.anchors.clone()).unwrap_or_default();
     let ordinary = base.is_some() && teardrops_possible(board, !anchors.is_empty(), &settings);
-    let t_junctions = settings.teardrop_t_junction.enabled && commit.changes_teardrop_inputs();
+    let t_junctions = changed && (settings.teardrop_t_junction.enabled || board.zones.iter().any(|zone| zone.t_junction));
     if !ordinary && !t_junctions {
         return Ok(());
     }
@@ -133,8 +134,8 @@ pub fn foreign_ids(mut taken: BTreeSet<Kiid>, board: &Board) -> BTreeSet<Kiid> {
 }
 
 pub fn free_teardrop_ids(rebuilt: &mut Board, mut taken: BTreeSet<Kiid>) {
-    taken.extend(rebuilt.zones.iter().filter(|zone| is_t_fillet(zone)).map(|zone| zone.uuid));
-    for zone in rebuilt.zones.iter_mut().filter(|zone| zone.is_teardrop_area() && !is_t_fillet(zone)) {
+    taken.extend(rebuilt.zones.iter().filter(|zone| zone.t_junction).map(|zone| zone.uuid));
+    for zone in rebuilt.zones.iter_mut().filter(|zone| zone.is_teardrop_area() && !zone.t_junction) {
         // Forced by the item ids of Kelvin's boards: every id is unique, and the id of a teardrop (the combined ids of a track and a pad) can equal the id of another item, so the teardrop takes the next free id.
         while taken.contains(&zone.uuid) {
             zone.uuid.increment();

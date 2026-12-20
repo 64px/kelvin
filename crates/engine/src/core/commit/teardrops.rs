@@ -20,7 +20,7 @@ impl Commit<'_> {
 
     pub(in crate::core) fn changes_teardrop_inputs(&self) -> bool {
         let from = self.teardrop_base.as_ref().map_or(0, |base| base.from);
-        self.pickers.iter().skip(from).any(|picker| picker.doc() == Some(DocId::Board) || matches!(picker, Picker::DrcRules { .. } | Picker::Project { .. }))
+        self.teardrop_settings_changed || self.pickers.iter().skip(from).any(|picker| picker.doc() == Some(DocId::Board) || matches!(picker, Picker::DrcRules { .. }))
     }
 
     pub(in crate::core) fn propagate_nets(&mut self) {
@@ -40,6 +40,7 @@ impl Commit<'_> {
     }
 
     pub(in crate::core) fn teardrops_are_current(&mut self) {
+        self.teardrop_settings_changed = false;
         let Some(base) = &self.teardrop_base else { return };
         let mut ids: Vec<Kiid> = base.states.keys().copied().collect();
         ids.extend(self.pickers.iter().skip(base.from).filter(|picker| picker.doc() == Some(DocId::Board)).filter_map(|picker| picker.target().map(|(_, id)| id)));

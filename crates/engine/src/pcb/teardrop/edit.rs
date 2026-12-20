@@ -15,7 +15,7 @@ use super::super::layer::{PcbLayerId, B_CU, F_CU, F_MASK};
 use super::super::track::BoardTrack;
 use super::super::zone::Zone;
 use super::super::zone_fill::{expr_board, validate_rules, FillRules};
-use super::{is_t_fillet, mask_uuid_for, rebuild};
+use super::{mask_uuid_for, rebuild};
 
 #[derive(Debug, Clone, Default)]
 pub struct ZoneAnchors {
@@ -48,7 +48,7 @@ fn track_uuid(board: &Board, index: u32) -> Kiid {
 pub fn teardrop_anchors(board: &Board, connectivity: &ConnectivityData) -> BTreeMap<Kiid, ZoneAnchors> {
     let mut anchors = BTreeMap::new();
     for (index, zone) in board.zones.iter().enumerate() {
-        if !zone.is_teardrop_area() || !zone.is_on_copper_layer() || is_t_fillet(zone) {
+        if !zone.is_teardrop_area() || !zone.is_on_copper_layer() || zone.t_junction {
             continue;
         }
         let item = ItemRef::Zone(index as u32);
@@ -112,10 +112,10 @@ pub fn update_teardrops_after_edit(
         return Ok(());
     }
     let t_junctions = rules.design.teardrop_t_junction.enabled;
-    if t_junctions {
-        board.zones.retain(|zone| !is_t_fillet(zone));
+    board.zones.retain(|zone| !zone.t_junction);
+    if !edit.copper.is_empty() || !edit.pads_and_vias.is_empty() || !edit.tracks.is_empty() {
+        remove_teardrops(board, rules, anchors, &mut edit);
     }
-    remove_teardrops(board, rules, anchors, &mut edit);
     if edit.pads_and_vias.is_empty() && edit.tracks.is_empty() && !t_junctions {
         return Ok(());
     }

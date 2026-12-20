@@ -147,15 +147,15 @@ fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&TeardropEdit>, t
     let mut created = !manager.created_td_list.is_empty();
     if t_junctions.is_some() {
         manager.created_td_list.clear();
+        let first = board.zones.len();
         manager.add_teardrops_on_t_junctions(board);
+        for zone in &mut board.zones[first..] {
+            zone.t_junction = true;
+        }
         manager.set_teardrop_priorities(board);
         created |= !manager.created_td_list.is_empty();
     }
     (!created).then_some(connectivity)
-}
-
-pub(crate) fn is_t_fillet(zone: &Zone) -> bool {
-    zone.is_teardrop_area() && zone.uuid.is_name_based()
 }
 
 fn board_item_ids(board: &Board) -> HashSet<Kiid> {
@@ -164,7 +164,7 @@ fn board_item_ids(board: &Board) -> HashSet<Kiid> {
         BoardTrack::Track(track) => track.uuid,
         BoardTrack::Via(via) => via.uuid,
     }));
-    ids.extend(board.zones.iter().filter(|zone| !is_t_fillet(zone)).map(|zone| zone.uuid));
+    ids.extend(board.zones.iter().filter(|zone| !zone.t_junction).map(|zone| zone.uuid));
     ids.extend(board.drawings.iter().map(|drawing| drawing.uuid()));
     ids.extend(board.groups.iter().map(|group| group.uuid));
     ids.extend(board.points.iter().map(|point| point.uuid));

@@ -79,10 +79,6 @@ impl Kiid {
         Kiid(std::array::from_fn(|i| first.0[i] ^ second.0[i]))
     }
 
-    pub fn is_name_based(&self) -> bool {
-        self.0[6] >> 4 == 5
-    }
-
     pub fn from_name(name: &str) -> Kiid {
         let namespace = Kiid::parse("8b8b58e2-3d21-4a24-9dcf-42e0f14001a2").expect("a valid namespace");
         let mut data = namespace.0.to_vec();
