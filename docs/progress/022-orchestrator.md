@@ -1,0 +1,25 @@
+# 0.2.2 orchestrator
+
+Plan: `docs/plans/2026-12-20-0.2.2.md` and `docs/plans/2026-12-20-roadmap.md` (owner's files, uncommitted on purpose; lanes read them by absolute path). Owner, 2026-12-20: "can you work on all of these features for 0.2.2". Common brief `~/kelvin-build/briefs/022-common.md`, lane briefs `~/kelvin-build/briefs/022-<lane>.md`, evidence `~/kelvin-build/022/<lane>/`. Lanes in their own worktrees (T3 isolation), linked as `~/Honey/kelvin-wt/022-<lane>`, builds on the PC through `PC_SEAT=<seat> ~/kelvin-build/pc-sh`. Disk watchdog restarted (`~/kelvin-build/021-disk-watch.sh`). No version bump, tag, release or MCP registry publish until the owner says so.
+
+| Lane | Model | PC seat | Task id suffix | Review before merge |
+| --- | --- | --- | --- | --- |
+| teardrop (from 021-teardrop b1a691857) | Sonnet 5.5 | seat-eng2 | 81e3c2b5 | Astra, file compatibility |
+| attach-sim (from 021-attach-sim 33ab391d3) | Opus 5.5 high (escalated in 0.2.1) | seat-app4 | 7f5d1f12 | Astra round 5, security |
+| patch-and-lock | Sonnet 5.5 xhigh | seat-ax | 90941109 | |
+| converge-stage1 | Sonnet 5.5 xhigh | seat-eng | c8e91aaf | |
+| agent-context | Sonnet 5.5 xhigh | seat-router | 86b5c719 | |
+| save-as-command | Sonnet 5.5 | seat-app1 | 5e3c7c3b | snapshots judged; Astra optional |
+| spice-polish | Sonnet 5.5 | seat-app2 | 47b7d6bd | snapshots judged |
+| fab-price-cliffs | Sonnet 5.5 | seat-eng3 | 7b8e4130 | |
+| focus-lenses | Sonnet 5.5 | seat-app3 | 15227de4 | snapshots judged |
+| speculative-checks | Sonnet 5.5 xhigh | seat-app5 | f71970f7 | |
+| release-plumbing (xtask fix, registry prep, update-test checklist; no publish) | Sonnet 5.5 | seat-eng3 | 21923254 | |
+
+Escalation: a Sonnet lane with no commit in 2 h of work, the same review finding twice, a stuck report, or a hand fix moves to Opus 5.5 high on its branch.
+
+Merge: lane head into `main` after the lane's own check and slop checks; I run the batch set on `main` after every 3 or 4 merges (check, slop checks, agent-text, network-check, theme-check, cargo te, the crates touched; roundtrip and api-compare when engine save or IPC paths changed).
+
+## Log
+
+- 2026-12-20 18:45 Eleven lanes started.
