@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::error::Failure;
 use crate::outputs::{Outputs, Reach, project_dir};
+use crate::policy::{Permission, Permissions};
 
 const OP: &str = "kelvin.intent";
 const FOLDER: &str = ".kelvin";
@@ -67,7 +68,8 @@ pub fn shown(project: &Path, summary: &mut kelvin_engine::ax::Summary) {
     }
 }
 
-pub(crate) fn run(engine: &Engine, reach: &Reach, written: &mut Outputs, patch: Value) -> Result<Value, Failure> {
+pub(crate) fn run(permissions: &Permissions, engine: &Engine, reach: &Reach, written: &mut Outputs, patch: Value) -> Result<Value, Failure> {
+    permissions.require(if patch.as_object().is_some_and(|fields| !fields.is_empty()) { Permission::FilesWrite } else { Permission::FilesRead }, OP)?;
     let project = project_dir(engine, OP)?;
     let given = patch.as_object().filter(|fields| !fields.is_empty());
     let current = read(&project).map_err(|cause| Failure::new("the intent file cannot be read", OP, cause, "fix or remove .kelvin/intent.toml"))?.unwrap_or_default();

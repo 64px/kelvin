@@ -549,12 +549,9 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
             }
             object.insert("saved".into(), saved);
         }
-        if let Some(files) = unwritten {
-            let told = files.join(", ");
-            if keys.told_unsaved.as_ref() != Some(&told) {
-                object.insert("unsaved".into(), json!(told));
-                keys.told_unsaved = Some(told);
-            }
+        if let Some(told) = unwritten.map(|files| files.join(", ")).filter(|told| keys.told_unsaved.as_ref() != Some(told)) {
+            object.insert("unsaved".into(), json!(told));
+            keys.told_unsaved = Some(told);
         }
         if !hints.is_empty() {
             object.insert(
@@ -743,11 +740,8 @@ mod tests {
     }
 
     fn clean_save(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
-        if tool == "execute" {
-            log.push((tool.to_owned(), args));
-            return Ok(said(json!({ "applied": true }).to_string()));
-        }
-        left_behind(log, tool, args)
+        let edit = tool == "execute";
+        left_behind(log, tool, args).map(|answer| if edit { said(json!({ "applied": true }).to_string()) } else { answer })
     }
 
     #[test]
