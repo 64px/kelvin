@@ -30,4 +30,19 @@ Nothing was moved off the frame thread: every place was already off it, headless
 
 ## Gate numbers
 
-(filled in below)
+- `cargo xtask theme-check` on seat-app2 at commit 348f70ac1: `ad_hoc_decimals: 47 now, 47 in the list`, `theme-check: 0 problems` (before: 11 problems; run1.txt, run2.txt in ~/kelvin-build/021/theme/).
+- `cargo test -p kelvin-app -- smart_guides attach:: rotate_card theme:: chrome`: 98 passed, 0 failed, 3 ignored (tests.txt).
+- `python3 ~/kelvin-build/021-size-check.py`: no file over its limit.
+
+## Snapshots judged (~/kelvin-build/021/theme/)
+
+- `agent-show-part.png`: ring, line and tag borders keep their red, cyan and halo colours (values unchanged, now from `theme::marks`); tag padding unchanged (S1H = 6).
+- `craft-guides-45.png`: 45° guide label and pill unchanged. The A-B (Slant::Axis) label has no scene; its text path is `field_angle` of the angle rounded to 0.1, same text as the old trimmed `{:.1}`.
+- `rotate-angle.png`: card, field gap and header padding unchanged (tokens equal the old literals).
+- Not shown: the `menu_chevron` open press state (static PNG cannot show a press).
+
+Untested path: no scene or input replay for the chevron press state or the A-B label.
+
+## Notes
+
+- Scene contract line `rotate-angle-invalid shows "Rotate U1"` fails (`cargo xtask scenes --only rotate-angle`: "FAIL rotate-angle-invalid"). Not caused by this lane: the invalid card text is "Type a number of degrees" in the code before my change. Left for the orchestrator.
