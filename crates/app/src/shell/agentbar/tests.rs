@@ -809,6 +809,7 @@ fn a_saved_run_is_a_palette_command_that_works_on_a_fresh_selection_and_undoes_i
     assert_eq!(s.engine.as_ref().unwrap().undo_depth(), before + 1);
     s.run(crate::shell::keymap::Action::Undo);
     assert_eq!((u1_x(&s), u2_x(&s)), (u1 + 2_000_000, u2), "one undo takes the command back");
+    s.agent_bar.warm = None;
     std::fs::remove_dir_all(dir).unwrap();
 }
 
