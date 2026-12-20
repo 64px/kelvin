@@ -279,9 +279,7 @@ pub fn legacy_save<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: &mu
 
 fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, can_read_pages: bool, encode: Encode) -> Result<Answer, String> {
     let Request { action, projection, checkpoint, preview, verify, save, accept, key, why, exports, if_revision } = parse(&args)?;
-    if let (true, Some(saw)) = (keys.local, if_revision) {
-        revision::refuse_if_moved(state, inner, saw)?;
-    }
+    revision::guard(state, inner, keys.local, if_revision)?;
     if !preview && let Some(key) = key.as_deref()
         && let Some(answer) = keys.repeated(key, &args, || facts_of(state, inner).map(|facts| facts.stamp))?
     {
