@@ -81,7 +81,8 @@ fn reference(engine: &Engine, wanted: Wanted) -> Listed {
 }
 
 fn incremental(engine: &Engine, wanted: Wanted, base: Option<&Checked>) -> (Listed, Checked, Taken) {
-    let outcome = DrcInput::new(engine).unwrap().check_after_edit(base, wanted, None, |context, checker, violations| listed(context, &DrcMarkers::new(context, checker, violations, false))).unwrap();
+    let sequential = std::env::var_os("KELVIN_DRC_SEQUENTIAL").map(|_| ProgressReporter::new(super::run::phase_count()));
+    let outcome = DrcInput::new(engine).unwrap().check_after_edit(base, wanted, sequential.as_ref(), |context, checker, violations| listed(context, &DrcMarkers::new(context, checker, violations, false))).unwrap();
     (outcome.result, outcome.checked.expect("an uncancelled check gives a base"), outcome.taken)
 }
 
