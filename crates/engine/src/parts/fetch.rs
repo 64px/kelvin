@@ -22,9 +22,9 @@ pub struct Fetched {
     pub stale_since: Option<SystemTime>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub enum Request<'a> {
-    Get(&'a str),
+    Get(String),
     PostJson(&'a str, &'a str),
 }
 
@@ -57,12 +57,12 @@ impl Fetcher {
         self.cache.join(key)
     }
 
-    pub fn fetch<T>(
+    pub fn fetch<'a, T>(
         &self,
         key: &str,
         what: &str,
         freshness: Freshness,
-        request: Request,
+        request: impl FnOnce() -> Result<Request<'a>, PartError>,
         accept: impl Fn(&[u8]) -> Result<T, PartError>,
     ) -> Result<(T, Fetched), PartError> {
         let path = self.path_of(key);
@@ -82,7 +82,7 @@ impl Fetcher {
         if offline {
             return Err(PartError::Offline { what: what.to_string() });
         }
-        match send(request, what).and_then(|bytes| accept(&bytes).map(|value| (value, bytes))) {
+        match request().and_then(|request| send(request, what)).and_then(|bytes| accept(&bytes).map(|value| (value, bytes))) {
             Ok((value, bytes)) => {
                 store(&path, &bytes)?;
                 Ok((value, Fetched { bytes, stale_since: None }))
@@ -131,7 +131,7 @@ fn send(request: Request, what: &str) -> Result<Vec<u8>, PartError> {
         extra.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect()
     };
     let (status, body) = match request {
-        Request::Get(url) => get_bytes(url, &headers(&[("Accept", "*/*")])).map_err(network)?,
+        Request::Get(url) => get_bytes(&url, &headers(&[("Accept", "*/*")])).map_err(network)?,
         Request::PostJson(url, body) => {
             post_bytes(url, &headers(&[("Accept", "application/json"), ("Content-Type", "application/json")]), body.as_bytes()).map_err(network)?
         }
