@@ -8,7 +8,7 @@ pub use self::{pcb_route_auto::RoutedNet, pcb_route_auto_job::{AutorouteInput, A
 mod stamp;
 pub use stamp::Stamp;
 mod disk_stamps;
-use disk_stamps::DiskStamps;
+use disk_stamps::{ChangedOnDisk, DiskStamps};
 mod file_errors;
 pub use file_errors::{OpenError, SaveError};
 #[cfg(test)]
@@ -532,8 +532,8 @@ use crate::pcb::board::Board;
 use crate::pcb::board_connected_item::ItemRef;
 use crate::pcb::connectivity::{ConnectivityData, RnDynamicLine};
 use crate::library::LibraryManager;
-use crate::project::{Project, drawing_sheet::DrawingSheet, local_settings::LocalSettings};
-use crate::sch;
+use crate::project::{Project, ProjectError, drawing_sheet::DrawingSheet, local_settings::LocalSettings};
+use crate::sch::{self, LoadError};
 
 pub use args::{ArgDef, ArgKind, Args, PROBLEMS_SHOWN, Problem, ProblemKind, call_problems, problem_sentences};
 pub use commands::{COMMANDS, CommandDef, find_command};
