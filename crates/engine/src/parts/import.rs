@@ -115,6 +115,7 @@ pub fn plan_import(library: &PartLibrary, prepared: Prepared, options: ImportOpt
             description: &facts.description,
             datasheet: &facts.datasheet,
             category: &facts.category,
+            class: supply.as_ref().map_or("", |supply| if supply.basic { "Basic" } else { "Extended" }),
             footprint: &footprint_id,
         },
         &mut notes,

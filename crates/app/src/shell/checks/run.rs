@@ -650,6 +650,7 @@ impl State {
                 }
                 if !cancelled {
                     crate::receipt::check_finished(self, (finished_seconds * 1000.0).round() as u64, violations);
+                    self.list_price_cliffs();
                 }
             }
             Ok(Outcome::Electrical(finished, drawn)) => {
