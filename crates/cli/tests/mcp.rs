@@ -63,9 +63,13 @@ impl Drop for Client {
 }
 
 fn copy_demo(name: &str) -> PathBuf {
+    copy_demo_as(name, name)
+}
+
+fn copy_demo_as(name: &str, folder: &str) -> PathBuf {
     let reference = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set (see .cargo/config.toml)"));
     let source = reference.join("kicad/demos").join(name);
-    let target = std::env::temp_dir().join(format!("engine-core-mcp-{}", std::process::id())).join(name);
+    let target = std::env::temp_dir().join(format!("engine-core-mcp-{}", std::process::id())).join(folder);
     let _ = std::fs::remove_dir_all(&target);
     std::fs::create_dir_all(&target).unwrap();
     for entry in std::fs::read_dir(&source).unwrap().flatten() {
@@ -546,7 +550,7 @@ fn the_session_recipes_restore_only_work_after_the_mark_and_save_the_requested_t
 
 #[test]
 fn thirteen_resistor_values_change_in_one_do_call_with_no_search() {
-    let dir = copy_demo("pic_programmer");
+    let dir = copy_demo_as("pic_programmer", "pic_programmer-patch");
     let mut client = Client::start_with(&dir.join("pic_programmer.kicad_pro"), &[], &[]);
     let started = client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     assert!(started["instructions"].as_str().unwrap().contains(r#"kelvin.patch([{ref:"R1",value:"4k7"}"#), "{started}");
