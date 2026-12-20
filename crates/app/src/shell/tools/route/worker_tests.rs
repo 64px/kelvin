@@ -382,8 +382,12 @@ fn leaving_the_tour_does_not_wait_for_a_router_thread_that_is_still_working() {
     s.run_drc();
     s.wait_for_check();
     let waker = s.waker.clone().unwrap();
+    static RELEASED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     s.tools.router = Some(Worker::spawn_with(waker, |loan, name, args| {
-        std::thread::sleep(Duration::from_millis(2500));
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !RELEASED.load(std::sync::atomic::Ordering::Acquire) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         loan.run(name, args);
     }));
     let pad = s.tour_reference_pads()[0];
@@ -393,4 +397,5 @@ fn leaving_the_tour_does_not_wait_for_a_router_thread_that_is_still_working() {
     s.leave_tour();
     assert!(started.elapsed() < Duration::from_millis(1000), "leaving took {:?}", started.elapsed());
     assert!(s.tour.is_none() && s.doc.project == origin, "the original project is back at once");
+    RELEASED.store(true, std::sync::atomic::Ordering::Release);
 }

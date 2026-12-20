@@ -418,11 +418,11 @@ mod tests {
     fn preparing_holds_the_window_and_a_cancelled_preparation_drops_its_late_result() {
         let mut s = open_board();
         let name = s.doc.project.clone();
-        s.start_tour();
+        let wakes = super::super::tests::wakes_of(&mut s, State::start_tour);
         assert!(s.tour_holds() && s.tour.is_none() && s.doc.project == name, "the original project stays open and holds the close while the practice board loads");
         assert!(s.tour_cancel_prep());
         assert!(!s.tour_holds());
-        std::thread::sleep(Duration::from_millis(2500));
+        super::super::tests::await_wakes(&wakes, 2);
         for _ in 0..3 {
             s.tour_entry_poll(s.ui.now + 1.0);
         }
@@ -438,7 +438,7 @@ mod tests {
             crate::shell::workspace::park_and_add(&mut s);
             s.install(open::open(Path::new(other), s.look(), None).unwrap());
             crate::shell::workspace::activate(&mut s, 0);
-            s.start_tour();
+            let wakes = super::super::tests::wakes_of(&mut s, State::start_tour);
             assert!(matches!(s.tour_entry, Some(Entry::Preparing(_))), "{what}");
             match what {
                 "switch" => assert!(crate::shell::workspace::activate(&mut s, 1)),
@@ -453,7 +453,7 @@ mod tests {
                 _ => s.engine_call(kelvin_engine::core::Call { command: "item.delete".into(), args: serde_json::json!({ "ids": [s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid.to_string()] }) }),
             }
             let here = s.doc.project.clone();
-            std::thread::sleep(Duration::from_millis(2500));
+            super::super::tests::await_wakes(&wakes, 2);
             for _ in 0..3 {
                 s.tour_entry_poll(s.ui.now + 1.0);
             }

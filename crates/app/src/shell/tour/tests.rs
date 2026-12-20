@@ -8,6 +8,23 @@ use kelvin_engine::geom::V2;
 use serde_json::json;
 use crate::test_ref::pic_project;
 
+pub(super) fn wakes_of(s: &mut State, start: impl FnOnce(&mut State)) -> std::sync::mpsc::Receiver<()> {
+    let (send, wakes) = std::sync::mpsc::channel();
+    let send = std::sync::Mutex::new(send);
+    s.waker = Some(std::sync::Arc::new(move || {
+        let _ = send.lock().map(|send| send.send(()));
+    }));
+    start(s);
+    s.waker = Some(std::sync::Arc::new(|| {}));
+    wakes
+}
+
+pub(super) fn await_wakes(wakes: &std::sync::mpsc::Receiver<()>, count: usize) {
+    for _ in 0..count {
+        wakes.recv_timeout(std::time::Duration::from_secs(60)).expect("the background work finished and woke the window");
+    }
+}
+
 fn touring(window: [f32; 2]) -> State {
     let mut s = State::blank();
     s.ui.window_size = window;
@@ -495,12 +512,11 @@ fn hiding_errors_in_the_checks_list_does_not_hide_the_finding_from_the_lesson() 
 fn a_check_that_ends_after_leave_changes_nothing_and_a_replayed_tour_starts_unchecked() {
     use super::facts::Check;
     let mut s = lamp_board([1440.0, 900.0]);
-    s.waker = Some(std::sync::Arc::new(|| {}));
-    s.run_drc();
+    let wakes = wakes_of(&mut s, State::run_drc);
     assert!(s.checks.running.is_some());
     s.leave_tour();
     let origin_ran = *s.checks.ran_at;
-    std::thread::sleep(std::time::Duration::from_millis(1500));
+    await_wakes(&wakes, 1);
     s.take_check(&mut rune::Tx::default());
     assert!(s.checks.running.is_none() && s.checks.drc.is_none() && *s.checks.ran_at == origin_ran, "the late result of the practice board did not reach the original project");
     s.begin_tour().expect("the tour replays");
