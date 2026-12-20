@@ -78,6 +78,7 @@ fn overlap(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
 fn each_decoupling_capacitor_takes_its_own_power_pin_not_the_ground_pin_and_clears_the_part() {
     let mut engine = decoupled_board();
     let before = (footprint(&engine, "C1").pos, footprint(&engine, "C2").pos);
+    let depth = engine.undo_depth();
     let output = run(&mut engine, "board.decouple", json!({ "ic": "U1", "caps": ["C1", "C2"], "max_dist_mm": 3 }));
     let pins: Vec<&str> = output["placed"].as_array().unwrap().iter().map(|row| row["pin"].as_str().unwrap()).collect();
     assert_eq!(pins, ["U1.4", "U1.1"], "C1 is nearest to pin 4; C2 then takes the pin that is left: {output}");
@@ -88,7 +89,7 @@ fn each_decoupling_capacitor_takes_its_own_power_pin_not_the_ground_pin_and_clea
         assert!(!overlap(extent(&engine, reference, (1.2, 0.8)), extent(&engine, "U1", (6.0, 4.0))), "{reference} sits on the courtyard of U1");
     }
     assert_ne!(before, (footprint(&engine, "C1").pos, footprint(&engine, "C2").pos));
-    assert_eq!(engine.undo_depth(), 1);
+    assert_eq!(engine.undo_depth(), depth + 1);
     engine.undo().unwrap();
     assert_eq!(before, (footprint(&engine, "C1").pos, footprint(&engine, "C2").pos));
 }
@@ -115,6 +116,7 @@ fn a_group_goes_in_a_row_along_the_edge_ordered_by_where_its_nets_lead() {
             part("C3", 400, (14.0, 10.0), (1.2, 0.8), &[("1", (-0.5, 0.0), "VCC"), ("2", (0.5, 0.0), "SINK")], "")
         ),
     );
+    let depth = engine.undo_depth();
     let output = run(&mut engine, "board.place_group", json!({ "parts": ["C1", "C2", "C3"], "edge": "S", "spacing_mm": 1 }));
     let x = |reference| footprint(&engine, reference).pos.x;
     assert!(x("C2") < x("C1") && x("C1") < x("C3"), "C2 is on SIG, whose only pad of U1 is at x 15; C1 on GND (x 20) and C3 on VCC (x 15 and 25, mean 20) come after it in the order given: {output}");
@@ -140,7 +142,7 @@ fn a_group_goes_in_a_row_along_the_edge_ordered_by_where_its_nets_lead() {
     for reference in ["C1", "C2", "C3"] {
         assert_eq!(footprint(&engine, reference).pos, footprint(&again, reference).pos, "the same board gives the same row");
     }
-    assert_eq!(engine.undo_depth(), 1);
+    assert_eq!(engine.undo_depth(), depth + 1);
 }
 
 #[test]
