@@ -92,9 +92,25 @@ const TERMS: &[(&str, &str)] = &[
     ("kelvin.layers", "show layer"),
     ("kelvin.fab.check", "check fab"),
     ("kelvin.rules", "show rule|show minimum|show minimum track|show minimum via|show minimum drill|show constraint|show clearance rule|show net class|show class"),
+    ("board_item.align", "align part|align footprint|align component|line up part|line up footprint"),
+    ("board_item.distribute", "distribute part|distribute footprint|distribute component|space part evenly|space footprint evenly"),
+    ("board_item.position_relative", "place near|place beside|place next|put near|put beside|position relative"),
+    ("board_item.pack_footprints", "pack part|pack footprint|pack component|cluster part|cluster footprint|floorplan block"),
+    ("board.unroute_selected", "rip up|ripup|unroute track|unroute net|clear routing"),
+    ("board.autoplace_selected", "autoplace part|autoplace footprint|autoplace selected|auto place part"),
 ];
 
 pub(super) type Choices = &'static [(&'static str, &'static str)];
+
+pub(super) const INTENT_SCORE: usize = 5000;
+
+const INTENTS: [(&str, &[&str]); 5] = [
+    ("place|placement|autoplace|auto place|autoplacement|auto placement|place parts|place components|place footprints|arrange parts|arrange footprints|floorplan", &["board.autoplace_offboard", "board.autoplace_selected", "kelvin.build", "board.place_footprints"]),
+    ("layout|lay out|board layout|layout board|layout the board|lay out the board", &["kelvin.build", "board.autoplace_offboard", "board.autoroute"]),
+    ("route|routing|autoroute|auto route|autorouter|route board|route all|route nets|route traces|finish routing|finish route|complete routing", &["board.autoroute", "board.stitch_vias", "kelvin.board.pour", "board.route_diff_pair", "board.unroute_selected"]),
+    ("pour|pours|ground pour|ground plane|copper pour|power plane|plane", &["kelvin.board.pour", "zone.fill", "board.stitch_vias", "board.add_zone"]),
+    ("stitch|stitching|via stitching|stitch vias|stitching vias", &["board.stitch_vias", "kelvin.board.pour", "board.add_via"]),
+];
 
 const CHOICES: [(&str, &str, Choices); 5] = [
     ("change drill|drill size|drill diameter", "pad via class minimum mounting export fab", &[("constraints.set", "board minimum drill, a rule; no hole changes"), ("net_classes.merge", "via drill of one net class; placed vias keep theirs"), ("board.set_pad_properties", "the hole of one pad")]),
@@ -147,10 +163,16 @@ fn specific_query(asked: &Asked) -> Option<&'static str> {
 
 pub(super) fn guide_scores(asked: &Asked) -> Suggestions {
     let mut scores = std::collections::HashMap::new();
+    if let Some((_, names)) = INTENTS.iter().find(|(words, _)| words.split('|').any(|word| word == asked.whole)) {
+        for (index, name) in names.iter().enumerate() {
+            scores.insert(*name, INTENT_SCORE - index);
+        }
+    }
     for Guide { name: op, patterns } in GUIDES.iter() {
         let best = patterns.iter().filter(|pattern| !pattern.is_empty() && pattern.iter().all(|word| asked.canonical.contains(word))).map(Vec::len).max();
         if let Some(words) = best {
-            scores.insert(*op, words * 10);
+            let score = scores.entry(*op).or_default();
+            *score = (*score).max(words * 10);
         }
     }
     if asked.has("@ref") && !asked.words.iter().any(|word| matches!(word.as_str(), "stock" | "library" | "libraries" | "catalog" | "catalogue")) {
@@ -168,7 +190,8 @@ pub(super) fn guide_scores(asked: &Asked) -> Suggestions {
     let chosen = CHOICES.iter().find(|(when, unless, _)| when.split('|').any(|pattern| asked.has(pattern)) && !unless.split(' ').any(|word| asked.has(word)));
     let choices: Choices = chosen.map_or(&[], |&(_, _, choices)| choices);
     for (index, (op, _)) in choices.iter().enumerate() {
-        scores.insert(op, 1000 - index);
+        let score = scores.entry(op).or_default();
+        *score = (*score).max(1000 - index);
     }
     Suggestions { scores, choices }
 }

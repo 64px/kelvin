@@ -44,6 +44,8 @@ mod test_ref;
 #[cfg(all(test, windows))]
 mod package_window_tests;
 #[cfg(all(test, windows))]
+mod tour_window_tests;
+#[cfg(all(test, windows))]
 mod interactive_bench;
 mod kelvin_json;
 mod simulator;
@@ -74,6 +76,7 @@ struct ShellCompositor {
     canvas: CanvasCompositor<State>,
     viewer3d: Viewer3dGpu,
     drawn: bool,
+    seam_ack: bool,
     launch: Option<shell::launch::Probe>,
     smoke: Option<smoke::Smoke>,
     adapter: Option<(DeviceKey, u64)>,
@@ -104,12 +107,18 @@ impl Compositor<State> for ShellCompositor {
         });
         if !self.drawn {
             self.drawn = true;
+            if self.seam_ack {
+                kelvin_engine::update::started();
+            }
             if let Some(started) = shell::STARTED.get() {
                 eprintln!("kelvin: first frame {:.0} ms after start", started.elapsed().as_secs_f64() * 1000.0);
                 kelvin_engine::trace::mark("first frame");
             }
         }
         let key = f.device_key();
+        if f.rt.state.ui.feedback.graphics.is_none() {
+            f.rt.state.ui.feedback.graphics = Some(f.device.adapter_info().name);
+        }
         let adapter = match self.adapter {
             Some((held, adapter)) if held == key => adapter,
             _ => {
@@ -156,6 +165,10 @@ fn main() {
         }
         return;
     }
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--version") {
+        println!("{}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let smoke = smoke::start();
     #[cfg(feature = "mem-probe")]
     kprobe::start();
@@ -174,14 +187,21 @@ fn main() {
     } else if std::env::args().any(|argument| argument == "--snap") {
         kelvin_engine::cache::turn_off();
     }
+    let scripted = smoke.is_some() || std::env::args().any(|argument| argument == "--scene" || argument == "--snap");
+    let arguments: Vec<String> = std::env::args().collect();
+    let paths: Vec<std::path::PathBuf> = arguments.iter().skip(1).filter(|argument| !argument.starts_with('-')).map(std::path::PathBuf::from).collect();
+    let auxiliary = shell::launch::auxiliary_mode(&arguments, &paths, scripted, rune::is_headless());
+    let seam = kelvin_engine::update::local_source().is_ok_and(|source| source.is_some());
+    let updating = seam || !auxiliary;
     #[cfg(any(target_os = "windows", target_os = "linux"))]
-    {
-        let arguments: Vec<String> = std::env::args().collect();
-        let paths: Vec<std::path::PathBuf> = arguments.iter().skip(1).filter(|argument| !argument.starts_with('-')).map(std::path::PathBuf::from).collect();
-        let helper = smoke.is_some() || arguments.iter().any(|argument| matches!(argument.as_str(), "--scene" | "--snap" | "--new-drawing-sheet" | "--calculator")) || shell::gerbview::is_gerber_set(&paths);
-        if !helper && !rune::single_instance("dev.kelvin.Kelvin") {
-            return;
-        }
+    if !auxiliary && !rune::single_instance("dev.kelvin.Kelvin") {
+        kelvin_engine::update::forwarded();
+        return;
+    }
+    if updating {
+        kelvin_engine::update::begin_launch(&kelvin_engine::update_check::running());
+    } else if let Err(error) = kelvin_engine::update::present() {
+        eprintln!("kelvin: {error}");
     }
     let saved = shell::frame::load();
     let spec = AppSpec {
@@ -196,7 +216,15 @@ fn main() {
         hold_input: Some(shell::holds_input),
         ..AppSpec::new("Kelvin", (1440.0, 900.0), shell::init, shell::view)
     };
-    let app = rune::App::new(spec).args(scroll_argv()).modifier_keys().standard_menus().guard_close(shell::leaving::holds, shell::leaving::asked).on_close(shell::leaving::left).on_quit(shell::leaving::left).on_open_file(shell::os_open::open_from_os).on_reopen(shell::os_open::reopened);
+    let app = rune::App::new(spec).args(scroll_argv()).modifier_keys().standard_menus().guard_close(shell::leaving::holds, shell::leaving::asked).on_close(shell::leaving::left).on_quit(shell::leaving::left).on_open_file(shell::os_open::open_from_os).on_reopen(shell::os_open::reopened).on_frame_drawn({
+        let mut announced = !updating;
+        move |_| {
+            if !announced {
+                announced = true;
+                kelvin_engine::update::started();
+            }
+        }
+    });
     shell::leaving::connect(&app.handle());
     shell::native_menu::connect(&app.handle());
     let app = if cfg!(target_os = "macos") { app.titlebar(shell::titlebar::mac_titlebar()) } else { app };
@@ -209,6 +237,6 @@ fn main() {
         let handle = app.handle();
         app.on_window(shell::frame::window_hook(handle))
     };
-    let app = app.compositor(ShellCompositor { canvas: CanvasCompositor::new(shell::canvases, shell::workspace::parked_scenes), viewer3d: Viewer3dGpu::default(), drawn: false, launch: shell::launch::Probe::start(), smoke, adapter: None });
+    let app = app.compositor(ShellCompositor { canvas: CanvasCompositor::new(shell::canvases, shell::workspace::parked_scenes), viewer3d: Viewer3dGpu::default(), drawn: false, seam_ack: seam && auxiliary, launch: shell::launch::Probe::start(), smoke, adapter: None });
     rune::run_windows(move |displays| [rune::WindowSpec::from_app("main", shell::frame::placed(app, saved, displays))]);
 }

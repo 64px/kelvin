@@ -719,6 +719,20 @@ kelvin.apply("zone.fill", {});
 const ground = [...kelvin.find({kind: "track", fields: ["net"], limit: 1000})].filter((track) => track.net === "GND").length;
 return {replaced: r.finish.pour.replaced, ground, open: kelvin.board.opens({limit: 0}).total};"##;
 
+const SECOND_POUR: &str = r##"const first = [...kelvin.find({kind: "zone", fields: ["id"], limit: 5})][0].id;
+const r = kelvin.board.pour({net: "GND", layers: ["F.Cu", "B.Cu"], clearance_mm: 0.3});
+const text = kelvin.query("item", {id: first}).text;
+return {kept: r.kept, added: r.added, reused: r.zones.some(zone => zone.id === first), clearance: text.match(/\(clearance ([\d.]+)\)/)?.[1], zones: [...kelvin.find({kind: "zone", fields: ["id"], limit: 10})].length};"##;
+
+#[test]
+fn a_second_pour_keeps_the_zone_it_finds_and_adds_only_the_missing_layer() {
+    let (_dir, mut engine) = project("build-pour-upsert");
+    value(go(&mut engine, FINISH_SPEC, Mode::Apply));
+    let reply = value(go(&mut engine, SECOND_POUR, Mode::Apply));
+    assert_eq!((&reply["kept"], &reply["added"], &reply["reused"], &reply["zones"]), (&json!(["F.Cu"]), &json!(["B.Cu"]), &json!(true), &json!(2)), "{reply}");
+    assert_eq!(reply["clearance"], json!("0.3"), "{reply}");
+}
+
 #[test]
 fn a_pour_replaces_ground_tracks_but_keeps_those_its_fill_needs() {
     let (_dir, mut engine) = project("build-pour-keeps");

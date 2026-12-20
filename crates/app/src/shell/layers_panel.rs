@@ -6,6 +6,9 @@ pub mod objects;
 pub mod presets;
 pub mod viewports;
 
+#[cfg(test)]
+mod foot_tests;
+
 use kelvin_render::pcb::HighContrastMode;
 use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
 use rune_kit::{Checkbox, glyphs};
@@ -320,13 +323,38 @@ fn object_rows(s: &State) -> El {
     }))
 }
 
-pub fn foot(s: &State) -> El {
+const FOOT_PAD: f32 = 8.0;
+const FOOT_ROWS_CLOSED: f32 = 3.0;
+const LIST_ROWS_MIN: f32 = 4.0;
+
+fn display_options_height(s: &State) -> f32 {
+    let new_theme = f32::from(u8::from(s.ui.user_theme.is_none()));
+    (4.0 + new_theme) * space::ROW_H + 4.0 + CHECK_ROW_H
+}
+
+const CHECK_ROW_H: f32 = space::ROW_H + 4.0;
+
+pub fn foot_height(s: &State) -> f32 {
+    let rows = |open: bool, count: usize| if open { count as f32 * space::ROW_H } else { 0.0 };
+    let presets = space::ROW_H + rows(s.appearance.presets_open, presets::count(s) + 1);
+    let options = space::ROW_H + if s.appearance.options_open { display_options_height(s) } else { 0.0 };
+    FOOT_PAD + presets + viewports::height(s) + options
+}
+
+pub fn split(s: &State, upper: f32) -> (f32, f32) {
+    let closed = FOOT_PAD + FOOT_ROWS_CLOSED * space::ROW_H;
+    let list_min = space::CONTROL + LIST_ROWS_MIN * space::ROW_H + 4.0;
+    let shown = foot_height(s).min((upper - list_min).max(closed));
+    ((upper - shown).max(list_min), shown)
+}
+
+pub fn foot(s: &State, cap: f32) -> El {
     let c = &s.theme.c;
     let presets = disclosure(s, "layer-presets", "Layer Presets", Some(presets::count(s)), s.appearance.presets_open, |s| s.appearance.presets_open = !s.appearance.presets_open);
     let options = disclosure(s, "display-options", "Layer Display Options", None, s.appearance.options_open, |s| {
         s.appearance.options_open = !s.appearance.options_open
     });
-    col()
+    let body = col()
         .key("layers-foot")
         .px(4.0)
         .pt(4.0)
@@ -336,7 +364,8 @@ pub fn foot(s: &State) -> El {
         .children(s.appearance.presets_open.then(|| col().key("layer-presets-body").transition(motion::fade(motion::FAST, motion::FAST_EXIT)).children(presets::rows(s))))
         .child(viewports::section(s))
         .child(options)
-        .children(s.appearance.options_open.then(|| col().key("display-options-body").transition(motion::fade(motion::FAST, motion::FAST_EXIT)).children(display_options(s))))
+        .children(s.appearance.options_open.then(|| col().key("display-options-body").transition(motion::fade(motion::FAST, motion::FAST_EXIT)).children(display_options(s))));
+    if foot_height(s) > cap { crate::shell::chrome::scrolled(body.h(cap)) } else { body }
 }
 
 pub fn view(s: &State, room: f32) -> El {
@@ -351,7 +380,7 @@ pub fn view(s: &State, room: f32) -> El {
             let spacers = OBJECT_SETTINGS.iter().filter(|o| o.is_none()).count();
             (object_rows(s), (OBJECT_SETTINGS.len() - spacers) as f32 * space::ROW_H + spacers as f32 * SPACER_H)
         }
-        Tab::Nets => (nets::body(s, room - space::CONTROL), 0.0),
+        Tab::Nets => (nets::body(s, room - space::CONTROL), nets::body_height(s, room - space::CONTROL)),
     };
     let room = room - space::CONTROL;
     let tall = rows_h + 4.0 > room;

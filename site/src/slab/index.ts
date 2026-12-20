@@ -1,6 +1,6 @@
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { Slab } from './engine';
+import { setScrolling, Slab } from './engine';
 import './slab.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -42,17 +42,23 @@ const scenes: Record<string, Scene> = {
     slab.done[1] = end - 0.25;
     slab.done[2] = end + 0.4;
     if (reduced || document.documentElement.classList.contains('is-live')) return;
+    slab.attachDirect();
     const total = end + 0.55;
     const tween = run(slab, gsap.fromTo(slab, { time: 0 }, { time: total, duration: total / 1.3, ease: 'none' }));
     tween.eventCallback('onComplete', () => window.dispatchEvent(new Event('kelvin:intro-done')));
     const mo = new MutationObserver(() => {
       if (!document.documentElement.classList.contains('is-live')) return;
       mo.disconnect();
+      slab.detachDirect(!document.documentElement.classList.contains('is-instant'));
+      for (const s of slabs) if (s !== slab && s.visible) s.dirty = true;
       gsap.delayedCall(0.9, () => {
         tween.kill();
         live.delete(slab);
-        slabs.splice(slabs.indexOf(slab), 1);
+        const idx = slabs.indexOf(slab);
+        if (idx >= 0) slabs.splice(idx, 1);
+        const root = slab.canvas.parentElement;
         slab.dispose();
+        if (root?.id === 'intro') root.remove();
       });
     });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
@@ -77,7 +83,17 @@ const scenes: Record<string, Scene> = {
       const q = (s: string) => sec.querySelector<HTMLElement>(`${s}[data-row="${i}"]`);
       const kel = q('.lab--kelvin')?.querySelector<HTMLElement>('.t') ?? null;
       const kic = q('.lab--kicad')?.querySelector<HTMLElement>('.t') ?? null;
-      return { r, kel, kic, mult: q('.mult'), kelV: Number(kel?.textContent), kicV: Number(kic?.textContent) };
+      return {
+        r,
+        kel,
+        kic,
+        mult: q('.mult'),
+        kelV: Number(kel?.textContent),
+        kicV: Number(kic?.textContent),
+        kelTxt: '',
+        kicTxt: '',
+        multOn: false,
+      };
     });
     const fmt = (v: number, ref: number) => (ref >= 10 ? v.toFixed(1) : v.toFixed(2));
     const end = m.t0 + m.dur + 2.6;
@@ -86,14 +102,37 @@ const scenes: Record<string, Scene> = {
       return;
     }
     const chart = Array.from(sec.querySelectorAll<HTMLElement>('.ev-row'));
+    const chartOn = chart.map(() => false);
     const sync = () => {
-      chart.forEach((row, i) => row.classList.toggle('is-on', slab.time >= m.ends[i]));
+      for (let i = 0; i < chart.length; i++) {
+        const on = slab.time >= m.ends[i];
+        if (on !== chartOn[i]) {
+          chartOn[i] = on;
+          chart[i].classList.toggle('is-on', on);
+        }
+      }
       const f = Math.max(0, (slab.time - m.t0) / m.dur);
+      const done = f >= 1;
       for (const x of rows) {
         const s = f * x.kicV;
-        if (x.kel) x.kel.textContent = fmt(Math.min(s, x.kelV), x.kelV);
-        if (x.kic) x.kic.textContent = fmt(Math.min(s, x.kicV), x.kicV);
-        x.mult?.classList.toggle('is-on', f >= 1);
+        if (x.kel) {
+          const txt = fmt(Math.min(s, x.kelV), x.kelV);
+          if (txt !== x.kelTxt) {
+            x.kelTxt = txt;
+            x.kel.textContent = txt;
+          }
+        }
+        if (x.kic) {
+          const txt = fmt(Math.min(s, x.kicV), x.kicV);
+          if (txt !== x.kicTxt) {
+            x.kicTxt = txt;
+            x.kic.textContent = txt;
+          }
+        }
+        if (x.mult && done !== x.multOn) {
+          x.multOn = done;
+          x.mult.classList.toggle('is-on', done);
+        }
       }
     };
     sec.classList.add('is-armed');
@@ -126,9 +165,19 @@ const scenes: Record<string, Scene> = {
     const kelvin = sec.querySelector('.pair-mb')!;
     const kicad = sec.querySelector('.pair-big span:last-child')!;
     sec.classList.add('is-armed');
+    let kOn = false;
+    let cOn = false;
     const onUpdate = () => {
-      kelvin.classList.toggle('is-on', slab.time >= m.kelvin_done);
-      kicad.classList.toggle('is-on', slab.time >= m.kicad_done);
+      const nextK = slab.time >= m.kelvin_done;
+      if (nextK !== kOn) {
+        kOn = nextK;
+        kelvin.classList.toggle('is-on', nextK);
+      }
+      const nextC = slab.time >= m.kicad_done;
+      if (nextC !== cOn) {
+        cOn = nextC;
+        kicad.classList.toggle('is-on', nextC);
+      }
     };
     once(slab, 'top 62%', () => {
       run(slab, gsap.fromTo(slab, { time: 0 }, { time: end, duration: Math.min(end, POUR), ease: 'none', onUpdate, onComplete: () => settle(slab, 0.2) }));
@@ -146,6 +195,7 @@ const scenes: Record<string, Scene> = {
     const pts = m.lead.pts;
     const total = pts[pts.length - 1][2];
     let shown = -1;
+    let lastTranslate = '';
     const place = () => {
       const stage = slab.time >= m.end ? 3 : marks.filter((t) => slab.time >= t).length - (slab.time >= m.t0 ? 1 : 0);
       const at = slab.time < m.t0 ? -1 : stage;
@@ -164,7 +214,11 @@ const scenes: Record<string, Scene> = {
       const f = b[2] > a[2] ? (s - a[2]) / (b[2] - a[2]) : 0;
       const x = a[0] + (b[0] - a[0]) * f + 4;
       const y = a[1] + (b[1] - a[1]) * f + 4;
-      cursor.style.translate = `${((x - 856) / 16).toFixed(3)}cqw ${((y - 500) / 16).toFixed(3)}cqw`;
+      const tr = `${((x - 856) / 16).toFixed(3)}cqw ${((y - 500) / 16).toFixed(3)}cqw`;
+      if (tr !== lastTranslate) {
+        lastTranslate = tr;
+        cursor.style.translate = tr;
+      }
     };
     if (reduced) {
       slab.time = 30;
@@ -237,7 +291,7 @@ const scenes: Record<string, Scene> = {
 
 export function introWord(): DOMRect | null {
   const slab = slabs.find((s) => s.name === 'intro' || s.name === 'intro-m');
-  const w = slab?.manifest.word as number[] | undefined;
+  const w = slab?.manifest?.word as number[] | undefined;
   if (!slab || !w) return null;
   const [x0, y0] = slab.toClient(w[0], w[1]);
   const [x1, y1] = slab.toClient(w[0] + w[2], w[1] + w[3]);
@@ -249,15 +303,27 @@ export async function mountSlabs(): Promise<void> {
   const portrait = window.innerHeight > window.innerWidth;
   const canvases = Array.from(document.querySelectorAll<HTMLCanvasElement>('canvas[data-slab]'));
   let measure = true;
+  let docHeight = document.documentElement.scrollHeight;
 
-  const boot = async (canvas: HTMLCanvasElement) => {
+  const boot = async (canvas: HTMLCanvasElement, now: boolean) => {
     const key = canvas.dataset.slab!;
     if (getComputedStyle(canvas).display === 'none') return;
     let slab: Slab;
     try {
       slab = new Slab(canvas, key === 'intro' && portrait ? 'intro-m' : key);
-      await slab.load(first.includes(canvas));
     } catch {
+      canvas.classList.add('is-off');
+      if (key === 'intro') window.dispatchEvent(new Event('kelvin:intro-done'));
+      return;
+    }
+    slabs.push(slab);
+    measure = true;
+    try {
+      await slab.load(now);
+    } catch {
+      const idx = slabs.indexOf(slab);
+      if (idx >= 0) slabs.splice(idx, 1);
+      slab.dispose();
       canvas.classList.add('is-off');
       if (key === 'intro') window.dispatchEvent(new Event('kelvin:intro-done'));
       return;
@@ -269,25 +335,25 @@ export async function mountSlabs(): Promise<void> {
     const applyView = () => {
       slab.view = band.matches && view ? view : null;
       slab.rail.set(slab.manifest.rail && !band.matches && !reduced ? [0, 0, 1, 0] : [1e5, 1e5, 1, 0]);
-      slab.dirty = true;
+      slab.invalidateFull();
     };
     applyView();
     band.addEventListener('change', applyView);
-    slabs.push(slab);
     measure = true;
     scenes[key]?.(slab, reduced);
     slab.dirty = true;
   };
 
   const introDone = document.documentElement.classList.contains('is-live');
-  const first = canvases.filter((c) => (c.dataset.slab === 'intro' ? !introDone : c.dataset.slab === 'hero'));
-  const rest = canvases.filter((c) => !first.includes(c) && c.dataset.slab !== 'intro');
+  const immediate = canvases.filter((c) => (introDone ? c.dataset.slab === 'hero' : c.dataset.slab === 'intro'));
+  const heroBg = introDone ? [] : canvases.filter((c) => c.dataset.slab === 'hero');
+  const rest = canvases.filter((c) => !immediate.includes(c) && !heroBg.includes(c) && c.dataset.slab !== 'intro');
   const lazy = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
         lazy.unobserve(e.target);
-        void boot(e.target as HTMLCanvasElement);
+        void boot(e.target as HTMLCanvasElement, false);
       }
     },
     { rootMargin: '120% 0px' },
@@ -305,23 +371,39 @@ export async function mountSlabs(): Promise<void> {
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   }
 
-  const reach = window.matchMedia(BAND).matches ? 2.5 : 6;
+  const reach = window.matchMedia(BAND).matches ? 2.5 : 14;
   let lastY = -1;
   let lastClock = 0;
   let movingUntil = 0;
+  let emaMs = 16.7;
+  let tier = 0;
+  let frameNum = 0;
+  let drewPrev = false;
+
   gsap.ticker.add((clock) => {
-    const dt = Math.min(0.1, Math.max(0.001, clock - lastClock));
+    frameNum++;
+    const rawDt = clock - lastClock;
+    if (drewPrev && rawDt > 0.004 && rawDt < 0.5) {
+      emaMs += (rawDt * 1000 - emaMs) * 0.15;
+      if (tier === 0 && emaMs > 24) tier = 1;
+      else if (tier === 1 && emaMs > 42) tier = 2;
+      else if (tier === 2 && emaMs < 26) tier = 1;
+      else if (tier === 1 && emaMs < 18) tier = 0;
+    }
+    const dt = Math.min(0.1, Math.max(0.001, rawDt));
     lastClock = clock;
     const y = window.scrollY;
     const moved = y !== lastY;
     const vh = window.innerHeight;
     const want = Math.max(lastY < 0 ? 0 : Math.min(1, Math.abs(y - lastY) / dt / 1600), flow.open > 0 && flow.open < 1 ? 0.9 : 0);
-    flow.heat += (want - flow.heat) * (want > flow.heat ? 0.4 : 1 - Math.exp(-dt / 0.45));
-    const flowing = flow.heat > 0.004;
+    flow.heat += (want - flow.heat) * (want > flow.heat ? 0.4 : 1 - Math.exp(-dt / 0.28));
+    if (want === 0 && flow.heat < 0.015) flow.heat = 0;
+    const flowing = flow.heat > 0;
     if (moved || measure) {
+      if (measure) docHeight = document.documentElement.scrollHeight;
       measure = false;
       for (const slab of slabs) {
-        const r = slab.canvas.getBoundingClientRect();
+        const r = slab.syncRect();
         const visible = r.bottom > -0.1 * vh && r.top < 1.1 * vh;
         if (visible !== slab.visible) slab.dirty = true;
         slab.visible = visible;
@@ -333,27 +415,59 @@ export async function mountSlabs(): Promise<void> {
     for (const slab of slabs) {
       if (!slab.visible || !slab.ready || slab.rail[1] > 9e4 || !(moved || flowing || slab.dirty)) continue;
       if (Number.isNaN(front)) {
-        const max = document.documentElement.scrollHeight - vh;
+        const max = Math.max(1, docHeight - vh);
         const end = Math.min(1, Math.max(0, (y - max) / (0.6 * vh) + 1));
         front = vh * (-0.08 + (FRONT + (1.1 - FRONT) * end + 0.08) * flow.open);
       }
       const now = slab.toLocalY(front) / RAIL_PER;
+      const nextZ = (28 + 62 * flow.heat) / RAIL_PER;
+      const nextW = 0.3 + 0.56 * flow.heat;
+      const changed =
+        Math.abs(now - slab.rail[0]) > 0.015 ||
+        now > slab.rail[1] + 0.015 ||
+        Math.abs(nextW - slab.rail[3]) > 0.004;
       slab.rail[0] = now;
       slab.rail[1] = Math.max(slab.rail[1], now);
-      slab.rail[2] = (28 + 62 * flow.heat) / RAIL_PER;
-      slab.rail[3] = 0.3 + 0.56 * flow.heat;
-      slab.dirty = true;
+      slab.rail[2] = nextZ;
+      slab.rail[3] = nextW;
+      if (changed && slab.railHot) slab.dirty = true;
     }
     if (moved) {
       movingUntil = clock + 0.14;
       lastY = y;
-      for (const slab of slabs) if (slab.visible) slab.dirty = true;
+      for (const slab of slabs) {
+        if (slab.visible && (Number.isNaN(slab.lastTop) || Math.abs(slab.rect.top - slab.lastTop) > 0.5)) {
+          slab.dirty = true;
+        }
+      }
     }
     const moving = clock < movingUntil;
-    for (const slab of slabs) {
-      if (!slab.visible) continue;
-      if (slab.dirty || live.has(slab) || slab.warm || (!moving && slab.scale < 1)) slab.draw(clock, moving);
+    setScrolling(moving);
+    const motionCap = tier === 2 ? 0.52 : tier === 1 ? 0.72 : 1;
+    const throttle = tier === 2 ? 3 : tier === 1 ? 2 : 1;
+    let drew = 0;
+    let drewMoving = false;
+    for (let i = 0; i < slabs.length; i++) {
+      const slab = slabs[(i + frameNum) % slabs.length];
+      if (!slab.visible || !slab.ready) continue;
+      const active = live.has(slab);
+      const warm = slab.warm;
+      const initial = !slab.hasFullFrame && slab.name !== 'intro' && slab.name !== 'intro-m';
+      const sharpen = !moving && !active && !warm && slab.fuzzy;
+      if (!slab.dirty && !active && !warm && !sharpen && !initial) continue;
+      if (!initial && !active && throttle > 1) {
+        if (moving) {
+          if (drewMoving || frameNum % throttle !== 0) continue;
+        } else if (!slab.dirty && warm && frameNum % throttle !== 0) {
+          continue;
+        }
+      }
+      const cap = sharpen ? 1 : moving || active || warm ? motionCap : 1;
+      slab.draw(clock, moving, cap);
+      if (moving && !active && !initial) drewMoving = true;
+      drew++;
     }
+    drewPrev = drew > 0;
   });
 
   if (!reduced) {
@@ -371,9 +485,12 @@ export async function mountSlabs(): Promise<void> {
   }
   window.addEventListener('resize', () => {
     measure = true;
-    for (const slab of slabs) slab.dirty = true;
+    for (const slab of slabs) slab.invalidateFull();
   });
+  document.addEventListener('toggle', () => { measure = true; }, true);
+  ScrollTrigger.addEventListener('refresh', () => { measure = true; });
 
-  await Promise.all(first.map(boot));
+  await Promise.all(immediate.map((c) => boot(c, true)));
+  for (const c of heroBg) void boot(c, false);
   for (const c of rest) lazy.observe(c);
 }

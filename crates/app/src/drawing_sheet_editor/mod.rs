@@ -9,7 +9,7 @@ mod tests;
 mod scene;
 mod strip;
 pub(crate) mod tools;
-mod tree;
+pub(crate) mod tree;
 
 use std::path::{Path, PathBuf};
 
@@ -601,7 +601,7 @@ pub use tools::{cursor_overlay, grid_overlay, snap};
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     crate::theme::motion::set_reduced(cx.is_reduced_motion());
     cx.help_look(crate::theme::help_look(&s.theme));
-    let window_h = cx.layout_size("shell").map_or(900.0, |[_, h]| h);
+    let [window_w, window_h] = cx.layout_size("shell").unwrap_or([1280.0, 900.0]);
     let e = space::EDGE;
     let bottom = space::STATUS_H + e;
     let area = el()
@@ -631,5 +631,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     root.child(toasts::view(s).pin(None, None, Some(e), Some(bottom + 12.0 - e)))
         .child(panel::status(s).pin(Some(0.0), None, Some(0.0), Some(0.0)))
         .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
+        .children(s.whats_new_card({
+            let left = if s.ui.panels { e + tree::WIDTH } else { 0.0 };
+            [left, frame::BAR_H, (window_w - left).max(0.0), window_h - frame::BAR_H - space::STATUS_H]
+        }))
         .children(s.ui.palette_open.then(|| palette::view(s, window_h)))
 }

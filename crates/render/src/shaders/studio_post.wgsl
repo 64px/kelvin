@@ -140,7 +140,17 @@ fn blurred_ao(px: vec2<i32>, centre_depth: f32) -> f32 {
     return sum / max(weight, 1e-6);
 }
 
+fn screen_up_z() -> f32 {
+    let centre = post.inv_view_proj * vec4<f32>(0.0, 0.0, 0.5, 1.0);
+    let above = post.inv_view_proj * vec4<f32>(0.0, 0.1, 0.5, 1.0);
+    return normalize(above.xyz / above.w - centre.xyz / centre.w).z;
+}
+
 fn ground_shadow(pos: vec2<f32>) -> f32 {
+    let upright = smoothstep(-0.25, -0.05, screen_up_z());
+    if upright <= 0.0 {
+        return 0.0;
+    }
     let ndc = vec2<f32>(pos.x * post.size.z * 2.0 - 1.0, 1.0 - pos.y * post.size.w * 2.0);
     let near = post.inv_view_proj * vec4<f32>(ndc, 0.0, 1.0);
     let far = post.inv_view_proj * vec4<f32>(ndc, 1.0, 1.0);
@@ -155,7 +165,7 @@ fn ground_shadow(pos: vec2<f32>) -> f32 {
         return 0.0;
     }
     let s = textureSampleLevel(ground_texture, linear_sampler, uv, 0.0).rg;
-    return clamp(s.r * post.ground.y + s.g * post.ground.z, 0.0, 0.92);
+    return clamp(s.r * post.ground.y + s.g * post.ground.z, 0.0, 0.92) * upright;
 }
 
 fn uncompressed(c: vec3<f32>) -> vec3<f32> {

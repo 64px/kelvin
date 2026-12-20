@@ -12,7 +12,8 @@ use super::tools;
 use super::{State, View};
 use crate::shell::feedback::Kind;
 
-const NEEDS_SELECTION: [&str; 11] = [
+const NEEDS_SELECTION: [&str; 12] = [
+    "kelvin.Edit.rotateByAngle",
     "pcbnew.InteractiveEdit.rotateCcw",
     "pcbnew.InteractiveEdit.rotateCw",
     "pcbnew.InteractiveEdit.flip",
@@ -50,6 +51,9 @@ pub(super) fn disabled(s: &State, id: &str) -> Option<&'static str> {
     }
     if s.ui.view == View::Schematic && (table_selection || matches!(id, "eeschema.InteractiveEdit.swapPins" | "eeschema.InteractiveEdit.swapPinLabels")) {
         return None;
+    }
+    if id == "kelvin.Edit.rotateByAngle" && matches!(s.ui.view, View::Schematic | View::Symbol) {
+        return Some("Schematic items turn in steps of 90 degrees. Press R.");
     }
     if !matches!(s.ui.view, View::Board | View::Footprint) {
         return Some("The board and footprint editors do this.");

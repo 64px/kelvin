@@ -219,7 +219,7 @@ fn trak_opts_out_per_style_and_tracking_adds_to_it() {
 /// without `trak`, get their own font's tracking.
 #[test]
 fn spans_and_fallback_runs_track_at_their_own_point_size() {
-    const PLEX: &[u8] = include_bytes!("../../../../themes/opencode/assets/fonts/IBMPlexMono-Regular.ttf");
+    const PLEX: &[u8] = include_bytes!("../../assets/IBMPlexMono-Regular.ttf");
     let mut ts = TextSystem::new(&[PLEX], ("IBM Plex Mono", "IBM Plex Mono"));
     if ts.font_cx.collection.family_id("System Font").is_none() {
         eprintln!("skipping: no macOS system font");

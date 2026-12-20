@@ -1,0 +1,48 @@
+use std::path::Path;
+
+use crate::pcb::model3d::resolver::FilenameResolver;
+use crate::project::{Project, env_vars::Environment};
+
+fn project_with_settings(name: &str, vars: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
+    let root = crate::test_ref::scratch(name);
+    let settings = root.join("settings");
+    let project = root.join("board");
+    std::fs::create_dir_all(&settings).unwrap();
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(settings.join("kicad_common.json"), format!("{{\"environment\":{{\"vars\":{vars}}}}}")).unwrap();
+    std::fs::write(project.join("b.kicad_pro"), "{\"meta\":{\"version\":3}}").unwrap();
+    (root, settings, project.join("b.kicad_pro"))
+}
+
+#[test]
+fn issue_23_a_path_variable_of_kicad_common_json_with_a_space_resolves_a_model() {
+    let (root, settings, project_file) = project_with_settings("issue23-open", "{}");
+    let models = root.join("my Kicad libraries (old)").join("JEP.3dshapes");
+    std::fs::create_dir_all(&models).unwrap();
+    std::fs::write(models.join("part.step"), "x").unwrap();
+    let vars = serde_json::json!({ "JEP_3DMODEL_DIR": models.to_string_lossy() });
+    std::fs::write(settings.join("kicad_common.json"), serde_json::json!({ "environment": { "vars": vars } }).to_string()).unwrap();
+
+    let project = Project::open_with(&project_file, Environment::new(), Some(settings), None).unwrap();
+
+    let resolver = FilenameResolver::new(project.environment.clone(), project_file.parent());
+    let found = resolver.resolve_path("${JEP_3DMODEL_DIR}/part.step", "").expect("the model is found through the variable");
+    assert_eq!(found.file_name(), Path::new("part.step").file_name());
+    assert!(found.to_string_lossy().contains("my Kicad libraries (old)"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn issue_23_reloading_the_environment_takes_the_edited_value_and_drops_a_removed_variable() {
+    let (root, settings, project_file) = project_with_settings("issue23-reload", "{\"JEP_3DMODEL_DIR\":\"/old path/JEP\",\"GONE_DIR\":\"/gone\"}");
+    let mut project = Project::open_with(&project_file, Environment::new(), Some(settings.clone()), None).unwrap();
+    assert_eq!(project.environment.get("JEP_3DMODEL_DIR"), Some("/old path/JEP"));
+
+    std::fs::write(settings.join("kicad_common.json"), "{\"environment\":{\"vars\":{\"JEP_3DMODEL_DIR\":\"/new/JEP\"}}}").unwrap();
+    project.reload_environment(Some(&settings));
+
+    assert_eq!(project.environment.get("JEP_3DMODEL_DIR"), Some("/new/JEP"));
+    assert_eq!(project.environment.get("GONE_DIR"), None);
+    assert_eq!(project.environment.get("PROJECTNAME"), Some("b"));
+    let _ = std::fs::remove_dir_all(&root);
+}

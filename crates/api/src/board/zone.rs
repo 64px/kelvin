@@ -216,7 +216,7 @@ pub fn pack_zone(ctx: &BoardCtx, zone: &Zone, footprint: Option<Kiid>) -> bt::Zo
 
 pub fn unpack_zone(msg: &bt::Zone, in_footprint: bool, nets: &mut Nets) -> Result<Option<Zone>, UnpackError> {
     let mut zone = Zone { net: 0, is_rule_area: in_footprint, ..Zone::new() };
-    zone.uuid = new_kiid_if_missing(msg.id.as_ref())?;
+    zone.uuid = kiid_or_random(msg.id.as_ref());
     let layers = unpack_layer_set(&msg.layers);
     if layers != Lset::EMPTY && layers != zone.layers {
         zone.fills.clear();

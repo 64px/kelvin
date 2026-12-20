@@ -35,24 +35,26 @@
 
 Kelvin opens and saves KiCad 10 files directly. Bring your shortcuts, colors and libraries with you, or start with one of the two included boards.
 
-| Kelvin 0.2.0 beta | Size |
+| Kelvin 0.2.1 beta | Size |
 | --- | ---: |
-| **[macOS (DMG)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-macos-arm64.dmg)** · Notarized<br>11+ · Apple silicon | 139.5 MB |
-| **[Windows (EXE)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-windows-x64.exe)** · Unsigned<br>10 or 11 · x64 | 97.8 MB |
-| **[Linux (tar.xz)](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/Kelvin-linux-x86_64.tar.xz)** · Unsigned<br>x86_64 · glibc 2.35+ | 98.8 MB |
+| **[macOS (DMG)](https://github.com/hridaya423/kelvin/releases/download/v0.2.1/Kelvin-macos-arm64.dmg)** · Notarized<br>11+ · Apple silicon | 140.7 MB |
+| **[Windows (EXE)](https://github.com/hridaya423/kelvin/releases/download/v0.2.1/Kelvin-windows-x64.exe)** · Unsigned<br>10 or 11 · x64 | 98.8 MB |
+| **[Linux (tar.xz)](https://github.com/hridaya423/kelvin/releases/download/v0.2.1/Kelvin-linux-x86_64.tar.xz)** · Unsigned<br>x86_64 · glibc 2.35+ | 103.4 MB |
+
+On Arch Linux, you can also install [`kelvin-bin` from the AUR](https://aur.archlinux.org/packages/kelvin-bin), a community package of the Linux build.
 
 <details>
 <summary><strong>First launch on macOS, Windows and Linux</strong></summary>
 
 - **Mac** · Drag Kelvin to Applications. Apple has notarized both the signed app and disk image.
-- **Windows** · Extract the files and run `Start Kelvin.cmd`.
-- **Linux** · Extract the archive and run `Kelvin/kelvin.sh`. Install `libngspice` for simulation.
+- **Windows** · Extract the files and run `Kelvin.exe`.
+- **Linux** · Extract the archive and run `Kelvin/kelvin`. Simulation works out of the box: the package carries ngspice.
 
 </details>
 
-If you installed an earlier 0.2.0, download the 17 December build manually.
+0.2.1 is the last version you install by hand: from now on Kelvin [updates itself](https://trykelvin.app/manual/window/#updates). If you have 0.2.0, download 0.2.1 once.
 
-[Release notes and limits](docs/release/0.2.0-notes.md) · [SHA-256](https://github.com/hridaya423/kelvin/releases/download/v0.2.0/SHA256SUMS)
+[Release notes](https://github.com/hridaya423/kelvin/releases/tag/v0.2.1) · [Known limits](docs/release/0.2.0-notes.md) · [SHA-256](https://github.com/hridaya423/kelvin/releases/download/v0.2.1/SHA256SUMS)
 
 > [!WARNING]
 > Open a **copy** of your project in the beta. Kelvin reads and writes KiCad files, and the two editors can report different violations. [Check the differences](docs/deviations.md) before fabrication.
@@ -113,13 +115,13 @@ Run Kelvin as a local [MCP server](docs/ax/mcp.md) to let an agent edit a projec
 <details>
 <summary><strong>Connect Claude Code, Codex, Cursor or another MCP client</strong></summary>
 
-Find the bundled CLI. The installer leaves your `PATH` unchanged. Check it with `kelvin version`, which prints `0.2.0`.
+Find the bundled CLI. The installer leaves your `PATH` unchanged. Check it with `kelvin version`, which prints `0.2.1`.
 
 | Platform | Executable |
 | --- | --- |
 | macOS | `/Applications/Kelvin.app/Contents/MacOS/kelvin` |
-| Windows | `Kelvin\bin\kelvin.exe` |
-| Linux | `Kelvin/bin/kelvin` |
+| Windows | `Kelvin\kelvin-cli.exe` |
+| Linux | `Kelvin/kelvin-cli` |
 
 For Claude Code on macOS, run this once.
 
@@ -127,7 +129,7 @@ For Claude Code on macOS, run this once.
 /Applications/Kelvin.app/Contents/MacOS/kelvin ax setup --install claude-code
 ```
 
-For Codex, Cursor or Droid, replace `claude-code` with `codex`, `cursor` or `droid`. For a client with a JSON configuration, substitute the executable path below.
+For Codex, Cursor or Droid, replace `claude-code` with `codex`, `cursor` or `droid`. Under `approval_policy = "never"`, Codex 0.177 blocks MCP tools that are not marked safe; Kelvin 0.2.1 marks `open`, `do` and `render` as non-destructive and closed-world. On 0.2.0, or to approve every Kelvin tool, add `default_tools_approval_mode = "approve"` under `[mcp_servers.kelvin]` in `~/.codex/config.toml`. For a client with a JSON configuration, substitute the executable path below.
 
 ```json
 {

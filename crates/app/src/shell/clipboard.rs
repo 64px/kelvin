@@ -119,6 +119,9 @@ impl State {
     }
 
     pub(super) fn paste_text(&mut self, text: &str) {
+        if self.tour_closed() {
+            return;
+        }
         self.paste_content(text, None);
     }
 

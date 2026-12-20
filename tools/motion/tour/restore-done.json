@@ -1,0 +1,55 @@
+[
+  {
+    "t": 6.6,
+    "key": "view-Board",
+    "type": "tap"
+  },
+  {
+    "t": 7.4,
+    "key": "search",
+    "type": "tap"
+  },
+  {
+    "t": 8.2,
+    "key": "tour-try-drc",
+    "type": "tap"
+  },
+  {
+    "t": 8.8,
+    "type": "key",
+    "name": "Enter"
+  },
+  {
+    "t": 10.0,
+    "key": "tour-route-from",
+    "type": "tap"
+  },
+  {
+    "t": 11.0,
+    "x": 840,
+    "y": 367,
+    "type": "move"
+  },
+  {
+    "t": 11.5,
+    "x": 904,
+    "y": 367,
+    "type": "move"
+  },
+  {
+    "t": 12.5,
+    "x": 904,
+    "y": 367,
+    "type": "tap"
+  },
+  {
+    "t": 14.0,
+    "key": "checks-run",
+    "type": "tap"
+  },
+  {
+    "t": 15.5,
+    "key": "tour-back",
+    "type": "tap"
+  }
+]

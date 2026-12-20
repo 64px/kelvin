@@ -2,9 +2,9 @@ use super::*;
 use crate::shell::feedback::Kind;
 
 mod stage;
-use stage::{close_up_3d, turned_3d};
+use stage::{bounding_boxes, close_up_3d, turned_3d};
 pub const SCENES: &[(&str, fn(&mut State))] = &[
-    ("default", |_| {}),
+    ("default", |_| {}), ("tour-review", tour::scenes::review), ("tour-drawing", tour::scenes::drawing), ("tour-board", tour::scenes::board), ("tour-from-tabs", tour::scenes::from_tabs), ("tour-origin", tour::scenes::origin), ("tour-restore", tour::scenes::restore), ("tour-invite", tour::scenes::invite), ("tour-prepare", tour::scenes::prepare), ("tour-failed", tour::scenes::failed),
     ("window-focus", |s| s.ui.panels = false),
     ("console-open", console::scene),
     ("workspace-tabs", workspace::scenes::tabs),
@@ -64,6 +64,16 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("report-book", crate::report_dialog::scenes::book),
     ("layer-menu", stage::layer_menu),
     ("nets-filtered", stage::nets_filtered),
+    ("panel-layers-presets", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Layers, false)),
+    ("panel-objects-presets", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Objects, false)),
+    ("panel-nets-presets", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Nets, false)),
+    ("panel-nets-all-open", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Nets, true)),
+    ("panel-layers-all-open", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Layers, true)),
+    ("panel-layers-presets", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Layers, false)),
+    ("panel-objects-presets", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Objects, false)),
+    ("panel-nets-presets", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Nets, false)),
+    ("panel-nets-all-open", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Nets, true)),
+    ("panel-layers-all-open", |s| stage::panel_disclosures(s, layers_panel::appearance::Tab::Layers, true)),
     ("palette", stage::palette),
     ("language-german", stage::language_german),
     ("point-editor", tools::point_edit_scene),
@@ -140,20 +150,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("schematic-selection-filter", tools::filter::schematic_scene),
     ("selection-filter-docked", tools::filter::docked_scene),
     ("selection-filter-collapsed", tools::filter::collapsed_scene),
-    ("board-bounding-boxes", |s| {
-        s.set_view(View::Board);
-        s.ui.advanced.draw_bounding_boxes = true;
-        s.run(Action::ToggleBoundingBoxes);
-    }),
+    ("board-bounding-boxes", |s| bounding_boxes(s, View::Board)),
     ("hierarchy-collapsed", |s| {
         s.set_view(View::Schematic);
         s.run(Action::CollapseAll);
     }),
-    ("sheet-bounding-boxes", |s| {
-        s.set_view(View::Schematic);
-        s.ui.advanced.draw_bounding_boxes = true;
-        s.run(Action::ToggleBoundingBoxes);
-    }),
+    ("sheet-bounding-boxes", |s| bounding_boxes(s, View::Schematic)),
     ("board-tools-flyout", board_tools_flyout_scene),
     ("schematic-tools-flyout", sheet_tools_flyout_scene),
     ("rule-area-properties", |s| rule_area_scene(s, false)),
@@ -179,7 +181,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("move-free-pad", tools::free_pad_scene),
     ("move-reference", |s| tools::reference_scene(s)),
     ("layer-presets", |s| layers_panel::presets::scene(s, false)),
-    ("update-notice", |s| crate::update_notice::scene(&mut s.updates)),
+    ("update-notice", crate::update_notice::ready_scene),
+    ("update-available", crate::update_notice::manual_scene),
+    ("update-notice-dark", |s| stage::dark(s, crate::update_notice::ready_scene)),
+    ("update-available-dark", |s| stage::dark(s, crate::update_notice::manual_scene)),
     ("layer-preset-switcher", |s| layers_panel::presets::scene(s, true)),
     ("layer-viewports", |s| layers_panel::viewports::scene(s, false)),
     ("layer-viewport-switcher", |s| layers_panel::viewports::scene(s, true)),
@@ -223,10 +228,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         }
         s.migrate_3d_external_file("D:/models/my_led.step");
     }),
-    ("update-footprints-report", |s| {
-        dialog_scene(s, Action::UpdateFootprints, &[], &[]);
-        palette::form::apply(s);
-    }),
+    ("update-footprints-report", stage::update_footprints_report),
     ("cleanup-graphics", |s| {
         for _ in 0..2 {
             s.engine_call(Call { command: "board.add_line".into(), args: json!({ "start": [100_000_000, 90_000_000], "end": [105_000_000, 90_000_000], "layer": "F.Silkscreen" }) });
@@ -396,15 +398,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         }
         palette::form::check(s);
     }),
-    ("update-pcb", |s| {
-        s.set_view(View::Board);
-        crate::dialogs::open(s, &crate::dialogs::pcb::UPDATE_PCB);
-    }),
-    ("update-pcb-report", |s| {
-        s.set_view(View::Board);
-        crate::dialogs::open(s, &crate::dialogs::pcb::UPDATE_PCB);
-        (crate::dialogs::pcb::UPDATE_PCB.buttons[0].press)(s);
-    }),
+    ("update-pcb", stage::update_pcb),
+    ("update-pcb-report", stage::update_pcb_report),
     ("annotate", |s| sch_dialog_scene(s, Action::Annotate, &[], &[])),
     ("sch-edit-text-graphics", |s| sch_dialog_scene(s, Action::SchEditTextAndGraphics, &[("filter_reference", "R*"), ("text_size", "1.5")], &[])),
     ("update-symbols", |s| sch_dialog_scene(s, Action::UpdateSymbols, &[], &[])),
@@ -492,7 +487,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("agent-bar-waiting-stale", agentbar::scenes::waiting_stale),
     ("agent-ghost-added", agentbar::scenes::added),
     ("agent-ghost-removed", agentbar::scenes::removed),
-    ("agent-ghost-stale", agentbar::scenes::stale),
+    ("agent-ghost-stale", agentbar::scenes::stale), ("agent-show-part", attach::show_scenes::part), ("agent-show-net", attach::show_scenes::net), ("agent-show-sheet", attach::show_scenes::sheet), ("agent-show-dismissed", attach::show_scenes::dismissed),
     ("agent-ghost-stale-unplaced", agentbar::scenes::stale_before_the_ghost),
     ("agent-presence", agentbar::scenes::presence_why),
     ("agent-run", agentbar::scenes::run_card),
@@ -540,7 +535,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("craft-guides", |s| tools::guides_scene(s, [95.0, 115.0], 18.0)),
     ("craft-guides-short", |s| tools::gap_guides_scene(s, 1_000_000, 0, 24.0)),
     ("craft-guides-long", |s| tools::gap_guides_scene(s, 100_250_000, 0, 3.0)),
-    ("craft-guides-rows", |s| tools::gap_guides_scene(s, 1_000_000, 1, 24.0)),
+    ("craft-guides-rows", |s| tools::gap_guides_scene(s, 1_000_000, 1, 24.0)), ("craft-guides-45", |s| tools::slant_guides_scene(s, 18.0, false)), ("craft-guides-pins", |s| tools::slant_guides_scene(s, 18.0, true)),
     ("craft-rubber", |s| tools::sheet_scene_at(s, [129.54, 129.54], 12.0)),
     ("move-ratsnest", stage::move_ratsnest_scene),
     ("move-track-ratsnest", stage::move_track_ratsnest_scene),
@@ -584,6 +579,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("route-sizes-error", |s| tools::sizes_scene(s, "error")),
     ("route-sizes-walk", |s| tools::sizes_scene(s, "walk")),
     ("route-via-layer", tools::via_scene),
+    ("rotate-angle", |s| tools::rotate_scene(s, "U1", "45")),
+    ("rotate-angle-invalid", |s| tools::rotate_scene(s, "U1", "4x")),
     ("break-track-locked", tools::break_scene),
     ("inspect-pick-clearance", tools::inspect_pick_scene),
     ("layer-pair", |s| tools::pair_scene(s, "open")),
@@ -592,6 +589,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("route-drag", |s| tools::route_scene(s, "drag")),
     ("route-drag-free", |s| tools::route_scene(s, "drag-free")),
     ("route-drag-footprint", |s| tools::route_scene(s, "drag-footprint")),
+    ("route-pad-exit", |s| tools::route_scene(s, "pad-exit")),
     ("draw-idle", |s| tools::draw_scene(s, "line", "idle")),
     ("draw-line", |s| tools::draw_scene(s, "line", "started")),
     ("draw-snap-line", |s| tools::draw_scene(s, "line", "snap-line")),
@@ -843,29 +841,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("tune-skew-preview", |s| tools::tune_scene(s, "skew-preview")),
     ("draw-zone-settings", |s| tools::draw_scene(s, "zone", "settings")),
     ("draw-rule-area-settings", |s| tools::draw_scene(s, "rule-area", "settings")),
-    ("technical", |s| {
-        s.ui.view = View::Board;
-        s.ui.technical_open = true;
-    }),
+    ("technical", stage::technical),
+    ("point-editor-zone", stage::zone_corner),
     ("checks", |s| s.run(Action::RunErc)),
-    ("compare-symbol", |s| {
-        s.set_view(View::Schematic);
-        s.selected = std::sync::Arc::new(s.doc.components.iter().flat_map(|c| c.symbols.iter()).map(|symbol| symbol.id).take(1).collect());
-        s.diff_selected_symbol();
-        if let Some(report) = s.checks.inspection.as_mut() {
-            report.page = report.pages.len().saturating_sub(1);
-        }
-    }),
-    ("compare-footprint", |s| {
-        s.set_view(View::Board);
-        let Some(engine) = s.engine.as_ref() else { return };
-        let Some(id) = engine.design().pcb().footprints.iter().map(|footprint| footprint.uuid).find(|&id| engine.footprint_diff_pair(id).is_some()) else { return };
-        s.selected = std::sync::Arc::new(std::iter::once(id).collect());
-        s.diff_selected_footprint();
-        if let Some(report) = s.checks.inspection.as_mut() {
-            report.page = report.pages.len().saturating_sub(1);
-        }
-    }),
+    ("compare-symbol", stage::compare_symbol),
+    ("compare-footprint", stage::compare_footprint),
     ("compare-footprint-blend", |s| {
         SCENES.iter().find(|(name, _)| *name == "compare-footprint").map(|(_, build)| build(s));
         s.set_visual_blend(25);
@@ -944,7 +924,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("palette-form-failed", palette::scenes::form_failed),
     ("about", palette::about::scene),
     ("about-version", palette::about::scene_version),
-    ("about-license", palette::about::scene_license),
+    ("about-license", palette::about::scene_license), ("whats-new-row", whats_new::scene), ("whats-new-list", whats_new::scene_list), ("whats-new-help", whats_new::scene_help), ("whats-new-search", whats_new::scene_search), ("whats-new-unavailable", whats_new::scene_unavailable), ("report-form", palette::report::scenes::form), ("report-facts", palette::report::scenes::facts), ("report-drafting", palette::report::scenes::drafting), ("report-draft", palette::report::scenes::draft), ("report-draft-manual", palette::report::scenes::draft_manual), ("report-draft-no-gh", palette::report::scenes::draft_no_gh), ("report-confirm", palette::report::scenes::confirm), ("report-confirm-browser", palette::report::scenes::confirm_browser), ("report-filed", palette::report::scenes::filed), ("report-failed", palette::report::scenes::failed), ("report-unknown", palette::report::scenes::unknown), ("report-quarantined", palette::report::scenes::quarantined),
     ("hotkeys", palette::hotkeys::scene),
     ("hotkey-differs", palette::hotkeys::scene_differs),
     ("hotkeys-conflict", palette::hotkeys::scene_conflict),

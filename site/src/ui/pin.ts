@@ -20,6 +20,7 @@ export function pinViews(sec: HTMLElement): void {
     rail.hidden = true;
     rail.append(fill);
     tablist.append(rail);
+    let lastView = -1;
     const st = ScrollTrigger.create({
       trigger: stage,
       pin: true,
@@ -33,7 +34,11 @@ export function pinViews(sec: HTMLElement): void {
       },
       onUpdate: (s) => {
         fill.style.transform = `scaleX(${s.progress})`;
-        sec.dispatchEvent(new CustomEvent('kelvin:view', { detail: Math.min(count - 1, Math.floor(s.progress * count)) }));
+        const next = Math.min(count - 1, Math.floor(s.progress * count));
+        if (next !== lastView) {
+          lastView = next;
+          sec.dispatchEvent(new CustomEvent('kelvin:view', { detail: next }));
+        }
       },
     });
     const pick = (e: Event) => {

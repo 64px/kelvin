@@ -45,6 +45,7 @@ pub enum HighContrastMode {
 pub enum ItemClass {
     Track,
     Via,
+    PadKeyline,
     Pad,
     Zone,
     Teardrop,
@@ -73,7 +74,7 @@ impl Default for Opacities {
 }
 
 pub fn takes_net_color(layer: i32) -> bool {
-    is_copper_layer(layer) || is_pad_copper_layer(layer) || is_via_copper_layer(layer) || is_clearance_layer(layer) || is_zone_fill_layer(layer)
+    is_copper_layer(layer) || is_pad_copper_layer(layer) || is_via_copper_layer(layer) || is_clearance_layer(layer) || is_track_border_layer(layer) || is_zone_fill_layer(layer)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -194,6 +195,8 @@ impl RenderSettings {
             layer -= LAYER_VIA_COPPER_START;
         } else if is_clearance_layer(layer) {
             layer -= LAYER_CLEARANCE_START;
+        } else if is_track_border_layer(layer) {
+            layer -= TRACK_BORDER_START;
         } else if layer == LAYER_PAD_HOLEWALLS {
             layer = LAYER_VIA_HOLES;
         }
@@ -203,8 +206,15 @@ impl RenderSettings {
                 color = net_color.clone();
             }
         }
-        if paint.class == ItemClass::Pad && paint.opaque && is_netname_layer(layer) {
-            color = contrast_ink(&self.layer_color(layer - NETNAMES_LAYER_ID_START));
+        if paint.opaque && is_netname_layer(layer) && matches!(paint.class, ItemClass::Pad | ItemClass::PadKeyline) {
+            let ink = contrast_ink(&self.layer_color(layer - NETNAMES_LAYER_ID_START));
+            color = if paint.class == ItemClass::Pad {
+                ink
+            } else if ink.relative_luminance() < 0.5 {
+                Color4d::WHITE
+            } else {
+                Color4d::BLACK
+            };
         }
         if self.legacy_text && matches!(paint.class, ItemClass::Text | ItemClass::Field) && !readable(&color, &self.background) {
             let ink = contrast_ink(&self.background);
@@ -237,9 +247,10 @@ impl RenderSettings {
             }
         }
         color.a *= match paint.class {
+            ItemClass::Track if is_track_border_layer(original) => self.opacity.track.sqrt(),
             ItemClass::Track | ItemClass::Teardrop | ItemClass::CopperShape => self.opacity.track,
             ItemClass::Via => self.opacity.via,
-            ItemClass::Pad => self.opacity.pad,
+            ItemClass::Pad | ItemClass::PadKeyline => self.opacity.pad,
             ItemClass::Zone => self.opacity.zone,
             ItemClass::Image => self.opacity.image,
             ItemClass::FilledShape => self.opacity.filled_shape,
@@ -261,5 +272,26 @@ impl RenderSettings {
             color.a = 1.0;
         }
         color
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kelvin_engine::pcb::layer::F_CU;
+
+    fn ratio(a: &Color4d, b: &Color4d) -> f64 {
+        let (a, b) = (a.relative_luminance(), b.relative_luminance());
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn a_pad_numeral_keyline_is_the_opposite_ink_of_the_numeral_in_every_kelvin_palette() {
+        for palette in [Palette::Kelvin, Palette::Porcelain] {
+            let settings = RenderSettings::new(palette);
+            let paint = |class| Paint { layer: netname_layer(F_CU.0), class, inactive: false, opaque: true, net_color: 0, transparency: 0, tint: 0 };
+            let (ink, keyline) = (settings.get_color(paint(ItemClass::Pad)), settings.get_color(paint(ItemClass::PadKeyline)));
+            assert!(ratio(&ink, &keyline) >= 7.0, "{palette:?}: {ink:?} on {keyline:?} is {:.2}:1", ratio(&ink, &keyline));
+        }
     }
 }

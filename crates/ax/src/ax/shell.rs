@@ -49,7 +49,7 @@ pub(super) struct Command {
 }
 
 pub(super) const COMMANDS: [Command; 9] = [
-    Command { name: "search", tool: "search", operand: Operand::Name("query"), flags: &[("detail", Flag::Switch), ("limit", Flag::Integer), ("from", Flag::Integer)], what: "look up a task or semicolon-separated API names without opening a project" },
+    Command { name: "search", tool: "search", operand: Operand::Name("query"), flags: &[("detail", Flag::Switch), ("prose", Flag::Switch), ("limit", Flag::Integer), ("from", Flag::Integer)], what: "look up a task or semicolon-separated API names without opening a project" },
     Command { name: "query", tool: "query", operand: Operand::Name("name"), flags: &[("args", Flag::Object), ("limit", Flag::Integer), ("from", Flag::Integer)], what: "read design data, e.g. setup --args '{\"page\":\"constraints\"}'. Text shows active stackup layers. Use --limit or --json for raw pages." },
     Command { name: "summary", tool: "summary", operand: Operand::None, flags: &[], what: "board size, layers, counts, unrouted connections, DRC and ERC totals, sheets" },
     Command { name: "inspect", tool: "summary", operand: Operand::Name("of"), flags: &[], what: "one part (U1), pad (U1.3), net (GND) or symbol in detail" },
@@ -549,7 +549,7 @@ Use full pin names, numbers or a unique slash-separated segment. `U2.XTAL1` can 
 
 Use `path: "lamp.kicad_pro"` to create files in the current folder. Use `"lamp/lamp.kicad_pro"` only when a subfolder is wanted. `create: true` writes the starter files. Check the returned paths. Use the same open design for subsequent calls.
 
-To check an existing part and its assigned footprint, use `return kelvin.lib.resolve({ref:"R1"})`. To get footprint choices alongside pins, pass `{symbol:"Switch:SW_Push",footprint_query:"SW_Push"}` in the list. Choose a package that fits the actual part. Check pin numbers and footprint pads together with `return kelvin.lib.resolve(["Device:LED",{pick:"cap 100nF 0603"}])`. For a chip, add a second argument `{pins:["EN","65"]}` to filter the pin list while still checking all pad numbers. Check `footprint_source` for the origin of a package and `keepouts` for local bounds in mm. A symbol can specify a shared package with a different name. For connectors, compare `notes` with `guide_lines` before choosing an anchor. For example, an unrotated part with an edge line at local y=3.4 needs origin y=116.6 to align with a board edge at y=120. Matching numbers alone cannot confirm package fit or orientation. Stacked numbers on one logical pin share a net. If the dry run lists unresolved pins or parts, correct the spec before placing copper. Inspect the board bounds and overlaps before routing.
+Check a part and its footprint with `return kelvin.lib.resolve({ref:"R1"})`, or a new one with `kelvin.lib.resolve(["Device:LED",{pick:"cap 100nF 0603"}])`. Pass `{symbol:"Switch:SW_Push",footprint_query:"SW_Push"}` for footprint choices and `{pins:["EN","65"]}` to filter the pin list; every pad number is still checked. `footprint_source` names a package's origin and `keepouts` its local bounds in mm. For connectors compare `notes` with `guide_lines` before choosing an anchor: an unrotated part with an edge line at local y=3.4 needs origin y=116.6 to align with a board edge at y=120. Matching numbers alone cannot confirm package fit or orientation. Stacked numbers on one logical pin share a net. Fix unresolved pins or parts from the dry run before placing copper, and check bounds and overlaps before routing.
 
 Start with `do {path:"lamp.kicad_pro",create:true,save:true,code}`. This builds the schematic and board, places parts, routes, pours and tidies silk. Use `finish:true` without a pour. Use `"U1.GND[*]"` to connect every pin named exactly GND, or name individual pins by number.
 
@@ -581,13 +581,9 @@ kelvin.apply("board.tidy_silkscreen", {rotate: true, apply: true});
 
 If a label cannot fit, `rotate:true` tries a quarter turn. `finish` does this only on new parts. Check `finish.silk.left` for unresolved labels.
 
-Agent scripts refill affected pours in the same undo step. Check any refill warnings. Route before saving. Open connections block the save. New holes link to mounting-hole symbols excluded from assembly files. If a save reports `rules_changed`, review the complete `rule_diff`. For intended changes send the returned `rule_id` as `expected_rules` with `save:true`. Intervening edits or additional rule changes require fresh review. Check for `persisted: true` before reopening. Never discard a refused edit to retry a save.
+Scripts refill affected pours in the same undo step; check refill warnings. Route before saving: open connections block the save. A `rules_changed` hold follows the review in `guide:settings`. Check for `persisted: true` before reopening, and never discard a refused edit to retry a save.
 
-Only for the separate routing script, add the pour below. The finish example already pours F.Cu. Check for isolated copper and incomplete thermals. Specify thermal_gap_mm and spoke_width_mm to fix both dimensions. Otherwise Kelvin can try smaller reliefs to connect a pad. Review any changed dimensions against current and soldering requirements.
-
-`kelvin.board.pour({net:"GND", layers:["F.Cu"]});`
-
-For a starved thermal, `bridge:true` lets the pour try a track or via and keep it only after a refill and DRC. Automatic routing with `finish.pour` enables this by default. Set `bridge:false` to keep repairs within the zone settings.
+For a separate routing script add the pour (the finish example already pours F.Cu): `kelvin.board.pour({net:"GND", layers:["F.Cu"]});`. A second call keeps the zone it finds, so repeating it is safe. Check for isolated copper and incomplete thermals. Give thermal_gap_mm and spoke_width_mm to fix both dimensions; otherwise Kelvin can try smaller reliefs to connect a pad, so review changed dimensions against current and soldering needs. For a starved thermal, `bridge:true` lets the pour try a track or via and keep it only after a refill and DRC (`finish.pour` sets it by default; `bridge:false` keeps repairs within the zone settings).
 
 If the user requested manufacturing files, include `deliver` in the save call. See Deliver.
 
@@ -618,7 +614,7 @@ The list applies as one undo step or not at all, and sending it twice changes no
 
 For manufacturing files in a standalone session, include `deliver` in the final edit or save. For example, `do {save: true, deliver: {folder: "fab", house: "kicad"}}` checks the design, saves it, reopens the files and checks the package before publishing. Use a project-relative folder. Report the actual output folder and warnings only after both `persisted: true` and `delivered: true`.
 
-If files must go directly into a new or empty folder, use `deliver: {folder: "fab", layout: "flat", bom_fields: ["Reference", "Value", "Footprint", "MPN", "${QUANTITY}"]}`. Choose fields that exist in the schematic. Custom columns require the KiCad format and Reference first. Otherwise omit `bom_fields`. Never edit the published package by hand.
+A new or empty folder gets the files directly (`fab/bom.csv`, `fab/*.gtl`); a folder that already holds other files gets a `fab/kicad-<hash>/` subfolder, and `layout: "stamped"` asks for that subfolder always. To choose BOM columns use `deliver: {folder: "fab", bom_fields: ["Reference", "Value", "Footprint", "MPN", "${QUANTITY}"]}`. Choose fields that exist in the schematic. Custom columns require the KiCad format and Reference first. Otherwise omit `bom_fields`. A flat folder from an earlier delivery of other files is never replaced: move it away, or pass `layout: "stamped"`. Never edit the published package by hand.
 
 If the save succeeds but export fails, keep the save. Read the failed preflight rows. If the destination is the problem, fix it and send only the returned `retry` arguments. The digest ties that retry to the saved files. If the files changed, review them first. In an attached session, the owner approves the save in the app.
 
@@ -656,7 +652,7 @@ Read several settings at once with `return kelvin.setup(["constraints","mask_pas
 
 For a full stack, use `board_stackup: {copper_mm:[0.035,0.018,0.018,0.035], dielectric_mm:[0.2,1.294,0.2]}` front to back. The copper count sets the layer count. Use `items` to update individual layers.
 
-To add missing artwork layers use `kelvin.setup({board_layers:{enable:["F.Mask","B.SilkS"]}})`. Other layers stay enabled. For a clean standalone design, send the patch directly as `do {path,setup:patch,save:true}` to check the declared settings in one call. With an attached session, omit `path` and review the proposal in the app. For JavaScript, use the single literal call below with `save: true`. Use the exact case of an existing class name. Mixing edits with setup requires review of any rule change. Omit pages you want to leave alone. This edits the board title, merges project variables and updates a named class. The changes share one Undo step. Read selected pages with `return kelvin.setup(["net_classes","text_variables"])` or all available pages with `return kelvin.setup()`.
+Enable artwork layers with `kelvin.setup({board_layers:{enable:["F.Mask","B.SilkS"]}})`; other layers stay on. In a clean standalone project send the patch as `do {path,setup:patch,save:true}`; attached, omit `path` and the user reviews it in the app. Use an existing class's exact case. Mixing other edits with setup holds any rule change for review. Pages you omit stay as they are. This call edits the title, merges variables and updates a class in one Undo step:
 
 ```js
 return kelvin.setup({
@@ -669,7 +665,7 @@ return kelvin.setup({
 
 ## Replace setup lists
 
-Use `replace: true` only when the request specifies the entire list. A merge keeps existing entries and spelling. A replacement can rename a class by case. Include Default. Use `patterns:"keep"` to keep assignments through case changes. If a pattern loses its class, the call refuses the entire edit. Supply a full pattern list to reassign nets. An empty list removes every assignment. Omitted settings on retained classes stay unchanged. This example replaces the classes and variables and keeps patterns assigned to Default or Clock.
+Use `replace: true` only when the request specifies the entire list. A merge keeps existing entries and spelling. A replacement can rename a class by case. Default stays unless you list it, and the patterns stay unless you list them (`patterns:"keep"` says the same). If a pattern loses its class, the call refuses the entire edit. Supply a full pattern list to reassign nets. An empty list removes every assignment. Omitted settings on retained classes stay unchanged. This example replaces the classes and variables and keeps patterns assigned to Default or Clock.
 
 ```js
 return kelvin.setup({
@@ -685,13 +681,13 @@ kelvin.apply("constraints.set", {min_track_mm: 0.2});
 return kelvin.rules().min_track_mm;
 ```
 
-Change only the values asked for. With `save: true` a rule change is held as `rules_changed`. Inspect every path, before value and after value in `rule_diff`. If all match, send `do {save: true, expected_rules: "rules-…"}` with the returned `rule_id` in the same session. The complete array also works. When the list repeats, pass `rule_diff_unchanged.read` to `do` for its details. Use only the current `rule_id`. Stop if the changes are unclear. Never relax a rule to clear a violation.
+Change only the values asked for. With `save: true` a rule change is held as `rules_changed`. Check every path, before and after value in `rule_diff`; if all match, send `do {save: true, expected_rules: "rules-…"}` with the returned `rule_id` in the same session. If the list repeats, read `rule_diff_unchanged.read`. Stop if a change is unclear. Never relax a rule to clear a violation.
 
-In a standalone session with a clean design, send the patch directly as `do {setup:{board_stackup:{preset:"jlcpcb-4-7628"},net_classes:{classes:[{name:"Bus"}]},impedance_targets:[{netclass:"Bus",ohms:50}]},save:true}`. The save compares the exact changes from this patch with the changes against disk. A replacement list still needs review. Read the widths and warnings in `impedance_report`. A plane assumed by the solver still needs a pour. Search `board_stackup.apply_preset` for the available stacks.
+Standalone and clean: `do {setup:{board_stackup:{preset:"jlcpcb-4-7628"},net_classes:{classes:[{name:"Bus"}]},impedance_targets:[{netclass:"Bus",ohms:50}]},save:true}`. A replacement list still needs review. Read the widths and warnings in `impedance_report`; a plane the solver assumed still needs a pour. Search `board_stackup.apply_preset` for stacks.
 
 For layer names and types, read `kelvin.query("setup", {page: "board_layers"})`, then `kelvin.apply("board_layers.set", {layers: [{id: "B.Cu", type: "power"}]})`. `id` is the standard layer name and absent keys keep their values. The copper layer count belongs to `board_stackup.set`.
 
-Use `kelvin.query("setup", {page})` to read board settings. Send only the intended changes. Keep integer lengths in nm or supply the corresponding `_mm` keys. Display strings can be rounded.
+Read a page with `kelvin.query("setup", {page})`; every page name is in `kelvin.query("setup",{}).pages`. Send only the intended changes, with lengths in nm or the matching `_mm` keys.
 
 | Read | Write | What changes |
 | --- | --- | --- |
@@ -834,7 +830,7 @@ kelvin sch export bom -o bom.csv top.kicad_sch
 
 `kelvin pcb autoroute BOARD --retry --require-complete` tries checked alternatives and holds the file if any requested connection stays open. Add `--net NAME` to limit the work to one net, or `--dry-run` to inspect the result without saving.
 
-`kelvin pcb update`, `pcb autoroute` and `pcb stitch` write only when the save checks pass, and an autoroute that stopped early writes nothing. `--force` writes anyway, so use it only when the user asks.
+`kelvin pcb update`, `pcb autoroute`, `pcb optimize-tracks` and `pcb stitch` write only when the save checks pass, and an autoroute that stopped early writes nothing. `--force` writes anyway, so use it only when the user asks.
 
 For a one-off change pipe JS to `kelvin do PROJECT - --save`. Omit `--save` to preview. Exit 3 means the save checks held the edit and the shell dropped the draft.
 
@@ -912,7 +908,7 @@ fn setup(argv: &[String], out: Out) -> i32 {
         }
         return 0;
     }
-    let exe = std::env::current_exe().map(|path| path.to_string_lossy().into_owned()).unwrap_or_else(|_| "kelvin".to_owned());
+    let exe = std::env::current_exe().map(|path| kelvin_engine::update::stable_cli(&path).to_string_lossy().into_owned()).unwrap_or_else(|_| "kelvin".to_owned());
     match argv {
         [flag] if flag == "--print" => {
             match out.format {

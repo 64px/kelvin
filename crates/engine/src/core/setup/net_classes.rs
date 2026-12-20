@@ -194,18 +194,33 @@ fn apply_row(class: &mut NetClass, row: &NetClassRow, priority: i64) {
 }
 
 pub(super) fn net_classes_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let preserve = args.opt_bool("preserve").unwrap_or(false);
     let mut classes = args.json("classes").clone();
     for (row, class) in classes.as_array_mut().into_iter().flatten().enumerate() {
         fold_millimetres(class, &CLASS_MM, &format!("classes[{row}]"))?;
     }
-    let given: Vec<NetClassRow> = serde_json::from_value(classes).map_err(|error| CommandError::argument("classes", error.to_string()))?;
-    for (i, pattern) in args.json("patterns").as_array().into_iter().flatten().enumerate() {
+    let mut given: Vec<NetClassRow> = serde_json::from_value(classes).map_err(|error| CommandError::argument("classes", error.to_string()))?;
+    let asked = args.opt_json("patterns");
+    for (i, pattern) in asked.and_then(Value::as_array).into_iter().flatten().enumerate() {
         refuse_unknown(pattern, &["pattern", "netclass"], &format!("patterns[{i}]"))?;
     }
-    let patterns: Vec<NetClassPattern> =
-        serde_json::from_value(args.json("patterns").clone()).map_err(|error| CommandError::argument("patterns", error.to_string()))?;
+    let mut patterns: Vec<NetClassPattern> = match asked {
+        Some(list) => serde_json::from_value(list.clone()).map_err(|error| CommandError::argument("patterns", error.to_string()))?,
+        None => Vec::new(),
+    };
+    if preserve {
+        let held = commit.project_file()?.net_settings();
+        for old in rows_of(&held) {
+            if !given.iter().any(|row| row.name == old.name) {
+                given.push(old);
+            }
+        }
+        if asked.is_none() {
+            patterns = held.netclass_patterns;
+        }
+    }
     if given.iter().filter(|row| row.is_default()).count() != 1 {
-        return Err(CommandError::argument("classes", format!("the list holds the class {} once", netclass::DEFAULT)));
+        return Err(CommandError::argument("classes", format!("the list holds the class {} once; net_classes.set replaces every class: list them all, or use net_classes.merge to change some, or preserve: true to keep the ones left out", netclass::DEFAULT)));
     }
     if let Some(style) = given.iter().filter_map(|row| row.line_style).find(|style| !(0..LINE_STYLES.len() as i64).contains(style)) {
         return Err(CommandError::argument("classes", format!("line style {style} is not between 0 and {}", LINE_STYLES.len() - 1)));
@@ -219,7 +234,6 @@ pub(super) fn net_classes_set(commit: &mut Commit, args: &Args) -> Result<(), Co
         if rows == rows_of(&settings) && patterns == settings.netclass_patterns {
             return Ok(());
         }
-        let preserve = args.opt_bool("preserve").unwrap_or(false);
         if preserve && settings.classes.iter().any(|old| !rows.iter().any(|row| row.name == old.name)) {
             return Err(CommandError::argument("classes", "preserve needs every current class".into()));
         }

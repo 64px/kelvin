@@ -6,7 +6,9 @@ use super::fetch::{Freshness, Request};
 use super::{Fetcher, PartError, PartNumber};
 use crate::geom::vector2d::V2D;
 
-const COMPONENT_URL: &str = "https://easyeda.com/api/products";
+const PRODUCT_URL: &str = "https://easyeda.com/api/products";
+const COMPONENT_URL: &str = "https://easyeda.com/api/components";
+const SYMBOL_DOC_TYPE: u64 = 2;
 const MODEL_URL: &str = "https://modules.easyeda.com/qAxj6KHrDKw4blvCG8QJPs7Y";
 pub const UNIT_MM: f64 = 0.254;
 const STEP_END: &[u8] = b"END-ISO-10303-21;";
@@ -60,12 +62,29 @@ pub struct Component {
 
 pub fn component(fetcher: &Fetcher, number: &PartNumber) -> Result<Component, PartError> {
     let key = format!("component/{number}.json");
-    let url = format!("{COMPONENT_URL}/{number}/components?version=6.4.19.5");
     let what = format!("the drawing of {number}");
+    let request = || Ok(Request::Get(format!("{COMPONENT_URL}/{}?version=6.4.19.5", symbol_uuid(fetcher, number)?)));
     fetcher
-        .fetch(&key, &what, Freshness::Forever, Request::Get(&url), |bytes| parse_component(bytes, number))
+        .fetch(&key, &what, Freshness::Forever, request, |bytes| parse_component(bytes, number))
         .map(|(component, _)| component)
         .map_err(|error| error.recover(&format!("kelvin lib import {number} --refresh")))
+}
+
+fn symbol_uuid(fetcher: &Fetcher, number: &PartNumber) -> Result<String, PartError> {
+    let key = format!("uuids/{number}.json");
+    let what = format!("the drawing list of {number}");
+    let request = || Ok(Request::Get(format!("{PRODUCT_URL}/{number}/svgs")));
+    fetcher.fetch(&key, &what, Freshness::Forever, request, |bytes| parse_symbol_uuid(bytes, number)).map(|(uuid, _)| uuid)
+}
+
+fn parse_symbol_uuid(bytes: &[u8], number: &PartNumber) -> Result<String, PartError> {
+    let root: Value = serde_json::from_slice(bytes).map_err(|error| PartError::BadResponse { what: format!("the drawing list of {number}"), message: error.to_string() })?;
+    let symbol = root["result"].as_array().into_iter().flatten().find(|drawing| drawing["docType"].as_u64() == Some(SYMBOL_DOC_TYPE));
+    let uuid = symbol.and_then(|drawing| drawing["component_uuid"].as_str()).filter(|uuid| !uuid.is_empty() && uuid.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+    match uuid {
+        Some(uuid) if root["success"].as_bool() == Some(true) => Ok(uuid.to_string()),
+        _ => Err(PartError::NotFound(number.to_string())),
+    }
 }
 
 pub fn model_step(fetcher: &Fetcher, model: &ModelRef) -> Result<std::path::PathBuf, PartError> {
@@ -75,7 +94,7 @@ pub fn model_step(fetcher: &Fetcher, model: &ModelRef) -> Result<std::path::Path
     let key = format!("model/{}.step", model.uuid);
     let url = format!("{MODEL_URL}/{}", model.uuid);
     let what = format!("the 3D model {}", model.title);
-    fetcher.fetch(&key, &what, Freshness::Forever, Request::Get(&url), |bytes| {
+    fetcher.fetch(&key, &what, Freshness::Forever, || Ok(Request::Get(url)), |bytes| {
         let tail = &bytes[bytes.len().saturating_sub(STEP_TAIL)..];
         if !bytes.starts_with(b"ISO-10303-21") {
             Err(PartError::BadResponse { what: what.clone(), message: "the file is not a STEP file".to_string() })
@@ -105,8 +124,8 @@ pub fn parse_component(bytes: &[u8], number: &PartNumber) -> Result<Component, P
     let head = &result["dataStr"]["head"];
     let params = string_map(&head["c_para"]);
     let subparts: Vec<Sheet> =
-        result["subparts"].as_array().into_iter().flatten().filter_map(|subpart| sheet_of(&subpart["dataStr"])).filter(has_pins).collect();
-    let units = if subparts.is_empty() { sheet_of(&result["dataStr"]).filter(has_pins).into_iter().collect() } else { subparts };
+        result["subparts"].as_array().into_iter().flatten().filter_map(|subpart| symbol_sheet_of(&subpart["dataStr"])).filter(has_pins).collect();
+    let units = if subparts.is_empty() { symbol_sheet_of(&result["dataStr"]).filter(has_pins).into_iter().collect() } else { subparts };
     if units.is_empty() {
         return Err(missing("symbol with pins"));
     }
@@ -141,6 +160,25 @@ fn sheet_of(data: &Value) -> Option<Sheet> {
     let origin = V2D::new(number_of(&data["head"]["x"])?, number_of(&data["head"]["y"])?);
     let shapes = data["shape"].as_array()?.iter().filter_map(Value::as_str).map(str::to_string).collect();
     Some(Sheet { origin, shapes })
+}
+
+fn symbol_sheet_of(data: &Value) -> Option<Sheet> {
+    let sheet = sheet_of(data)?;
+    Some(Sheet { shapes: sheet.shapes.iter().map(|shape| with_displayed_pin_number(shape)).collect(), ..sheet })
+}
+
+fn with_displayed_pin_number(shape: &str) -> String {
+    let sections: Vec<&str> = shape.split("^^").collect();
+    let displayed = sections.get(4).and_then(|number| number.split('~').nth(4)).map(str::trim).filter(|number| !number.is_empty());
+    let mut main: Vec<&str> = sections[0].split('~').collect();
+    match displayed {
+        Some(displayed) if shape.starts_with("P~") && main.len() > 3 => {
+            main[3] = displayed;
+            let main = main.join("~");
+            std::iter::once(main.as_str()).chain(sections[1..].iter().copied()).collect::<Vec<_>>().join("^^")
+        }
+        _ => shape.to_string(),
+    }
 }
 
 fn string_map(value: &Value) -> BTreeMap<String, String> {
@@ -183,4 +221,20 @@ fn model_of(footprint: &Sheet) -> Option<ModelRef> {
         })
         .filter(|model| !model.uuid.is_empty())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_drawing_list_names_the_symbol_to_fetch() {
+        let number = PartNumber::parse("C5423").unwrap();
+        let list = br#"{"success":true,"code":0,"result":[{"docType":2,"component_uuid":"bc21625e"},{"docType":6,"component_uuid":"d638e2f9"},{"docType":4,"component_uuid":"71450838"}]}"#;
+        assert_eq!(parse_symbol_uuid(list, &number).unwrap(), "bc21625e");
+        let undrawn = br#"{"success":false,"code":422,"message":"not drawn"}"#;
+        assert!(matches!(parse_symbol_uuid(undrawn, &number), Err(PartError::NotFound(_))));
+        let odd = br#"{"success":true,"result":[{"docType":2,"component_uuid":"../x"}]}"#;
+        assert!(matches!(parse_symbol_uuid(odd, &number), Err(PartError::NotFound(_))));
+    }
 }

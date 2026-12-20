@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn only_one_item_or_plain_tracks_can_be_dragged_as_can_inline_drag_decides() {
+fn only_one_item_plain_tracks_or_only_vias_can_be_dragged_as_can_inline_drag_decides() {
     let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
     let mut s = State::blank();
     s.install(crate::shell::open::open(path, s.look(), None).unwrap());
@@ -11,7 +11,7 @@ fn only_one_item_or_plain_tracks_can_be_dragged_as_can_inline_drag_decides() {
     assert!(tracks.len() == 2 && vias.len() == 2, "the board has tracks and vias");
     assert!(routable(&s, &tracks), "several plain tracks");
     assert!(routable(&s, &vias[..1]), "one via");
-    assert!(!routable(&s, &vias), "several vias are not a drag in KiCad");
+    assert!(routable(&s, &vias), "several vias are a drag, Robbe Derks PR 2");
     assert!(!routable(&s, &[tracks[0], vias[0]]), "a track with a via is not a drag in KiCad");
 }
 

@@ -24,6 +24,9 @@ pub(super) fn mode_chip(c: &Colors, name: &str, exit: &str) -> El {
 }
 
 pub(super) fn chips(s: &State) -> Vec<El> {
+    if s.tour.is_some() {
+        return Vec::new();
+    }
     let c = &s.theme.c;
     s.active_modes().iter().map(|(name, exit)| mode_chip(c, name, exit)).collect()
 }

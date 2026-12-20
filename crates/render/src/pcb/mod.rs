@@ -8,6 +8,8 @@ mod page;
 pub mod paint;
 #[cfg(test)]
 mod run_tests;
+#[cfg(test)]
+mod track_border_tests;
 mod rebuild;
 
 pub use rebuild::footprint_items;
@@ -486,6 +488,7 @@ impl BoardScene {
             footprint_tints: &view.footprint_tints,
             world_per_pixel: if self.pixels_per_nm > 0.0 { 1.0 / self.pixels_per_nm } else { 0.0 },
             net_labels: self.net_labels.clone(),
+            translucent_tracks: view.opacity.track < 1.0,
         }
     }
 
@@ -875,9 +878,13 @@ impl BoardScene {
         self.restyle();
     }
 
-    pub fn set_opacity(&mut self, opacity: Opacities) {
+    pub fn set_opacity(&mut self, board: &Board, inputs: &Inputs, opacity: Opacities) {
+        let borders_change = (self.view.opacity.track < 1.0) != (opacity.track < 1.0);
         self.view.opacity = opacity;
         self.settings.opacity = opacity;
+        if borders_change {
+            self.repaint_where(board, inputs, |e| e.deps & deps::TRACK_OPACITY != 0);
+        }
         self.restyle();
     }
 

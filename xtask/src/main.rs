@@ -25,6 +25,7 @@ use kelvin_engine::sexpr::{self, FormatMode};
 
 mod board_plot;
 mod package;
+mod update_sign;
 mod comments;
 mod feedback;
 mod release_tests;
@@ -73,6 +74,7 @@ mod plot;
 mod plot_order;
 mod netlist;
 mod oracle_run;
+mod proc_stats;
 mod fs_util;
 mod netlist_read;
 mod parity;
@@ -163,6 +165,12 @@ fn network_check() -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if let [command, file] = args.as_slice()
+        && command == "sign-update"
+    {
+        return update_sign::run(file);
+    }
     keep_kicad_cli_out_of_the_user_settings();
     zones::memo_from_env();
     let code = run();
@@ -217,6 +225,7 @@ fn run() -> ExitCode {
         ["frame-times", rest @ ..] => frame_times::run(rest),
         ["bench-app", rest @ ..] => bench_app::run(rest),
         ["bench-agent", rest @ ..] => bench_agent::run(rest),
+        ["bench-attach", rest @ ..] => bench_agent::attach(rest),
         ["bench-ax", rest @ ..] => bench_ax::run(rest),
         ["bench", rest @ ..] => bench::run(rest),
         ["bench-phases", rest @ ..] => bench::phases(rest),

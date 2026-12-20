@@ -7,7 +7,8 @@ identity="Developer ID Application: Mukesh Agrawal (DV6NC6KRYL)"
 lane=${1:-install}
 root=$HOME/kelvin-build
 target=$root/target-$lane/release
-out=$root/release-0.2.0
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$here/../../Cargo.toml" | head -1)
+out=${KELVIN_RELEASE_OUT:-$root/release-$version}
 work=$out/macos
 stock=$work/stock
 ngspice=$root/ngspice-47/stage/lib

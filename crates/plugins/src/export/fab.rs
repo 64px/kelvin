@@ -30,7 +30,7 @@ use crate::testing::{Scratch, copy_design};
 pub(super) mod bom;
 
 const OP: &str = "kelvin.export.fab";
-const BUNDLE_ENDS: [&str; 8] = ["-gerbers.zip", "-bom.csv", "-cpl.csv", "-order.txt", "-preflight.png", "-report.json", "-top.png", "-bottom.png"];
+const BUNDLE_ENDS: [&str; 9] = ["-gerbers.zip", "-bom.csv", "-cpl.csv", "-order.txt", "-fabrication.md", "-preflight.png", "-report.json", "-top.png", "-bottom.png"];
 const FILES_SHOWN: usize = 12;
 const REPLY_BUDGET: usize = 1200;
 
@@ -605,7 +605,7 @@ pub(super) fn rebuild(engine: &Engine, args: &FabArgs) -> Result<Rebuilt, Failur
         let options = Options { house, board: snapshot.board.clone(), out: out.clone(), check_zones: args.refill, smd_only: args.smd_only, drc: false };
         let bundle = build(&options).map_err(|error| failed(error.to_string()))?;
         let mut produced: Vec<(String, PathBuf)> = bundle.zipped.iter().map(|name| (format!("gerbers/{name}"), out.join("gerbers").join(name))).collect();
-        for path in [&bundle.zip, &bundle.bom, &bundle.cpl, &bundle.order] {
+        for path in [&bundle.zip, &bundle.bom, &bundle.cpl, &bundle.order, &bundle.fabrication] {
             produced.push((path.file_name().unwrap_or_default().to_string_lossy().into_owned(), path.clone()));
         }
         (house_preflight(engine, &snapshot, args, &bundle.checks), produced)
@@ -690,7 +690,7 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
             Err(cause) => note = json!(format!("the preflight sheet has no 3D view: {cause}")),
         }
     }
-    let bundle_paths: Vec<PathBuf> = [&bundle.zip, &bundle.bom, &bundle.cpl, &bundle.order, &bundle.preflight, &bundle.report].into_iter().cloned().chain(bundle.sides.iter().cloned()).collect();
+    let bundle_paths: Vec<PathBuf> = [&bundle.zip, &bundle.bom, &bundle.cpl, &bundle.order, &bundle.fabrication, &bundle.preflight, &bundle.report].into_iter().cloned().chain(bundle.sides.iter().cloned()).collect();
     for path in &bundle_paths {
         written.record(path);
     }

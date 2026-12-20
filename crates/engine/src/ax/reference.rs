@@ -546,6 +546,7 @@ fn ranked<'d>(docs: &[Indexed<'d, '_>], vocabulary: &Vocabulary, asked: &Asked, 
     let guide = &suggestions.scores;
     let choices = suggestions.choices;
     let lexical = vocabulary.lexical(docs, &asked.words);
+    let led = guide.values().any(|&score| score >= guidance::INTENT_SCORE - 8);
     let wrong_direction = asked.canonical.iter().find_map(|word| match word.as_str() {
         "import" => Some("export"),
         "export" | "write" | "save" => Some("import"),
@@ -555,7 +556,7 @@ fn ranked<'d>(docs: &[Indexed<'d, '_>], vocabulary: &Vocabulary, asked: &Asked, 
         .iter()
         .zip(lexical)
         .filter_map(|(&(doc, terms), (matched, mut score))| {
-            let exact = asked.names(&terms.lower);
+            let exact = asked.names(&terms.lower) && !(led && doc.name.starts_with(char::is_uppercase));
             let guided = guide.get(doc.name.as_str()).copied().unwrap_or_default();
             let fits = match (asked.access, terms.access) {
                 (Some(Access::Changes), Some(Access::Reads)) if guided != 0 && wrong_direction == Some("import") && terms.lower.contains(".export") => true,
@@ -582,6 +583,10 @@ fn ranked<'d>(docs: &[Indexed<'d, '_>], vocabulary: &Vocabulary, asked: &Asked, 
         })
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.name.len().cmp(&b.1.name.len())).then(a.1.name.cmp(&b.1.name)));
+    if led {
+        let intent_score = |doc: &Doc| guide.get(doc.name.as_str()).copied().filter(|&score| score >= guidance::INTENT_SCORE - 8).unwrap_or_default();
+        scored.sort_by_key(|(_, doc)| std::cmp::Reverse(intent_score(doc)));
+    }
     if asked.access == Some(Access::Reads)
         && scored.first().is_some_and(|((exact, ..), doc)| !exact && access(&doc.name) == Some(Access::Changes))
         && let Some(first) = scored.iter().position(|(_, doc)| access(&doc.name) != Some(Access::Changes))

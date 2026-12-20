@@ -750,8 +750,8 @@ pub fn batch_error(error: BatchError) -> AxError {
     let mut reply = match &error.error {
         CommandError::UnknownCommand(name) if !crate::core::instead_of(name).is_empty() => refused("send what the cause names instead".to_owned()),
         CommandError::UnknownCommand(_) => unknown_name(refused(String::new()), &error.command, "command"),
-        CommandError::Argument { name, .. } => refused(format!("`{name}` is wrong; search shows the arguments")).then(Hint::new("search", "the arguments of the command").arg("query", error.command.as_str()).arg("detail", true)),
-        CommandError::Arguments(_) => refused("search shows the arguments".to_owned()).then(Hint::new("search", "the arguments of the command").arg("query", error.command.as_str()).arg("detail", true)),
+        CommandError::Argument { name, .. } => refused(format!("`{name}` is wrong; search shows the arguments")).then(Hint::new("search", "the arguments of the command").arg("query", error.command.as_str()).arg("prose", true)),
+        CommandError::Arguments(_) => refused("search shows the arguments".to_owned()).then(Hint::new("search", "the arguments of the command").arg("query", error.command.as_str()).arg("prose", true)),
         CommandError::UnknownItem(_) => refused("the id is not in the design; find lists items with their ids".to_owned()),
         CommandError::UnknownProperty(_) => refused("the item has no property of this name; the query item.properties lists the properties of an item".to_owned()),
         _ => refused("fix the call and send the batch again".to_owned()),

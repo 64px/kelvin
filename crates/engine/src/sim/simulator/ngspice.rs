@@ -5,7 +5,7 @@
 use std::ffi::{CStr, CString, OsString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::sim::SimError;
@@ -250,7 +250,18 @@ fn lookup(folders: Vec<PathBuf>, names: &[&str]) -> Result<Ngspice, SimError> {
         .ok_or_else(|| SimError(NOT_FOUND.to_string()))
 }
 
+#[cfg(target_os = "linux")]
+fn load_bundled_openmp(path: &Path) {
+    static OPENMP: OnceLock<Option<libloading::Library>> = OnceLock::new();
+    OPENMP.get_or_init(|| {
+        let runtime = path.parent()?.join("libgomp.so.1");
+        runtime.is_file().then(|| unsafe { libloading::Library::new(runtime) }.ok()).flatten()
+    });
+}
+
 fn open_library(path: &Path) -> Result<libloading::Library, SimError> {
+    #[cfg(target_os = "linux")]
+    load_bundled_openmp(path);
     #[cfg(windows)]
     let library = unsafe { libloading::os::windows::Library::load_with_flags(path, 0x0000_0008).map(libloading::Library::from) };
     #[cfg(not(windows))]

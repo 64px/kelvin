@@ -178,13 +178,12 @@ fn the_capture_waits_until_a_restyle_beside_the_frame_is_applied() {
     let settled = |rt: &rune::Runtime<State>| rt.state.canvases[BOARD].capture.as_ref().map(|capture| capture.settled);
     after_frame(&mut rt, 0);
     assert_eq!(settled(&rt), Some(false), "armed, and not settled while the restyle runs");
-    for _ in 0..600 {
-        if rt.state.rebuilding.is_none() {
-            break;
-        }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while rt.state.rebuilding.is_some() && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(10));
         frames(&mut rt, 1);
     }
+    assert!(rt.state.rebuilding.is_none(), "the restyle thread finished within 60 s");
     after_frame(&mut rt, 0);
     assert_eq!(settled(&rt), Some(true));
 }

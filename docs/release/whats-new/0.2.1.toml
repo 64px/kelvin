@@ -1,0 +1,69 @@
+version = "0.2.1"
+
+[[item]]
+id = "optimize-tracks"
+title = "Optimize tracks"
+sentence = "Shorten routes on selected nets or across the board. Undo the whole pass in one step."
+button = "Optimize tracks"
+action = "board.optimize_tracks"
+view = "board"
+
+[[item]]
+id = "rotate-by-angle"
+title = "Rotate by any angle"
+sentence = "Preview an exact rotation before applying it to your selection."
+button = "Rotate selection"
+action = "kelvin.Edit.rotateByAngle"
+
+[[item]]
+id = "auto-pan"
+title = "Pan while routing"
+sentence = "Move toward the edge of the canvas to pan faster as you route."
+button = "Start routing"
+action = "pcbnew.InteractiveRouter.SingleTrack"
+view = "board"
+
+[[item]]
+id = "pad-exits"
+title = "Straight pad exits"
+sentence = "Tracks now follow the pad axis where clearance allows."
+button = "Router settings"
+action = "pcbnew.InteractiveRouter.SettingsDialog"
+view = "board"
+focus = "arg-orthogonal_pad_entry"
+
+[[item]]
+id = "fabrication-notes"
+title = "Fabrication notes"
+sentence = "The fab bundle now includes order settings, a file list and a review guide."
+button = "Fab bundle"
+action = "fab-bundle"
+
+[[item]]
+id = "trusted-agent"
+title = "Trusted mode"
+sentence = "Let an agent edit and save inside your project without asking first."
+button = "Agent modes"
+action = "kelvin.Agent.mode"
+focus = "agent-mode-trusted"
+
+[[item]]
+id = "manual"
+title = "Kelvin manual"
+sentence = "Look up commands and shortcuts from the Help menu."
+button = "Open manual"
+action = "common.SuiteControl.gettingStarted"
+
+[[item]]
+id = "report-a-problem"
+title = "Report a problem"
+sentence = "Review the full report before sending it to GitHub."
+button = "New report"
+action = "common.SuiteControl.reportBug"
+
+[[item]]
+id = "automatic-updates"
+title = "Automatic updates"
+sentence = "Kelvin verifies each update and installs it on restart."
+button = "Preferences"
+action = "common.SuiteControl.openPreferences"

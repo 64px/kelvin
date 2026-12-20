@@ -7,7 +7,8 @@ use kelvin_render::model3d::pbr::Preset;
 const MCP: &str = "usage: kelvin mcp [PROJECT] [--level LEVEL] [--full-tools]
        kelvin mcp --attach [PORT] [--level LEVEL]
 The default tools are open, search, do and render. Use --full-tools for the complete list, 32 per page via nextCursor. An attached app uses the default tools.
-The stricter of --level and KELVIN_LEVEL wins.";
+The stricter of --level and KELVIN_LEVEL wins.
+Codex with approval_policy \"never\" blocks MCP tools that are not marked safe. open, do and render are marked non-destructive and closed-world. To approve every Kelvin tool, set default_tools_approval_mode = \"approve\" under [mcp_servers.kelvin] in ~/.codex/config.toml.";
 
 pub fn answer(args: &[String]) -> Option<String> {
     if !args.iter().any(|arg| arg == "--help" || arg == "-h") {
@@ -19,7 +20,7 @@ pub fn answer(args: &[String]) -> Option<String> {
         ["ax" | "sim", ..]
         | ["sch", "sim" | "diff", ..]
         | ["fab", "check", ..]
-        | ["pcb", "fab" | "ibom" | "stitch" | "autoroute" | "models" | "stackup" | "diff", ..] => return None,
+        | ["pcb", "fab" | "ibom" | "stitch" | "optimize-tracks" | "autoroute" | "models" | "stackup" | "diff", ..] => return None,
         ["do", ..] => crate::once::USAGE.to_string(),
         ["mcp", ..] if words.iter().any(|word| *word == "--attach" || word.starts_with("--attach=")) => attach(),
         ["mcp", ..] => MCP.to_string(),
@@ -37,6 +38,7 @@ pub fn answer(args: &[String]) -> Option<String> {
         ["pcb", "drill", ..] => drill(),
         ["pcb", "plot", ..] => plot::USAGE.to_string(),
         ["pcb", "update", ..] => update::USAGE.to_string(),
+        ["update", ..] => kelvin_ax::self_update::USAGE.to_string(),
         _ => from_tree(&words),
     };
     Some(text.trim_end().to_string())

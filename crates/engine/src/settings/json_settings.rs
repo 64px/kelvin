@@ -168,6 +168,12 @@ impl<T: Params + Default> JsonSettings<T> {
         self.doc.set(path, value);
     }
 
+    pub fn edit(&mut self, path: &str, value: Value) {
+        self.doc.set(path, value);
+        self.doc.modified = true;
+        self.load();
+    }
+
     pub fn contains(&self, path: &str) -> bool {
         self.doc.contains(path)
     }

@@ -60,7 +60,7 @@ pub fn unpack_track(msg: &bt::Track, nets: &mut Nets) -> Result<Track, UnpackErr
         local_solder_mask_margin,
         net: nets.unpack(msg.net.as_ref()),
         locked: is_locked(msg.locked),
-        uuid: new_kiid_if_missing(msg.id.as_ref())?,
+        uuid: kiid_or_random(msg.id.as_ref()),
     })
 }
 
@@ -91,7 +91,7 @@ pub fn unpack_arc(msg: &bt::Arc, nets: &mut Nets) -> Result<Track, UnpackError> 
         local_solder_mask_margin,
         net: nets.unpack(msg.net.as_ref()),
         locked: is_locked(msg.locked),
-        uuid: new_kiid_if_missing(msg.id.as_ref())?,
+        uuid: kiid_or_random(msg.id.as_ref()),
     })
 }
 
@@ -114,7 +114,7 @@ pub fn pack_via(ctx: &BoardCtx, via: &Via) -> bt::Via {
 }
 
 pub fn unpack_via(msg: &bt::Via, mut via: Via, nets: &mut Nets) -> Result<Option<Via>, UnpackError> {
-    via.uuid = new_kiid_if_missing(msg.id.as_ref())?;
+    via.uuid = kiid_or_random(msg.id.as_ref());
     via.pos = unpack_vector2(msg.position.as_ref(), "position")?;
     if !unpack_padstack(&mut via.padstack, &msg.pad_stack.clone().unwrap_or_default(), nets)? {
         return Ok(None);

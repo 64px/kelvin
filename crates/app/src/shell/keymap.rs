@@ -1,22 +1,22 @@
+mod build;
 mod chord;
 mod dispatch;
 mod import;
 mod lookup;
+mod scope;
 pub(super) mod differs;
 mod platform;
 pub mod editor;
 use std::collections::HashMap;
 use kelvin_engine::action::{BoundAction, find_action};
 use rune::{KeyPlatform, Keybind};
-pub use chord::kicad_chord;
-pub use import::command_scope;
+pub use self::{chord::kicad_chord, import::command_scope, scope::{Area, Preset, Scope}};
 pub(super) use import::kicad_hotkeys_of;
 use import::{UserHotkeys, command_of, frame_of};
 pub use lookup::pcb_action_named;
-pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
+pub(super) use lookup::{KeyHit, KeySource, action_id, action_named, differing};
 use super::tools::edit_keys::Edit;
 pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, needs_fn, session_settings_dir};
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     Palette,
@@ -491,6 +491,7 @@ pub enum Action {
     RouteAttemptFinish,
     RouteContinueFromEnd,
     RouteSettings,
+    RouteOrthogonalPadEntry,
     RoutePairDimensions,
     RouteFinish,
     FinishInteractive,
@@ -655,6 +656,9 @@ pub enum Action {
     DrawCloseOutline,
     DrawDimensionArrows,
     ComingFromKicad,
+    WhatsNew,
+    AgentMode,
+    TakeTour,
     BringKicadSettingsAgain,
     ShowFirstRun,
     ConnectAgentOutside,
@@ -665,37 +669,6 @@ pub enum Action {
     WorkLikeKicad,
     WorkLikeKelvin,
     Command(&'static str),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Scope {
-    Everywhere,
-    Board,
-    BoardOrGerber,
-    Schematic,
-    Sheet,
-    Symbol,
-    Manager,
-    Gerber,
-    DrawingSheet,
-    Viewer3d,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Area {
-    Board,
-    Schematic,
-    Symbol,
-    Manager,
-    Gerber,
-    DrawingSheet,
-    Viewer3d,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Preset {
-    Kelvin,
-    KiCad,
 }
 
 pub struct Binding {
@@ -773,10 +746,10 @@ const ROWS: &[Row] = &[
     Row(Action::GridSetOrigin, "common.Control.gridSetOrigin", "", "Place", Scope::Board, ""),
     Row(Action::GridResetOrigin, "common.Control.gridResetOrigin", "", "Place", Scope::Board, ""),
     Row(Action::HelpOnline, "common.SuiteControl.help", "", "General", Scope::Everywhere, ""),
-    Row(Action::GettingStarted, "common.SuiteControl.gettingStarted", "", "General", Scope::Everywhere, ""),
+    Row(Action::GettingStarted, "common.SuiteControl.gettingStarted", "Kelvin Manual", "General", Scope::Everywhere, ""),
     Row(Action::GetInvolved, "common.SuiteControl.getInvolved", "", "General", Scope::Everywhere, ""),
     Row(Action::Donate, "common.SuiteControl.donate", "", "General", Scope::Everywhere, ""),
-    Row(Action::ReportBug, "common.SuiteControl.reportBug", "", "General", Scope::Everywhere, ""),
+    Row(Action::ReportBug, "common.SuiteControl.reportBug", "Report a problem", "General", Scope::Everywhere, ""),
     Row(Action::Copy, "common.Interactive.copy", "", "Edit", Scope::Everywhere, "mod+c"),
     Row(Action::DrawSheetOnClipboard, "eeschema.EditorControl.drawSheetOnClipboard", "", "File", Scope::Sheet, ""),
     Row(Action::DeleteTool, "common.Interactive.deleteTool", "", "Edit", Scope::Schematic, ""),
@@ -943,6 +916,7 @@ const ROWS: &[Row] = &[
     Row(Action::RouteModeCycle, "pcbnew.InteractiveRouter.CycleRouterMode", "", "Route", Scope::Board, "shift+r"),
     Row(Action::RouteSettings, "pcbnew.InteractiveRouter.SettingsDialog", "", "Route", Scope::Board, "mod+shift+comma"),
     Row(Action::RoutePairDimensions, "pcbnew.InteractiveRouter.DiffPairDialog", "", "Route", Scope::Board, ""),
+    Row(Action::RouteOrthogonalPadEntry, "kelvin.Router.orthogonalPadEntry", "Straight pad exits", "Route", Scope::Board, ""),
     Row(Action::LayerNext, "pcbnew.Control.layerNext", "", "Layers", Scope::Board, "plus"),
     Row(Action::LayerPrev, "pcbnew.Control.layerPrev", "", "Layers", Scope::Board, "minus"),
     Row(Action::TrackLayerNext, "pcbnew.Control.changeTrackLayerNext", "", "Layers", Scope::Board, "mod+plus"),
@@ -1022,7 +996,7 @@ const ROWS: &[Row] = &[
     Row(Action::DiffSymbol, "eeschema.InspectionTool.diffSymbol", "", "Inspect", Scope::Schematic, ""),
     Row(Action::ShowBusSyntaxHelp, "eeschema.InspectionTool.showBusSyntaxHelp", "", "Inspect", Scope::Schematic, ""),
     Row(Action::Hotkeys, "common.SuiteControl.listHotKeys", "", "General", Scope::Everywhere, "mod+f1"),
-    Row(Action::About, "common.SuiteControl.about", "", "General", Scope::Everywhere, ""),
+    Row(Action::About, "common.SuiteControl.about", "About Kelvin", "General", Scope::Everywhere, ""),
     Row(Action::AppearanceLight, "kelvin.Shell.appearanceLight", "Use light appearance", "Preferences", Scope::Everywhere, ""),
     Row(Action::AppearanceDark, "kelvin.Shell.appearanceDark", "Use dark appearance", "Preferences", Scope::Everywhere, ""),
     Row(Action::Measure, "common.Interactive.measureTool", "", "Inspect", Scope::Board, "mod+shift+m"),
@@ -1419,6 +1393,7 @@ const ROWS: &[Row] = &[
     Row(Action::GroupLeave, "common.Interactive.groupLeave", "", "Edit", Scope::Everywhere, ""),
     Row(Action::Command("pcbnew.InteractiveEdit.rotateCcw"), "pcbnew.InteractiveEdit.rotateCcw", "", "Edit", Scope::Board, "r"),
     Row(Action::Command("pcbnew.InteractiveEdit.rotateCw"), "pcbnew.InteractiveEdit.rotateCw", "", "Edit", Scope::Board, "shift+r"),
+    Row(Action::Command("kelvin.Edit.rotateByAngle"), "kelvin.Edit.rotateByAngle", "Rotate by Angle", "Edit", Scope::Board, "mod+r"),
     Row(Action::Command("pcbnew.InteractiveEdit.flip"), "pcbnew.InteractiveEdit.flip", "", "Edit", Scope::Board, "f"),
     Row(Action::Command("pcbnew.EditorControl.toggleLock"), "pcbnew.EditorControl.toggleLock", "", "Edit", Scope::Board, "l"),
     Row(Action::Command("pcbnew.InteractiveEdit.deleteFull"), "pcbnew.InteractiveEdit.deleteFull", "", "Edit", Scope::Board, "shift+delete"),
@@ -1447,6 +1422,7 @@ const ROWS: &[Row] = &[
     Row(Action::Command("pcbnew.EditorControl.EditFpInFpEditor"), "pcbnew.EditorControl.EditFpInFpEditor", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::Command("pcbnew.TableEditor.editTable"), "pcbnew.TableEditor.editTable", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::ComingFromKicad, "kelvin.Shell.comingFromKicad", "Coming from KiCad", "General", Scope::Everywhere, ""),
+    Row(Action::TakeTour, "kelvin.Shell.takeTour", "Take the tour", "General", Scope::Everywhere, ""),
     Row(Action::BringKicadSettingsAgain, "kelvin.Shell.bringKicadSettingsAgain", "Bring in KiCad settings again", "General", Scope::Everywhere, ""),
     Row(Action::ShowFirstRun, "kelvin.Shell.showFirstRun", "Show the first run screen", "General", Scope::Everywhere, ""),
     Row(Action::TurnAiOn, "kelvin.Shell.enableAi", "Turn AI on", "General", Scope::Everywhere, ""),
@@ -1456,6 +1432,8 @@ const ROWS: &[Row] = &[
     Row(Action::UseFootprintDefault, "kelvin.Schematic.useFootprintDefault", "Use footprint default", "Edit", Scope::Schematic, ""),
     Row(Action::WorkLikeKicad, "kelvin.Shell.workLikeKicad", "Work like KiCad", "Preferences", Scope::Everywhere, ""),
     Row(Action::WorkLikeKelvin, "kelvin.Shell.workLikeKelvin", "Work like Kelvin", "Preferences", Scope::Everywhere, ""),
+    Row(Action::WhatsNew, "kelvin.Shell.whatsNew", "What's new", "General", Scope::Everywhere, ""),
+    Row(Action::AgentMode, "kelvin.Agent.mode", "Choose what the agent may change", "Agent", Scope::Everywhere, ""),
 ];
 
 pub struct Keymap {
@@ -1463,41 +1441,6 @@ pub struct Keymap {
     pub binds: Vec<Binding>,
     user: Vec<BoundAction<'static>>,
     by_chord: HashMap<String, Vec<KeyHit>>,
-}
-
-impl Keymap {
-    pub(super) fn with_hotkeys(preset: Preset, user: Option<UserHotkeys>) -> Keymap {
-        let (kicad, bound) = user.map(|user| (Some(user.keys), user.bound)).unwrap_or_default();
-        let applied = kicad.filter(|_| preset == Preset::KiCad);
-        let binds: Vec<Binding> = ROWS
-            .iter()
-            .map(|&Row(action, id, label, group, scope, spec)| {
-                let kicad_action = find_action(id);
-                let name = kicad_action.map(|a| a.get_friendly_name()).filter(|n| !n.is_empty()).unwrap_or(label).to_owned();
-                let mut keys = Keybind::new(spec);
-                if action == Action::Delete {
-                    keys = keys.on(KeyPlatform::Mac, "backspace");
-                }
-                if let (Some(kicad), Some(_)) = (&applied, kicad_action) {
-                    let (primary, alternate) = kicad.get(id).copied().unwrap_or_default();
-                    let chords: Vec<String> = [primary, alternate].into_iter().filter_map(kicad_chord).collect();
-                    let spec = if chords.is_empty() { "none".to_owned() } else { chords.join(", ") };
-                    keys = Keybind::new(&spec);
-                }
-                if matches!(action, Action::RepeatItem | Action::Command("pcbnew.PointEditor.addCorner")) {
-                    keys = keys.on(KeyPlatform::Mac, "f1");
-                }
-                if action == Action::ShowContextMenu {
-                    keys = keys.on(KeyPlatform::Mac, "none");
-                }
-                let keys = platform::mac_keys(action, keys);
-                Binding { action, id, command: command_of(id), name, group, scope, keys }
-            })
-            .collect();
-        let by_chord = lookup::index(&binds, &bound);
-        let user = if preset == Preset::KiCad { bound } else { Vec::new() };
-        Keymap { preset, binds, user, by_chord }
-    }
 }
 #[cfg(test)]
 mod tests;

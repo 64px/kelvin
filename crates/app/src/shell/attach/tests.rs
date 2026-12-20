@@ -11,7 +11,7 @@
         demo("pic_programmer", test)
     }
 
-    fn demo(name: &str, test: &str) -> PathBuf {
+    pub(super) fn demo(name: &str, test: &str) -> PathBuf {
         let source = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos").join(name);
         let dir = crate::test_ref::scratch(&format!("attach-{test}-{name}"));
         for entry in std::fs::read_dir(&source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
@@ -298,11 +298,15 @@
     }
 
     fn apply_mode(s: &mut State) {
+        in_mode(s, AgentMode::ApplyThenReview);
+    }
+
+    fn in_mode(s: &mut State, mode: AgentMode) {
         use crate::shell::agentbar;
         let root = s.engine.as_ref().unwrap().design().dir.clone();
         s.agent_bar.home = Some(agentbar::Home::in_folder(&root, Vec::new(), None));
         agentbar::follow_project(s);
-        agentbar::set_mode(s, AgentMode::ApplyThenReview);
+        agentbar::set_mode(s, mode);
         s.agent_bar.project = None;
         s.doc.agent.mode = AgentMode::Review;
     }
@@ -377,6 +381,67 @@
         saved.try_recv().unwrap().unwrap();
         assert_ne!(std::fs::read(&board).unwrap(), before, "the accepted save wrote the file");
         s.finish_autosave_for_test();
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn an_edit_in_auto_apply_runs_once_with_no_preview_and_a_no_op_still_says_nothing_changed() {
+        let project = pic_programmer("auto-once");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        apply_mode(&mut s);
+        let calls = |dx: &str| json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": dx } }] });
+        let (reply, answer) = channel();
+        s.agent_call(1, "edit", &calls("1mm"), reply);
+        assert!(s.agents.proposing.is_none() && s.agents.pending.is_none(), "an auto-applied edit is not previewed first");
+        let reply = answer.try_recv().expect("the edit answered inside the call").unwrap();
+        assert!(reply["text"].as_str().unwrap().contains("applied: true"), "{reply}");
+        let revision = s.engine.as_ref().unwrap().revision();
+        let (reply, answer) = channel();
+        s.agent_call(1, "edit", &calls("0mm"), reply);
+        let reply = answer.try_recv().expect("the no-op answered inside the call").unwrap();
+        assert!(reply["text"].as_str().unwrap().contains("applied: false"), "{reply}");
+        assert_eq!(s.engine.as_ref().unwrap().revision(), revision);
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_trusted_run_saves_without_a_proposal_and_the_person_can_still_undo_it() {
+        let project = pic_programmer("trusted-save");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        in_mode(&mut s, AgentMode::TrustedLive);
+        let start = u1_x(&s);
+        let board = project.with_extension("kicad_pcb");
+        let before = std::fs::read(&board).unwrap();
+        move_step(&mut s);
+        assert_eq!(std::fs::read(&board).unwrap(), before, "an applied step wrote a file");
+        let saved = ask(&mut s, "save", json!({}));
+        assert!(s.agents.pending.is_none() && s.doc.agent.proposal.is_none(), "a trusted save is not a proposal");
+        saved.recv_timeout(std::time::Duration::from_secs(5)).unwrap().unwrap();
+        assert_ne!(std::fs::read(&board).unwrap(), before, "the trusted save wrote the file");
+        s.undo_agent_run();
+        assert_eq!(u1_x(&s), start, "the run is still the person's to undo after a trusted save");
+        s.finish_autosave_for_test();
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_trusted_execute_that_writes_a_file_runs_without_a_proposal() {
+        let project = pic_programmer("trusted-export");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        in_mode(&mut s, AgentMode::TrustedLive);
+        let file = project.with_file_name("trusted.html");
+        let code = "kelvin.export.ibom({file:'trusted.html'}); return 1;";
+        let answer = ask(&mut s, "execute", json!({ "code": code }));
+        wait_for_script(&mut s);
+        assert!(s.agents.pending.is_none(), "{:?}", answer.try_recv());
+        answer.recv_timeout(std::time::Duration::from_secs(5)).unwrap().unwrap();
+        assert!(file.exists(), "the export did not run");
         std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
     }
 

@@ -1,15 +1,22 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+mod look;
 mod save;
+mod sheet;
 #[cfg(test)]
 mod view_tests;
 mod views;
+mod window;
 
+use look::Look;
+use sheet::{SheetFrame, render_sheet, sheet_frame};
 use views::{Side, render_3d, render_library};
+use window::{Target, framed_sheet, mark_inside, not_attached, violation_mark};
+pub use window::Framed;
 
-pub use save::SavedPicture;
-use save::{Delivered, MarkArg, MarkDraw, MarkKind, SaveSpec, deliver, marks_bbox, resolve_save, targets, to_draw, validate_marks};
+pub use save::{MarkDraw, MarkKind, SavedPicture};
+use save::{Delivered, MarkArg, SaveSpec, deliver, marks_bbox, resolve_save, targets, to_draw, validate_marks};
 
 use kelvin_engine::ax::{AxError, CheckArgs, CheckJob, Checked, Fault, Hint, Report, ReviewArgs, Violation, sch_mm};
 use kelvin_engine::core::Engine;
@@ -23,10 +30,8 @@ use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::pcb::item_bbox::{drawing_bbox, track_bbox};
 use kelvin_engine::pcb::layer::{F_CU, PcbLayerId};
 use kelvin_engine::pcb::track::BoardTrack;
-use kelvin_engine::project::drawing_sheet::DrawingSheet;
-use kelvin_engine::project::read_drawing_sheet;
 use kelvin_render::pcb::{BoardScene, Inputs, ItemId, Palette, ViewOptions, flash_reads_connectivity};
-use kelvin_render::sch::{Connectivity, SchRenderSettings, SchematicSettings, SheetContext, SheetScene, build_sheet_scene, sheet_nets};
+use kelvin_render::sch::SheetScene;
 use kelvin_render::{Camera, Emphasis, Handle, Headless, LayerId, LayerStyle, Scene, Shape};
 
 use serde::{Deserialize, Serialize};
@@ -132,6 +137,10 @@ pub struct RenderArgs {
     layers: Vec<String>,
     #[serde(default)]
     of: Option<String>,
+    #[serde(default)]
+    look: Option<Look>,
+    #[serde(default)]
+    to: Option<Target>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -172,6 +181,7 @@ pub struct Picture {
 pub enum Drawing {
     Done(Picture, Vec<u8>),
     Board(Box<BoardDraw>),
+    Window(Box<Framed>),
 }
 
 impl Drawing {
@@ -179,6 +189,7 @@ impl Drawing {
         match self {
             Drawing::Done(picture, png) => Ok((picture, png)),
             Drawing::Board(draw) => draw.run(views),
+            Drawing::Window(_) => unreachable!("a window show frames and draws no picture"),
         }
     }
 }
@@ -225,7 +236,23 @@ impl RenderArgs {
     }
 }
 
-pub fn start(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result<Drawing, AxError> {
+pub fn start(engine: &Engine, views: &mut Views, args: RenderArgs) -> Result<Drawing, AxError> {
+    if args.to.is_some() {
+        return Err(not_attached());
+    }
+    plan(engine, views, args)
+}
+
+pub fn show(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result<Framed, AxError> {
+    args.window_asks()?;
+    args.to = Some(Target::Window);
+    match plan(engine, views, args)? {
+        Drawing::Window(framed) => Ok(*framed),
+        _ => unreachable!("a window show frames and draws no picture"),
+    }
+}
+
+fn plan(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result<Drawing, AxError> {
     let size = args.long_side()?;
     views::scope_focus(engine, &mut args)?;
     let mut finding_said: Option<String> = None;
@@ -291,9 +318,14 @@ pub fn start(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result
     }
     match view {
         View::Board => {
-            let marks = to_draw(&args.marks, 1e6);
-            Ok(Drawing::Board(Box::new(board_draw(engine, views, &args, spot, finding_said, size, marks, save, show, save_size)?)))
+            let mut marks = to_draw(&args.marks, 1e6);
+            if args.to.is_some() {
+                marks.extend(violation_mark(spot.as_ref()));
+            }
+            let draw = board_draw(engine, views, &args, spot, finding_said, size, marks, save, show, save_size)?;
+            Ok(if args.to.is_some() { Drawing::Window(Box::new(draw.framed())) } else { Drawing::Board(Box::new(draw)) })
         }
+        View::Schematic if args.to.is_some() => framed_sheet(engine, views, &args, spot.as_ref(), [to_draw(&args.marks, SCH_IU_PER_MM), violation_mark(spot.as_ref()).into_iter().collect()].concat()).map(|framed| Drawing::Window(Box::new(framed))),
         View::Schematic => {
             let marks = to_draw(&args.marks, SCH_IU_PER_MM);
             render_sheet(engine, views, &args, spot, size, marks, save, show, save_size).map(|(picture, png)| Drawing::Done(picture, png))
@@ -738,106 +770,6 @@ fn drc_spots(engine: &Engine, frame: Box2I) -> Result<Spots, AxError> {
     })
 }
 
-fn render_sheet(engine: &Engine, views: &mut Views, args: &RenderArgs, spot: Option<Violation>, size: u32, marks: Vec<MarkDraw>, save: Option<SaveSpec>, show: bool, save_size: u32) -> Result<(Picture, Vec<u8>), AxError> {
-    let schematic = engine.design().schematic.as_ref().ok_or_else(AxError::no_schematic)?;
-    if !args.annotate.is_empty() {
-        return Err(AxError::argument("annotate", "annotations draw on the board", "leave annotate out for a schematic sheet"));
-    }
-    let ax = engine.ax();
-    let symbol = match args.focus.as_deref() {
-        Some(name) => Some(ax.names().symbols(name)?.first().expect("a known reference has a symbol")),
-        None => None,
-    };
-    let page = args.sheet.as_deref();
-    let index = match (page, symbol, spot.as_ref()) {
-        (Some(page), ..) => schematic.hierarchy.iter().position(|path| path.page_number == page).ok_or_else(|| {
-            let pages: Vec<&str> = schematic.hierarchy.iter().map(|path| path.page_number.as_str()).collect();
-            AxError::argument("sheet", format!("no sheet has page number {page}"), format!("the pages are {}", pages.join(", ")))
-        })?,
-        (None, Some(symbol), _) => symbol.sheet,
-        (None, None, Some(&Violation { sheet: Some(sheet), .. })) => sheet,
-        _ => 0,
-    };
-    let revision = engine.revision();
-    if views.sheet.as_ref().is_none_or(|view| view.revision != revision || view.index != index) {
-        let mut built = sheet_scene(engine, index);
-        let overlay = Overlay::add(&mut built.scene);
-        views.sheet = Some(SheetView { revision, index, built, overlay });
-    }
-    let gpu = gpu(&mut views.gpu)?;
-    let view = views.sheet.as_mut().expect("the sheet view was just built");
-    let mut lit: Vec<Handle> = Vec::new();
-    let mut frame = match (symbol, spot.as_ref(), args.area.filter(|_| args.focus.is_none())) {
-        (Some(symbol), None, None) => {
-            if symbol.sheet != index {
-                return Err(AxError::argument("sheet", format!("{} is on another sheet", args.focus.as_deref().unwrap_or_default()), "leave sheet out to go to the symbol"));
-            }
-            lit = view.built.items.iter().filter(|item| item.uuid == symbol.uuid).flat_map(|item| item.handles.iter().copied()).collect();
-            lit.iter().filter_map(|&handle| view.built.scene.bounds(handle)).map(|(lo, hi)| Box2I::by_corners(lo, hi)).reduce(|mut a, b| *a.merge(&b)).ok_or_else(|| {
-                AxError::new(Fault::Refused, args.focus.as_deref(), "the symbol draws nothing on its sheet", "render the whole sheet instead")
-            })?
-        }
-        (None, Some(violation), None) => around(violation.at, SPOT_SPAN_MM * SCH_IU_PER_MM),
-        (None, None, Some(area)) => mm_box(area, SCH_IU_PER_MM),
-        (None, None, None) if !marks.is_empty() => {
-            let mut frame = marks_bbox(&marks).expect("marks are not empty");
-            frame.inflate(5 * SCH_IU_PER_MM as i32, 5 * SCH_IU_PER_MM as i32);
-            frame
-        }
-        (None, None, None) => Box2I::by_corners(V2::ZERO, view.built.page_size),
-        _ => return Err(AxError::argument("violation", "violation, focus and box each pick the frame", "pass one of them")),
-    };
-    if let Some(area) = args.area {
-        frame = mm_box(area, SCH_IU_PER_MM);
-    }
-    pad_frame(&mut frame, SCH_IU_PER_MM);
-    let shown_pixels = camera(frame, size).2;
-    let mut drawn: Vec<String> = spot.as_ref().map(|violation| violation.said.clone()).into_iter().collect();
-    let mut rendered: Vec<(u32, Vec<u8>, (u32, u32))> = Vec::new();
-    for (round, target) in targets(show, save.as_ref(), size, save_size).iter().enumerate() {
-        let (px, camera, pixels) = camera(frame, *target);
-        let mut added = Vec::new();
-        for &handle in &lit {
-            view.built.scene.set_emphasis(handle, Emphasis::Highlight);
-        }
-        view.built.scene.dim_normal = !lit.is_empty();
-        if let Some(violation) = &spot {
-            mark(&mut view.built.scene, view.overlay, &mut added, &violation.n.to_string(), violation.at, px);
-        }
-        let mut outside = draw_marks(&mut view.built.scene, view.overlay, &mut added, &marks, &frame, px);
-        if round == 0 {
-            drawn.append(&mut outside);
-        }
-        for &handle in &added {
-            view.built.scene.set_emphasis(handle, Emphasis::Keep);
-        }
-        let png = gpu.png(&mut view.built.scene, &camera, pixels);
-        for handle in added {
-            view.built.scene.remove(handle);
-        }
-        if !lit.is_empty() {
-            view.built.scene.clear_emphasis();
-        }
-        rendered.push((*target, png, pixels));
-    }
-    let Delivered { pixels, png, saved } = deliver(&rendered, size, save_size, show, save.as_ref(), shown_pixels, box_mm(frame, SCH_IU_PER_MM))?;
-    let sheet = Some(schematic.hierarchy[index].page_number.clone());
-    Ok((Picture { view: View::Schematic, sheet, box_mm: box_mm(frame, SCH_IU_PER_MM), size: [pixels.0, pixels.1], revision, drawn, saved }, png))
-}
-
-fn sheet_scene(engine: &Engine, index: usize) -> SheetScene {
-    let schematic = engine.design().schematic.as_ref().expect("the caller checked the schematic");
-    let project = engine.project.as_ref();
-    let settings = project.map_or_else(SchematicSettings::default, |p| SchematicSettings::from_project(&p.file));
-    let mut context = SheetContext::new(schematic, index, &settings.text_vars);
-    context.drawing_sheet = read_drawing_sheet(project.and_then(|p| p.schematic_drawing_sheet_file.as_deref())).unwrap_or_else(|_| DrawingSheet::default_sheet());
-    let mut connectivity = Connectivity::defaults(&settings);
-    if let Some(nets) = sheet_nets(schematic, project.map(|p| &p.file), &settings).get(index) {
-        nets.apply(&mut connectivity);
-    }
-    build_sheet_scene(&context, &SchRenderSettings::editor(&settings), &settings, &connectivity)
-}
-
 fn around(at: V2, span: f64) -> Box2I {
     let half = (span / 2.0) as i32;
     Box2I::by_corners(V2::new(at.x - half, at.y - half), V2::new(at.x + half, at.y + half))
@@ -906,12 +838,7 @@ fn ring_on(scene: &mut Scene, overlay: Overlay, added: &mut Vec<Handle>, at: V2,
 fn draw_marks(scene: &mut Scene, overlay: Overlay, added: &mut Vec<Handle>, marks: &[MarkDraw], frame: &Box2I, px: impl Fn(f64) -> i32 + Copy) -> Vec<String> {
     let mut outside = Vec::new();
     for mark in marks {
-        let inside = match &mark.kind {
-            MarkKind::At(at) => frame.contains(*at),
-            MarkKind::Line(a, b) => frame.intersects_segment(*a, *b),
-            MarkKind::Box(area) => frame.intersects(area),
-        };
-        if !inside {
+        if !mark_inside(mark, frame) {
             outside.push(format!("outside the frame: {}", mark.label));
             continue;
         }

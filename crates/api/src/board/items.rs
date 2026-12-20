@@ -48,7 +48,7 @@ pub fn pack_point(ctx: &BoardCtx, point: &Point, footprint: Option<Kiid>) -> bt:
 
 pub fn unpack_point(msg: &bt::ReferencePoint) -> Result<Point, UnpackError> {
     Ok(Point {
-        uuid: new_kiid_if_missing(msg.id.as_ref())?,
+        uuid: kiid_or_random(msg.id.as_ref()),
         layer: layer_from_proto(msg.layer),
         pos: unpack_vector2(msg.position.as_ref(), "position")?,
         size: unpack_distance(msg.size.as_ref(), "size")?,
@@ -76,7 +76,7 @@ pub fn unpack_target(msg: &bc::KelvinTarget) -> Result<Target, UnpackError> {
         width: msg.width,
         layer: layer_from_proto(msg.layer),
         locked: msg.locked,
-        uuid: new_kiid_if_missing(msg.id.as_ref())?,
+        uuid: kiid_or_random(msg.id.as_ref()),
     })
 }
 
@@ -96,7 +96,7 @@ pub fn pack_group(ctx: &BoardCtx, group: &Group, footprint: Option<Kiid>) -> bt:
 
 pub fn unpack_group(msg: &bt::Group, resolves: impl Fn(Kiid) -> bool) -> Result<Group, UnpackError> {
     Ok(Group {
-        uuid: new_kiid_if_missing(msg.id.as_ref())?,
+        uuid: kiid_or_random(msg.id.as_ref()),
         name: msg.name.clone(),
         locked: is_locked(msg.locked),
         members: msg.items.iter().filter_map(|id| Kiid::parse(&id.value)).filter(|id| resolves(*id)).collect(),
@@ -153,7 +153,7 @@ pub fn unpack_table(msg: &bt::Table) -> Result<Option<Table>, UnpackError> {
         separators_stroke: Stroke::new(-1, LineStyle::Default),
         layer: layer_from_proto(msg.layer),
         locked: is_locked(msg.locked),
-        uuid: new_kiid_if_missing(msg.id.as_ref())?,
+        uuid: kiid_or_random(msg.id.as_ref()),
     };
     for cell in &msg.cells {
         let Some(text_box) = &cell.text_box else { continue };
@@ -223,7 +223,7 @@ pub fn unpack_barcode(msg: &bt::Barcode) -> Result<Barcode, UnpackError> {
         knockout: false,
         margin: V2::default(),
         locked: false,
-        uuid: new_kiid_if_missing(msg.id.as_ref())?,
+        uuid: kiid_or_random(msg.id.as_ref()),
     };
     barcode.text = msg.text.clone();
     barcode.set_kind(BARCODE_KINDS.iter().find(|(_, proto)| *proto as i32 == msg.kind).map_or(BarcodeKind::QrCode, |(kind, _)| *kind));
@@ -264,7 +264,7 @@ pub fn unpack_reference_image(msg: &bt::ReferenceImage) -> Result<ReferenceImage
         scale: msg.image_scale.as_ref().map_or(1.0, |scale| scale.value),
         locked: is_locked(msg.locked),
         data: base64_encode(&msg.image_data),
-        uuid: new_kiid_if_missing(msg.id.as_ref())?,
+        uuid: kiid_or_random(msg.id.as_ref()),
         transform_origin_offset: unpack_vector2(msg.transform_origin_offset.as_ref(), "transform_origin_offset")?,
     })
 }

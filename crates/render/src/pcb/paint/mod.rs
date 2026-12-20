@@ -66,6 +66,7 @@ pub struct DisplayOptions {
     pub zone_display: ZoneDisplayMode,
     pub show_page_limits: bool,
     pub ratsnest_thickness: f64,
+    pub pad_keyline: bool,
     pub printing: bool,
     pub plotting: bool,
 }
@@ -87,6 +88,7 @@ impl Default for DisplayOptions {
             zone_display: ZoneDisplayMode::ShowFilled,
             show_page_limits: true,
             ratsnest_thickness: 0.5,
+            pad_keyline: false,
             printing: false,
             plotting: false,
         }
@@ -156,6 +158,7 @@ pub struct PaintState<'a> {
     pub footprint_tints: &'a [u32],
     pub world_per_pixel: f64,
     pub net_labels: std::sync::Arc<HashSet<Kiid>>,
+    pub translucent_tracks: bool,
 }
 
 pub mod deps {
@@ -166,6 +169,7 @@ pub mod deps {
     pub const ELEMENTS: u8 = 16;
     pub const PHYSICAL: u8 = 32;
     pub const ZOOM: u8 = 64;
+    pub const TRACK_OPACITY: u8 = 128;
 }
 
 pub fn view_scale(pixels_per_nm: f64) -> f64 {

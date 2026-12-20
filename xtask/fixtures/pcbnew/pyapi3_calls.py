@@ -1459,3 +1459,21 @@ def text_box_loaded_text_only():
 
 
 call("tbsave.loaded_text_only", text_box_loaded_text_only)
+
+
+def issue19_pad_moved_to_a_new_net():
+    board_ = pcbnew.LoadBoard(BOARD_PATH)
+    net = pcbnew.NETINFO_ITEM(board_, "ISSUE19_NET")
+    board_.Add(net)
+    footprint = sorted(board_.Footprints(), key=uuid_of)[0]
+    pad = sorted(footprint.Pads(), key=uuid_of)[0]
+    before = pad.GetNetname()
+    pad.SetNet(net)
+    path = os.path.join(tempfile.mkdtemp(prefix="i19_", dir=os.environ.get("TMP")), "a.kicad_pcb")
+    pcbnew.SaveBoard(path, board_)
+    reloaded = pcbnew.LoadBoard(path)
+    again = [p for p in reloaded.GetPads() if p.m_Uuid.AsString() == pad.m_Uuid.AsString()][0]
+    return [before, again.GetNetname(), reloaded.FindNet("ISSUE19_NET") is not None]
+
+
+call("issue19.pad_set_net_new_net", issue19_pad_moved_to_a_new_net)

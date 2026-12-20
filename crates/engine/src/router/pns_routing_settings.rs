@@ -46,6 +46,7 @@ settings_struct! {
         param optimize_entire_dragged_track: bool = Param::new("optimize_dragged_track", false),
         param auto_posture: bool = Param::new("auto_posture", true),
         param fix_all_segments: bool = Param::new("fix_all_segments", true),
+        param orthogonal_pad_entry: bool = Param::new("orthogonal_pad_entry", true),
         param corner_mode: i32 = ParamEnum::new(
             "corner_mode",
             CornerMode::Mitered45 as i32,

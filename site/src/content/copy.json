@@ -16,7 +16,7 @@
       "speed",
       "agents",
       "views",
-      "/mcp/"
+      "/manual/"
     ],
     "github": "Star",
     "sponsor": "Sponsor"
@@ -208,7 +208,7 @@
     ],
     "notes": {
       "windows": "Not code signed: if SmartScreen stops it, pick More info, then Run anyway.",
-      "linux": "The package omits ngspice; install libngspice from your system for simulation."
+      "linux": "The package includes ngspice for simulation."
     },
     "more": [
       "Star on GitHub",
@@ -335,7 +335,7 @@
       },
       {
         "q": "Does Kelvin need KiCad installed?",
-        "a": "No. The Windows package holds KiCad 10’s symbol and footprint libraries and ngspice for the simulator, without 3D models; the macOS package also includes ngspice. A build from source reads the libraries from a KiCad 10 installation. On Linux the simulator needs libngspice from your system."
+        "a": "No. The Windows package holds KiCad 10’s symbol and footprint libraries and ngspice for the simulator, without 3D models; the macOS and Linux packages also include ngspice. A build from source reads the libraries from a KiCad 10 installation."
       },
       {
         "q": "Which AI agents work with Kelvin?",

@@ -372,10 +372,15 @@ impl Painter<'_> {
         if halo.is_some() {
             self.deps |= deps::ZOOM;
         }
-        let extra = (4.0 * self.st.world_per_pixel).min(pen.max(1.0));
+        let keyline = halo.is_some_and(is_netname_layer);
+        let extra = if keyline { (6.0 * self.st.world_per_pixel).min(pen.max(1.0) * 1.5) } else { (4.0 * self.st.world_per_pixel).min(pen.max(1.0)) };
         if let Some(under) = halo.filter(|_| extra > 0.0) {
             let keep = self.gal.paint;
             self.gal.paint.layer = under;
+            if keyline {
+                self.gal.paint.class = ItemClass::PadKeyline;
+                self.gal.paint.opaque = true;
+            }
             self.draw_glyphs(&glyphs, pen.max(1.0) + extra);
             self.gal.paint = keep;
         }

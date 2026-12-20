@@ -9,6 +9,7 @@ bom_dialog/scenes.rs	whole design	1
 calculator/form.rs	whole design	1
 calculator/mod.rs	settings	1
 calculator/regulator_book.rs	file	1
+configure_paths/mod.rs	settings	1
 connect_agents/mod.rs	file	3
 database_settings/mod.rs	settings	1
 database_settings/scenes.rs	file	2
@@ -65,7 +66,7 @@ image_converter/mod.rs	file	2
 interactive_bench.rs	file	5
 interactive_bench.rs	process	1
 job_settings/mod.rs	file	1
-kelvin_json.rs	file	5
+kelvin_json.rs	file	6
 lib_fields/mod.rs	whole design	1
 lib_links/mod.rs	whole design	2
 library_tables/mod.rs	file	2
@@ -79,7 +80,7 @@ pin_table/mod.rs	whole design	1
 pin_table/transfer.rs	file	1
 pin_table/transfer.rs	whole design	2
 preferences/mod.rs	file	1
-preferences/mod.rs	settings	1
+preferences/mod.rs	settings	2
 preferences/plugin_status.rs	process	1
 preferences/plugin_status.rs	wait	1
 preferences/scenes.rs	file	1
@@ -89,8 +90,8 @@ project_manager/files.rs	process	2
 project_manager/jobset.rs	file	5
 project_manager/mod.rs	file	2
 project_manager/mod.rs	settings	4
-project_manager/plate.rs	file	1
 project_manager/new.rs	whole design	1
+project_manager/plate.rs	file	1
 project_manager/repository.rs	file	2
 project_manager/tree_ops.rs	file	2
 project_manager/tree_ops.rs	process	4
@@ -117,8 +118,9 @@ shell/attach.rs	whole design	1
 shell/attach/benchmark.rs	file	1
 shell/attach/review.rs	wait	1
 shell/attach/sheet_ghost.rs	wait	1
+shell/attach/show_scenes.rs	wait	1
 shell/attach/wire.rs	file	7
-shell/attach/wire.rs	wait	2
+shell/attach/wire.rs	wait	5
 shell/autoplace.rs	wait	4
 shell/autoplace.rs	whole design	1
 shell/board_display.rs	whole design	1
@@ -152,6 +154,7 @@ shell/import_sheet.rs	file	2
 shell/import_sheet.rs	whole design	1
 shell/inspector/gate.rs	whole design	1
 shell/job_run.rs	file	1
+shell/keymap/manual.rs	file	2
 shell/kicad_action.rs	whole design	2
 shell/kicad_menu_source.rs	file	1
 shell/kicad_source.rs	file	1
@@ -164,6 +167,8 @@ shell/layers_panel/nets.rs	whole design	2
 shell/layers_panel/presets.rs	whole design	1
 shell/layers_panel/viewports.rs	whole design	1
 shell/library_load.rs	wait	1
+shell/menu_reach_tests/board_only.rs	file	3
+shell/menu_reach_tests/schematic_only.rs	file	1
 shell/mod.rs	file	4
 shell/mod.rs	wait	5
 shell/mod.rs	whole design	3
@@ -182,6 +187,7 @@ shell/palette/form_export.rs	wait	1
 shell/palette/form_export.rs	whole design	2
 shell/palette/form_import.rs	file	1
 shell/palette/hotkeys.rs	file	1
+shell/palette/report/gh.rs	process	1
 shell/pcb/jobs.rs	wait	1
 shell/pcb/tables.rs	wait	5
 shell/plot.rs	file	4
@@ -207,8 +213,10 @@ shell/scene_dir.rs	file	3
 shell/scene_table.rs	file	1
 shell/scene_table.rs	whole design	1
 shell/scene_table/stage.rs	file	1
+shell/scene_table/stage.rs	whole design	1
 shell/sch_highlight.rs	whole design	3
 shell/search_pane.rs	whole design	1
+shell/settings_load.rs	settings	1
 shell/sheet_pin.rs	whole design	1
 shell/sheet_sync.rs	whole design	1
 shell/sheets.rs	wait	1
@@ -240,6 +248,9 @@ shell/tools/select.rs	whole design	3
 shell/tools/sheet_draw.rs	whole design	3
 shell/tools/sheet_draw/scenes.rs	file	1
 shell/tools/unconnected.rs	whole design	1
+shell/tour/entry.rs	wait	1
+shell/tour/facts.rs	whole design	2
+shell/tour/lamp.rs	file	4
 shell/vertex_pane.rs	whole design	2
 shell/workspace/bom.rs	file	2
 shell/workspace/bom.rs	whole design	1

@@ -69,7 +69,9 @@ def run_calls(command, environment, log_path):
         process = subprocess.Popen(command, env=environment, stdout=subprocess.PIPE, stderr=log, text=True, encoding="utf-8")
         try:
             output, _ = process.communicate(timeout=RUN_LIMIT)
-            return {"output": output, "code": process.returncode, "problem": None}
+            log.flush()
+            tail = open(log_path, encoding="utf-8", errors="replace").read().splitlines()[-12:] if process.returncode else []
+            return {"output": output, "code": process.returncode, "problem": None, "tail": tail}
         except subprocess.TimeoutExpired:
             stop_tree(process)
             output, _ = process.communicate()
@@ -103,7 +105,8 @@ def side_problem(side, parsed, run):
     if run["problem"]:
         return f"{side} did not finish: {run['problem']}; the last call that started: {parsed['last_begin']}"
     if run["code"] != 0:
-        return f"{side} exited with code {run['code']} after {len(parsed['order'])} calls; the last call that started: {parsed['last_begin']}"
+        tail = "".join(f"\n    {line}" for line in run.get("tail", []))
+        return f"{side} exited with code {run['code']} after {len(parsed['order'])} calls; the last call that started: {parsed['last_begin']}{tail}"
     if parsed["done"] is None:
         return f"{side} printed no DONE line after {len(parsed['order'])} calls"
     if parsed["done"] != len(parsed["order"]):

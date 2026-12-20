@@ -1,7 +1,7 @@
 use super::{Frame, SPLIT_MIN_CANVAS_W, State, View, split};
 use crate::shell::{frame, tools};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Offset {
     center: [f64; 2],
     zoom: f64,
@@ -48,6 +48,12 @@ fn fitted_board_shift(s: &State, before: [f32; 4], next: [f32; 4]) -> f64 {
     }
 }
 
+pub(crate) fn keeping_still(s: &mut State, change: impl FnOnce(&mut State)) {
+    let previous = Frame::of(s, s.ui.window_size);
+    change(s);
+    preserve(s, previous);
+}
+
 pub(super) fn preserve(s: &mut State, previous: Frame) {
     let old = previous.free();
     let new = Frame::of(s, s.ui.window_size).free();
@@ -84,6 +90,10 @@ pub(super) fn preserve(s: &mut State, previous: Frame) {
         };
         let canvas = &mut s.canvases[index];
         if canvas.viewport()[0] <= 0.0 {
+            continue;
+        }
+        if canvas.pinned() {
+            canvas.set_viewport([f64::from(next[2]), f64::from(next[3])]);
             continue;
         }
         let zoom = canvas.points_per_nm;

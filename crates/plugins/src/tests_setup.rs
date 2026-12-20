@@ -148,17 +148,43 @@ fn a_refused_setup_patch_leaves_no_edit_when_the_script_catches_the_refusal() {
             refused({...valid, net_classes: {classes: [{name: "Power", track_width: mm(1)}]}, board_stackup: {copper_layers: 3}}),
             refused({...valid, net_classes: {patterns: [{pattern: "VCC", netclass: "Nope"}]}}),
             refused({...valid, net_classes: {replace: true, classes: [{name: "Default"}]}}),
-            refused({...valid, net_classes: {replace: true, classes: [{name: "Signal"}], patterns: []}}),
+            refused({...valid, net_classes: {replace: true, classes: [{name: "Signal"}], patterns: "all"}}),
         ];"#,
     );
     let out = returned(&outcome);
     assert!(out[0].as_str().unwrap().contains("calls[3] board_stackup.set"), "{out}");
     assert!(out[1].as_str().unwrap().contains("no net class is named \"Nope\""), "{out}");
-    for problem in [&out[2], &out[3]] {
-        assert!(problem.as_str().unwrap().contains("Default and the full pattern list"), "{out}");
-    }
+    assert!(out[2].as_str().unwrap().contains("needs the removed class"), "{out}");
+    assert!(out[3].as_str().unwrap().contains("net_classes takes classes and patterns lists"), "{out}");
     assert!(outcome.diff.is_empty(), "{:?}", outcome.diff);
     assert_eq!(["text_variables", "title_block", "net_classes", "board_stackup"].map(|name| page(&engine, name)), before);
+}
+
+#[test]
+fn a_replacement_may_leave_out_default_and_the_patterns_and_keeps_both() {
+    let mut engine = project("setup-replace-omitted");
+    returned(&go(&mut engine, r#"return kelvin.setup({net_classes: {replace: true, classes: [{name: "Power"}, {name: "Clock", track_mm: 0.4}]}})"#));
+    let classes = page(&engine, "net_classes");
+    assert_eq!(classes["classes"].as_array().map(Vec::len), Some(3), "{classes}");
+    assert_eq!(class(&classes, "Default")["clearance"], 200_000, "{classes}");
+    assert_eq!(class(&classes, "Clock")["track_width"], 400_000, "{classes}");
+    assert_eq!(classes["patterns"].as_array().map(Vec::len), Some(2), "{classes}");
+}
+
+#[test]
+fn net_classes_set_with_preserve_keeps_the_classes_and_patterns_it_leaves_out() {
+    let mut engine = project("setup-preserve-omitted");
+    let call = |args: Value| Call { command: "net_classes.set".to_owned(), args };
+    engine.apply_batch(&[call(json!({ "preserve": true, "classes": [{ "name": "Signal", "track_width": 150_000 }] }))]).unwrap();
+    let classes = page(&engine, "net_classes");
+    assert_eq!(classes["classes"].as_array().map(Vec::len), Some(3), "{classes}");
+    assert_eq!(class(&classes, "Power")["track_width"], 500_000, "{classes}");
+    assert_eq!(class(&classes, "Default")["clearance"], 200_000, "{classes}");
+    assert_eq!(classes["patterns"].as_array().map(Vec::len), Some(2), "{classes}");
+    engine.apply_batch(&[call(json!({ "preserve": true, "classes": [{ "name": "Signal" }], "patterns": [] }))]).unwrap();
+    assert_eq!(page(&engine, "net_classes")["patterns"], json!([]));
+    let refused = engine.apply_batch(&[call(json!({ "classes": [{ "name": "Signal" }] }))]).unwrap_err().to_string();
+    assert!(refused.contains("net_classes.merge"), "{refused}");
 }
 
 #[test]

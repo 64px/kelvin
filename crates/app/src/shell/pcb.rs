@@ -19,6 +19,7 @@ use kelvin_engine::pcb::footprint_bbox::BoardVisibility;
 use kelvin_engine::pcb::item::Drawing;
 use kelvin_engine::pcb::item_bbox::footprint_bbox;
 use kelvin_engine::pcb::layer::{B_CU, F_CU, Lset, PcbLayerId};
+use kelvin_engine::pcb::text::FieldId;
 use kelvin_engine::pcb::track::BoardTrack;
 use kelvin_engine::project::drawing_sheet::DrawingSheet;
 use kelvin_engine::project::read_drawing_sheet;
@@ -52,6 +53,8 @@ pub struct Pcb {
     builder: BoardScene,
     inputs: Inputs,
     highlighted: Vec<(ItemId, Emphasis)>,
+    kept: Vec<ItemId>,
+    pub dim_to: f32,
     hidden: Vec<ItemId>,
     ratsnest: LayerId,
     ratsnest_shapes: Vec<(Handle, LayerId)>,
@@ -61,6 +64,7 @@ pub struct Pcb {
     hidden_nets: HashSet<i32>,
     lit_nets: HashSet<i32>,
     blocked: HashSet<Kiid>,
+    pub ratsnest_trim: Vec<(V2, i64)>,
     edges: Vec<Edge>,
     rules: Rules,
     local: Local,
@@ -115,9 +119,7 @@ impl Pcb {
                         nets.remove(&code);
                     }
                 }
-                if let Some(code) = now {
-                    nets.entry(code).or_default().push(item);
-                }
+                if let Some(code) = now { nets.entry(code).or_default().push(item); }
             }
         }
         for f in footprints {
@@ -220,6 +222,8 @@ impl Pcb {
             builder,
             inputs,
             highlighted: Vec::new(),
+            kept: Vec::new(),
+            dim_to: 0.30,
             hidden: Vec::new(),
             ratsnest,
             ratsnest_shapes: Vec::new(),
@@ -229,6 +233,7 @@ impl Pcb {
             hidden_nets: HashSet::new(),
             lit_nets: HashSet::new(),
             blocked: HashSet::new(),
+            ratsnest_trim: Vec::new(),
             edges: Vec::new(),
             rules: Rules { global: true, ..Rules::default() },
             local: Local::new(true),
@@ -278,9 +283,7 @@ impl Pcb {
             }
             let outline: Vec<V2> = MARKER_SHAPE.iter().map(|&(x, y)| side(at + V2::new(x * scale, y * scale))).collect();
             self.marker_shapes.push(scene.insert(shadow, &Shape::Polyline { points: outline.clone(), width: scale }));
-            if let Some(fill) = fill {
-                self.marker_shapes.push(scene.insert(fill, &Shape::Polygon { outline, holes: Vec::new() }));
-            }
+            if let Some(fill) = fill { self.marker_shapes.push(scene.insert(fill, &Shape::Polygon { outline, holes: Vec::new() })); }
         }
         for &handle in &self.marker_shapes {
             scene.set_emphasis(handle, Emphasis::Keep);
@@ -405,6 +408,8 @@ impl Pcb {
         let lines = ratsnest::segments(self.rules, edges, &self.hidden_nets, &self.local, self.visible_copper());
         let width = self.ratsnest_width();
         for (net, [a, b]) in lines {
+            let kept = if self.ratsnest_trim.is_empty() { vec![a, b] } else { super::tour::trim_into(&[a, b], &self.ratsnest_trim) };
+            let (Some(&a), Some(&b)) = (kept.first(), kept.last()) else { continue };
             let layer = self.ratsnest_layer(scene, net);
             let handle = scene.insert(layer, &Shape::Segment { a: side(a), b: side(b), width });
             scene.set_emphasis(handle, Emphasis::Keep);
@@ -445,9 +450,7 @@ impl Pcb {
     }
 
     fn colored_layer(&mut self, scene: &mut Scene, color: [f32; 4]) -> LayerId {
-        if let Some(&(layer, _)) = self.colored.iter().find(|(_, known)| *known == color) {
-            return layer;
-        }
+        if let Some(&(layer, _)) = self.colored.iter().find(|(_, known)| *known == color) { return layer; }
         let visible = self.builder.view().visibility.is_view_layer_visible(LAYER_RATSNEST);
         let layer = scene.add_layer(LayerStyle { color: [color[0], color[1], color[2]], opacity: color[3], visible });
         self.colored.push((layer, color));
@@ -580,7 +583,6 @@ impl Pcb {
         }
     }
 
-
     fn with(&mut self, scene: &mut Scene, change: impl FnOnce(&mut BoardScene, &Inputs)) {
         std::mem::swap(scene, &mut self.builder.scene);
         change(&mut self.builder, &self.inputs);
@@ -659,7 +661,7 @@ impl Pcb {
             b.set_visibility(board, inputs, visibility);
             b.set_active_layer(board, inputs, b.view().active_layer, mode);
             if b.view().opacity != opacity {
-                b.set_opacity(opacity);
+                b.set_opacity(board, inputs, opacity);
             }
             if b.view().hi_contrast_factor != hi_contrast_factor {
                 b.set_hi_contrast_factor(hi_contrast_factor);
@@ -849,8 +851,20 @@ impl Pcb {
         self.highlighted.len()
     }
 
+    pub fn keep_references_of(&mut self, pads: &[Kiid]) {
+        let board = self.board().clone();
+        self.kept = board
+            .footprints
+            .iter()
+            .enumerate()
+            .filter(|(_, footprint)| footprint.pads.iter().any(|pad| pads.contains(&pad.uuid)))
+            .flat_map(|(f, footprint)| footprint.fields.iter().enumerate().filter(|(_, field)| field.id == FieldId::Reference).map(move |(i, _)| ItemId::FpField(f, i)))
+            .collect();
+    }
+
     pub fn emphasize(&mut self, scene: &mut Scene, selected: &HashSet<Kiid>, nets: &[i32], dim: bool) {
-        let on_nets: HashSet<ItemId> = nets.iter().filter_map(|code| self.tables.get().nets.get(code)).flatten().copied().collect();
+        let mut on_nets: HashSet<ItemId> = nets.iter().filter_map(|code| self.tables.get().nets.get(code)).flatten().copied().collect();
+        on_nets.extend(self.kept.iter().copied());
         let mut lit: Vec<_> = self.picked(selected).filter(|item| !on_nets.contains(item)).map(|item| (item, Emphasis::Highlight)).collect();
         lit.extend(on_nets.into_iter().map(|item| (item, Emphasis::Keep)));
         let any = !lit.is_empty();
@@ -860,7 +874,7 @@ impl Pcb {
         let darkened: Vec<(ItemId, Emphasis)> = dark.into_iter().filter(|(item, _)| !still_lit.contains(item)).map(|(item, _)| (item, Emphasis::Normal)).collect();
         self.with(scene, |b, _| b.set_emphasis_all(&darkened));
         scene.dim_normal = any && dim;
-        scene.dim_override = (dim && !nets.is_empty()).then_some(0.30);
+        scene.dim_override = (dim && !nets.is_empty()).then_some(self.dim_to);
         if lit_nets != self.lit_nets {
             let recolor = lit_nets.len() == 2 || self.lit_nets.len() == 2;
             self.lit_nets = lit_nets;

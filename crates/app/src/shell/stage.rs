@@ -104,7 +104,10 @@ impl State {
             let board = pcb.board().clone();
             pcb.select_footprints(&mut self.canvases[BOARD].scene, &board, &emphasis.selected);
         }
+        let kept = self.tour_reference_pads();
         if let Some(pcb) = self.pcb.as_mut() {
+            pcb.keep_references_of(&kept);
+            pcb.dim_to = if kept.is_empty() { 0.30 } else { 0.55 };
             pcb.emphasize(&mut self.canvases[BOARD].scene, &emphasis.brightened, &emphasis.nets, emphasis.dim);
         }
         self.sync_marker_path();
@@ -343,6 +346,9 @@ impl State {
     }
 
     fn reveal_location(&mut self, at: [f64; 2], margin: f64) {
+        if self.canvases[self.ui.view.canvas()].pinned() {
+            return;
+        }
         let [left, top, right, bottom] = self.panel_insets(self.ui.view);
         let dialog = self.dialog_rect();
         let canvas = &mut self.canvases[self.ui.view.canvas()];
@@ -397,7 +403,7 @@ impl State {
     }
 
     pub(super) fn probe_in(&mut self, view: View, lo: V2, hi: V2, animate: bool, zoom: bool) {
-        if hi.x <= lo.x || hi.y <= lo.y {
+        if hi.x <= lo.x || hi.y <= lo.y || self.canvases[view.canvas()].pinned() {
             return;
         }
         let insets = self.panel_insets(view);
@@ -412,7 +418,7 @@ impl State {
     }
 
     pub fn go_to(&mut self, lo: V2, hi: V2, animate: bool) {
-        if hi.x < lo.x || hi.y < lo.y {
+        if hi.x < lo.x || hi.y < lo.y || self.canvases[self.ui.view.canvas()].pinned() {
             return;
         }
         let insets = self.panel_insets(self.ui.view);
@@ -488,6 +494,9 @@ impl State {
     }
 
     fn frame(&mut self, index: usize, lo: V2, hi: V2, animate: bool) {
+        if self.canvases[index].pinned() {
+            return;
+        }
         let insets = self.panel_insets([View::Board, View::Schematic, View::Gerber, View::Footprint, View::Symbol][index]);
         let canvas = &mut self.canvases[index];
         if animate && canvas.viewport()[0] > 0.0 {
@@ -500,13 +509,26 @@ impl State {
 }
 
 pub(super) fn auto_pan_wanted(s: &State) -> bool {
-    s.ui.common.input_auto_pan && tools::any_active(s)
+    s.ui.common.input_auto_pan && s.ui.focused && tools::gesture_active(s)
 }
 
-pub(super) fn stop_idle_auto_pan(s: &mut State) {
+pub(super) fn step_auto_pan(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if !auto_pan_wanted(s) {
+        s.ui.pan_pointer = None;
         s.canvases.iter_mut().for_each(|canvas| canvas.set_auto_pan([0.0; 2], 0));
     }
+    let mut panned = false;
+    for canvas in &mut s.canvases {
+        panned |= canvas.auto_pan_step(now);
+    }
+    if !panned {
+        return false;
+    }
+    if let Some(point) = s.ui.pan_pointer {
+        tools::follow_pan(s, point, tx);
+    }
+    tx.wake_after(std::time::Duration::ZERO);
+    true
 }
 
 pub(super) fn auto_pan(s: &mut State, index: usize, point: [f32; 2]) {
@@ -515,6 +537,22 @@ pub(super) fn auto_pan(s: &mut State, index: usize, point: [f32; 2]) {
     let canvas = &mut s.canvases[index];
     let direction = if panning { canvas::auto_pan_vector([f64::from(point[0]), f64::from(point[1])], canvas.viewport()) } else { [0.0; 2] };
     canvas.set_auto_pan(direction, acceleration);
+    s.ui.pan_pointer = panning.then_some(point);
+}
+
+pub(super) fn hold_at_edge(s: &mut State, index: usize) -> bool {
+    let Some(last) = s.ui.pan_pointer.filter(|_| auto_pan_wanted(s)) else { return false };
+    let Some(edge) = canvas::edge_hold([f64::from(last[0]), f64::from(last[1])], s.canvases[index].viewport()) else { return false };
+    auto_pan(s, index, [edge[0] as f32, edge[1] as f32]);
+    true
+}
+
+pub(super) fn window_focus(s: &mut State, focused: bool, _: &mut Tx) {
+    s.ui.focused = focused;
+    if !focused {
+        s.ui.pan_pointer = None;
+        s.canvases.iter_mut().for_each(|canvas| canvas.set_auto_pan([0.0; 2], 0));
+    }
 }
 
 pub(super) fn wheel_under_dialog(s: &mut State, e: &rune::WheelEvent, tx: &mut Tx) -> bool {
@@ -599,7 +637,10 @@ fn slot_with_cursor(index: usize, cursor: Cursor) -> El {
                 tools::hover::clear(s);
                 s.ui.pointer = None;
                 s.ui.pointer_window = None;
-                s.canvases[index].set_auto_pan([0.0; 2], 0);
+                if !hold_at_edge(s, index) {
+                    s.canvases[index].set_auto_pan([0.0; 2], 0);
+                    s.ui.pan_pointer = None;
+                }
             }
             tx.live_only();
         })
@@ -707,16 +748,18 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
         .pin(Some(free_x), Some(free_y), Some(frame.inspector), Some(frame.dock + frame.rail))
         .fill(s.theme.c.ground)
         .clip_rounded(0.0);
+    let revealing = super::tour::reveal_stage(s, frame, scale);
     let content = match (&s.opening, s.ui.view) {
+        (Opening::Ready, View::Board | View::Schematic) if revealing.is_some() => revealing.expect("checked in the guard"),
         (_, View::Gerber) => gerbview::stage(s),
         (Opening::Ready, View::Board | View::Schematic | View::Board3d) if super::workspace::split::active(s) => super::workspace::split::view(s, frame),
         (Opening::Ready, View::Board3d) => viewer3d::stage(s),
         (Opening::Ready, View::Footprint) => footprint_editor::stage(s),
         (Opening::Ready, View::Symbol) => symbol_editor::stage(s),
         (Opening::Ready, View::Schematic) if s.sheets.is_some() => slot(s, SHEET).secondary_on_down(menu_on_press(s)),
-        (Opening::Ready, View::Schematic) => notice(s, "notice", "This project has no schematic".into(), "Open its board with the switch at the top left.".into(), false),
+        (Opening::Ready, View::Schematic) => notice(s, "notice", "This project has no schematic".into(), "Switch to Board at the top.".into(), false),
         (Opening::Ready, View::Board) if s.board_drawn() => slot(s, BOARD).secondary_on_down(menu_on_press(s)),
-        (Opening::Ready, View::Board) => notice(s, "notice", "This project has no board".into(), "Open its schematic with the switch at the top left.".into(), false),
+        (Opening::Ready, View::Board) => notice(s, "notice", "This project has no board".into(), "Switch to Schematic at the top.".into(), false),
         (Opening::Loading { path, picture, clock, .. }, view) => {
             let elapsed = clock.elapsed(s.ui.now);
             let [x, y, width, height] = frame.board_slot(s);
@@ -786,7 +829,7 @@ fn empty_board(s: &State) -> Option<El> {
 }
 
 pub(super) fn canvas_overlays(s: &State, canvas_shown: bool) -> Vec<El> {
-    let mut out: Vec<El> = tools::grid(s).into_iter().collect();
+    let mut out: Vec<El> = tools::grid(s).into_iter().filter(|_| !s.tour_revealing()).collect();
     if canvas_shown {
         out.extend(empty_board(s));
     }
@@ -799,6 +842,7 @@ pub(super) fn canvas_overlays(s: &State, canvas_shown: bool) -> Vec<El> {
         }
     }
     out.extend(tools::overlay(s));
+    out.extend(s.tour_slip_ring());
     out.extend(super::checks::measurement_tag(s));
     out.extend(super::find_bar::match_ring(s));
     out.extend(super::autoplace::overlay(s));

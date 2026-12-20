@@ -112,6 +112,7 @@ pub struct Viewer3d {
     pub(crate) stale: bool,
     pub generation: u64,
     mouse_is_moving: bool,
+    dragging: bool,
     navigation: navigation::Navigation,
     pub scale: f32,
     model_cache: Option<((PathBuf, bool), Arc<Mutex<ModelCache>>)>,
@@ -164,6 +165,7 @@ impl Default for Viewer3d {
             stale: true,
             generation: 0,
             mouse_is_moving: false,
+            dragging: false,
             navigation: navigation::Navigation::default(),
             scale: 1.0,
             model_cache: None,
@@ -296,7 +298,7 @@ impl Viewer3d {
         self.model_cache.as_ref().map(|(_, cache)| cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).installed_dirs().to_vec()).unwrap_or_default()
     }
 
-    fn forget_models(&mut self) {
+    pub(crate) fn forget_models(&mut self) {
         self.model_cache = None;
         self.running = None;
         self.stale = true;

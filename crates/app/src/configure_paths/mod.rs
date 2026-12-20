@@ -14,7 +14,6 @@ use serde_json::{Map, Value};
 pub use view::view;
 
 use crate::dialogs::session_only;
-use crate::preferences::loaded;
 use crate::shell::State;
 use crate::theme::kit;
 
@@ -70,6 +69,15 @@ fn rows_of(common: &JsonSettings<CommonSettings>) -> Vec<Variable> {
     rows
 }
 
+fn loaded_in(dir: Option<&std::path::Path>) -> JsonSettings<CommonSettings> {
+    let mut settings = new_common_settings();
+    if dir.is_some() {
+        let _ = settings.load_from_file(dir);
+    }
+    settings.store();
+    settings
+}
+
 fn panel(s: &mut State) -> &mut ConfigurePaths {
     s.configure_paths.as_mut().expect("Configure Paths is open")
 }
@@ -85,7 +93,12 @@ fn valid_name(name: &str) -> bool {
 
 impl State {
     pub fn open_configure_paths(&mut self) {
-        let common = loaded(new_common_settings);
+        let dir = if session_only() { None } else { user_settings_dir() };
+        self.open_configure_paths_in(dir.as_deref());
+    }
+
+    fn open_configure_paths_in(&mut self, dir: Option<&std::path::Path>) {
+        let common = loaded_in(dir);
         let mut rows = rows_of(&common);
         let environment = crate::library_tables::environment(self);
         for name in crate::library_tables::variables_in_use(self) {
@@ -164,14 +177,18 @@ impl State {
             }
         }
         let mut paths = self.configure_paths.take().expect("Configure Paths is open");
-        paths.common.doc.set("environment.vars", Value::Object(vars));
-        paths.common.load();
+        paths.common.edit("environment.vars", Value::Object(vars));
         if let Some(dir) = dir
             && let Err(error) = paths.common.try_save_to_file(Some(dir), false)
         {
             paths.status = Some(crate::preferences::not_saved(&error.to_string()));
             self.configure_paths = Some(paths);
+            return;
         }
+        if let Some(project) = self.engine.as_mut().and_then(|engine| engine.project.as_mut()) {
+            project.reload_environment(dir);
+        }
+        self.viewer3d.forget_models();
     }
 }
 
@@ -199,6 +216,33 @@ mod tests {
         s.configure_paths_ok_in(Some(&dir));
         assert!(s.configure_paths.is_none(), "OK closes once the folder is writable");
         assert!(dir.join("kicad_common.json").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn issue_23_an_edited_path_is_written_to_kicad_common_json_and_the_open_project_finds_the_model() {
+        let mut s = crate::test_ref::installed_pic();
+        let dir = crate::test_ref::scratch("issue23-paths");
+        let spaced = dir.join("my Kicad libraries").join("JEP.3dshapes");
+        let fixed = dir.join("my_Kicad_libraries").join("JEP.3dshapes");
+        std::fs::create_dir_all(&spaced).unwrap();
+        std::fs::create_dir_all(&fixed).unwrap();
+        std::fs::write(fixed.join("part.step"), "x").unwrap();
+        let spaced_text = spaced.to_string_lossy().into_owned();
+        let fixed_text = fixed.to_string_lossy().into_owned();
+        let common = serde_json::json!({ "environment": { "vars": { "JEP_3DMODEL_DIR": spaced_text } } });
+        std::fs::write(dir.join("kicad_common.json"), common.to_string()).unwrap();
+
+        s.open_configure_paths_in(Some(&dir));
+        let row = s.configure_paths.as_ref().unwrap().rows.iter().position(|row| row.name.text == "JEP_3DMODEL_DIR").expect("the variable of the file is listed");
+        assert_eq!(s.configure_paths.as_ref().unwrap().rows[row].value.text, spaced_text);
+        s.configure_paths.as_mut().unwrap().rows[row].value = rune::TextEdit::new(fixed_text.clone());
+        s.configure_paths_ok_in(Some(&dir));
+
+        assert!(s.configure_paths.is_none(), "OK closes the dialog");
+        let written: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("kicad_common.json")).unwrap()).unwrap();
+        assert_eq!(written["environment"]["vars"]["JEP_3DMODEL_DIR"], Value::String(fixed_text));
+        assert_eq!(s.model_not_found("${JEP_3DMODEL_DIR}/part.step"), None, "the open project resolves the model through the new value");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

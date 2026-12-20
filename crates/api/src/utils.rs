@@ -36,14 +36,12 @@ impl std::error::Error for OutOfRange {}
 #[derive(Debug)]
 pub enum UnpackError {
     OutOfRange(OutOfRange),
-    BadId(String),
 }
 
 impl std::fmt::Display for UnpackError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             UnpackError::OutOfRange(error) => write!(f, "{error}"),
-            UnpackError::BadId(value) => write!(f, "the id {value:?} is not a UUID"),
         }
     }
 }
@@ -68,11 +66,8 @@ impl From<UnpackError> for crate::kiapi::common::ApiResponseStatus {
     }
 }
 
-pub fn new_kiid_if_missing(id: Option<&ct::Kiid>) -> Result<Kiid, UnpackError> {
-    match id.filter(|id| !id.value.is_empty()) {
-        None => Ok(Kiid::random()),
-        Some(id) => Kiid::parse(&id.value).ok_or_else(|| UnpackError::BadId(id.value.clone())),
-    }
+pub fn kiid_or_random(id: Option<&ct::Kiid>) -> Kiid {
+    Kiid::parse(id.map_or("", |id| &id.value)).unwrap_or_else(Kiid::random)
 }
 
 pub fn pack_vector2(v: V2) -> Option<ct::Vector2> {

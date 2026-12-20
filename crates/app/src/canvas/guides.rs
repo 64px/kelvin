@@ -4,6 +4,8 @@ const SAME: i64 = 10;
 const MAX_LINES: usize = 2;
 const MAX_MET: usize = 3;
 const MAX_GAPS: usize = 4;
+const MAX_SLANTS: usize = 3;
+const NEAREST: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Extent {
@@ -45,6 +47,10 @@ impl Extent {
 
     fn anchor(&self, axis: usize) -> i64 {
         self.origin.map_or_else(|| self.mid(axis), |origin| along(origin, axis))
+    }
+
+    pub fn pivot(&self) -> V2 {
+        V2::new(clamp(self.anchor(0)), clamp(self.anchor(1)))
     }
 
     fn mid(&self, axis: usize) -> i64 {
@@ -127,12 +133,41 @@ pub struct Gap {
     pub pitch: i32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slant {
+    Diagonal,
+    Axis,
+    Bisector,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ray {
+    pub through: V2,
+    pub along: [i64; 2],
+    pub kind: Slant,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Slanted {
+    pub rays: [Option<Ray>; MAX_SLANTS],
+    pub middle: Option<V2>,
+    pub pins: [Option<V2>; 2],
+    pub at: V2,
+    pub placed: [V2; 2],
+}
+
+pub struct Slanting<'a> {
+    pub parts: &'a [Target],
+    pub pins: [Option<V2>; 2],
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Guided {
     pub by: V2,
     pub lines: Vec<Line>,
     pub gaps: Vec<Gap>,
     pub held: [bool; 2],
+    pub slanted: Slanted,
 }
 
 pub struct Request<'a> {
@@ -155,9 +190,34 @@ fn clamp(v: i64) -> i32 {
 }
 
 pub fn solve(request: &Request) -> Guided {
+    let (by, held) = orthogonal(request, &apart(request));
+    finish(request, by, held, Slanted::default())
+}
+
+pub fn solve_slanted(request: &Request, slanting: &Slanting) -> Guided {
+    let apart = apart(request);
+    let (by, held) = orthogonal(request, &apart);
+    match slanted(request, slanting, &apart) {
+        Some((by, shown)) => finish(request, by, [by.x != request.grid.x, by.y != request.grid.y], shown),
+        None => {
+            let pinned = slanting.pins.iter().any(Option::is_some);
+            finish(request, by, held, if pinned { staged(request, by, slanting.pins) } else { Slanted::default() })
+        }
+    }
+}
+
+fn staged(request: &Request, by: V2, pins: [Option<V2>; 2]) -> Slanted {
+    let placed = request.moving.moved(by);
+    Slanted { rays: [None; MAX_SLANTS], middle: middle(pins), pins, at: placed.pivot(), placed: [placed.lo, placed.hi] }
+}
+
+fn clear(apart: &[(Extent, Extent)], by: V2) -> bool {
+    !apart.iter().any(|(body, obstacle)| body.moved(by).touches(obstacle))
+}
+
+fn orthogonal(request: &Request, apart: &[(Extent, Extent)]) -> (V2, [bool; 2]) {
     let mut by = [along(request.grid, 0), along(request.grid, 1)];
     let mut held = [false; 2];
-    let apart = apart(request);
     for axis in 0..2 {
         if !request.magnet[axis] {
             continue;
@@ -165,17 +225,95 @@ pub fn solve(request: &Request) -> Guided {
         let free = |offset: i64| {
             let mut moved = by;
             moved[axis] = offset;
-            let moved = V2::new(clamp(moved[0]), clamp(moved[1]));
-            !apart.iter().any(|(body, obstacle)| body.moved(moved).touches(obstacle))
+            clear(apart, V2::new(clamp(moved[0]), clamp(moved[1])))
         };
         if let Some(offset) = snap_axis(request, axis, free) {
             held[axis] = offset != by[axis];
             by[axis] = offset;
         }
     }
-    let by = V2::new(clamp(by[0]), clamp(by[1]));
+    (V2::new(clamp(by[0]), clamp(by[1])), held)
+}
+
+fn finish(request: &Request, by: V2, held: [bool; 2], slanted: Slanted) -> Guided {
     let placed = request.moving.moved(by);
-    Guided { by, lines: lines(&placed, request.targets), gaps: gaps(&placed, request.targets), held }
+    Guided { by, lines: lines(&placed, request.targets), gaps: gaps(&placed, request.targets), held, slanted }
+}
+
+fn middle(pins: [Option<V2>; 2]) -> Option<V2> {
+    let [Some(a), Some(b)] = pins else { return None };
+    Some(V2::new(clamp((i64::from(a.x) + i64::from(b.x)) / 2), clamp((i64::from(a.y) + i64::from(b.y)) / 2)))
+}
+
+fn rays<'a>(slanting: &'a Slanting) -> impl Iterator<Item = Ray> + 'a {
+    let diagonals = |through: V2| [[1, -1], [1, 1]].map(|along| Ray { through, along, kind: Slant::Diagonal });
+    let of_pins = slanting.pins.iter().flatten().flat_map(move |&pin| diagonals(pin));
+    let between = match (slanting.pins, middle(slanting.pins)) {
+        ([Some(a), Some(b)], Some(mid)) if a != b => {
+            let d = [i64::from(b.x) - i64::from(a.x), i64::from(b.y) - i64::from(a.y)];
+            Some([Ray { through: a, along: d, kind: Slant::Axis }, Ray { through: mid, along: [-d[1], d[0]], kind: Slant::Bisector }])
+        }
+        _ => None,
+    };
+    between.into_iter().flatten().chain(of_pins).chain(slanting.parts.iter().flat_map(move |target| diagonals(target.extent.pivot())))
+}
+
+fn gap_to(ray: &Ray, p: [f64; 2]) -> f64 {
+    let (d, t) = ([ray.along[0] as f64, ray.along[1] as f64], [f64::from(ray.through.x), f64::from(ray.through.y)]);
+    ((p[0] - t[0]) * d[1] - (p[1] - t[1]) * d[0]).abs() / d[0].hypot(d[1])
+}
+
+fn onto(ray: &Ray, p: [f64; 2]) -> [f64; 2] {
+    let (d, t) = ([ray.along[0] as f64, ray.along[1] as f64], [f64::from(ray.through.x), f64::from(ray.through.y)]);
+    let k = ((p[0] - t[0]) * d[0] + (p[1] - t[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]);
+    [t[0] + d[0] * k, t[1] + d[1] * k]
+}
+
+fn crossing(a: &Ray, b: &Ray) -> Option<[f64; 2]> {
+    let (d, e) = ([a.along[0] as f64, a.along[1] as f64], [b.along[0] as f64, b.along[1] as f64]);
+    let turn = d[0] * e[1] - d[1] * e[0];
+    if turn == 0.0 || a.through == b.through {
+        return None;
+    }
+    let (t, u) = ([f64::from(a.through.x), f64::from(a.through.y)], [f64::from(b.through.x), f64::from(b.through.y)]);
+    let k = ((u[0] - t[0]) * e[1] - (u[1] - t[1]) * e[0]) / turn;
+    Some([t[0] + d[0] * k, t[1] + d[1] * k])
+}
+
+fn slanted(request: &Request, slanting: &Slanting, apart: &[(Extent, Extent)]) -> Option<(V2, Slanted)> {
+    let pivot = request.moving.pivot();
+    let at = |offset: V2| [f64::from(pivot.x) + f64::from(offset.x), f64::from(pivot.y) + f64::from(offset.y)];
+    let (raw, grid) = (at(request.raw), at(request.grid));
+    let reach = f64::from(request.tolerance);
+    let mut nearest: [Option<(f64, Ray)>; NEAREST] = [None; NEAREST];
+    for ray in rays(slanting) {
+        let away = gap_to(&ray, raw);
+        if away > reach {
+            continue;
+        }
+        let worst = nearest.iter_mut().max_by(|a, b| a.map_or(f64::INFINITY, |(d, _)| d).total_cmp(&b.map_or(f64::INFINITY, |(d, _)| d))).expect("a fixed array");
+        if worst.is_none_or(|(d, _)| away < d) {
+            *worst = Some((away, ray));
+        }
+    }
+    let kept = || nearest.iter().flatten();
+    let distance = |p: [f64; 2]| (p[0] - raw[0]).hypot(p[1] - raw[1]);
+    let mid = middle(slanting.pins);
+    let to_middle = mid.map(|m| [f64::from(m.x), f64::from(m.y)]).filter(|&m| distance(m) <= reach);
+    let crossed = kept().flat_map(|(_, a)| kept().filter_map(move |(_, b)| crossing(a, b))).filter(|&p| distance(p) <= reach).min_by(|a, b| distance(*a).total_cmp(&distance(*b)));
+    let ray = kept().min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, ray)| ray);
+    let target = to_middle.or(crossed).or_else(|| ray.map(|ray| onto(ray, grid)))?;
+    let by = V2::new(clamp(target[0].round() as i64 - i64::from(pivot.x)), clamp(target[1].round() as i64 - i64::from(pivot.y)));
+    if !clear(apart, by) {
+        return None;
+    }
+    let landed = [f64::from(pivot.x) + f64::from(by.x), f64::from(pivot.y) + f64::from(by.y)];
+    let mut shown = staged(request, by, slanting.pins);
+    let on = rays(slanting).filter(|ray| gap_to(ray, landed) <= SAME as f64);
+    for (slot, ray) in shown.rays.iter_mut().zip(on) {
+        *slot = Some(ray);
+    }
+    shown.rays.iter().any(Option::is_some).then_some((by, shown))
 }
 
 fn apart(request: &Request) -> Vec<(Extent, Extent)> {
@@ -468,4 +606,85 @@ mod tests {
 
 
 
+
+    fn ask_slanted(moving: Extent, parts: &[Target], pins: [Option<V2>; 2], obstacles: &[Solid], raw: V2, grid: V2) -> Guided {
+        let mine = [Solid { extent: moving, back: false }];
+        let request = Request { moving, targets: parts, bodies: &mine, obstacles, raw, grid, tolerance: MM / 2, magnet: [true; 2] };
+        solve_slanted(&request, &Slanting { parts, pins })
+    }
+
+    fn at(x: i32, y: i32) -> V2 {
+        V2::new(x * MM, y * MM)
+    }
+
+    fn placed(guided: &Guided, moving: Extent) -> V2 {
+        let pivot = moving.pivot();
+        V2::new(pivot.x + guided.by.x, pivot.y + guided.by.y)
+    }
+
+    #[test]
+    fn a_part_near_a_45_degree_line_through_another_part_lands_on_that_line() {
+        let parts = [part(18, 18, 4, 4)];
+        let moving = body(0, 0, 2, 2);
+        let guided = ask_slanted(moving, &parts, [None; 2], &[], V2::new(25_100_000, 13_000_000), V2::new(25_300_000, 13_000_000));
+        let p = placed(&guided, moving);
+        assert_eq!(i64::from(p.x) + i64::from(p.y), 40 * i64::from(MM), "the centre sits on x + y = 40 mm through the centre of the target");
+        assert!(guided.slanted.rays.iter().flatten().any(|ray| ray.kind == Slant::Diagonal && ray.through == at(20, 20) && ray.along == [1, -1]));
+        assert_eq!(guided.held, [true, true]);
+    }
+
+    #[test]
+    fn a_part_out_of_reach_of_every_45_degree_line_keeps_the_grid_and_shows_none() {
+        let parts = [part(18, 18, 4, 4)];
+        let moving = body(0, 0, 2, 2);
+        let (raw, grid) = (V2::new(25_000_000, 12_000_000), V2::new(25_000_000, 12_000_000));
+        let guided = ask_slanted(moving, &parts, [None; 2], &[], raw, grid);
+        assert_eq!(guided.by, grid);
+        assert_eq!(guided.slanted, Slanted::default());
+    }
+
+    #[test]
+    fn two_pins_offer_their_midpoint_over_the_lines_through_it() {
+        let moving = body(0, 0, 2, 2);
+        let pins = [Some(at(10, 0)), Some(at(30, 0))];
+        let guided = ask_slanted(moving, &[], pins, &[], V2::new(19_000_000, -700_000), V2::new(19_200_000, -MM));
+        assert_eq!(placed(&guided, moving), at(20, 0), "the centre lands exactly on the midpoint of A and B");
+        assert_eq!(guided.slanted.middle, Some(at(20, 0)));
+        let kinds: Vec<Slant> = guided.slanted.rays.iter().flatten().map(|ray| ray.kind).collect();
+        assert!(kinds.contains(&Slant::Axis) && kinds.contains(&Slant::Bisector), "{kinds:?}");
+    }
+
+    #[test]
+    fn the_perpendicular_bisector_of_two_pins_keeps_the_part_equidistant() {
+        let moving = body(0, 0, 2, 2);
+        let pins = [Some(at(10, 0)), Some(at(30, 0))];
+        let guided = ask_slanted(moving, &[], pins, &[], V2::new(19_300_000, 12 * MM), V2::new(19_300_000, 12 * MM));
+        let p = placed(&guided, moving);
+        assert_eq!(p.x, 20 * MM, "x is pulled onto the bisector of A and B");
+        assert_eq!(p.y, 13 * MM, "the position along the bisector follows the grid");
+        assert_eq!(guided.slanted.rays.iter().flatten().map(|ray| ray.kind).collect::<Vec<_>>(), [Slant::Bisector]);
+    }
+
+    #[test]
+    fn the_axis_through_two_pins_catches_a_part_beyond_them_at_their_slope() {
+        let moving = body(0, 0, 2, 2);
+        let pins = [Some(at(0, 0)), Some(at(30, 10))];
+        let guided = ask_slanted(moving, &[], pins, &[], V2::new(59_800_000, 19_100_000), V2::new(59_800_000, 19_100_000));
+        let p = placed(&guided, moving);
+        let off = (i64::from(p.x) * 10 - i64::from(p.y) * 30).abs();
+        assert!(off <= 30, "the centre is on the line y = x / 3 to the nanometre: {p:?}");
+        assert!(guided.slanted.rays.iter().flatten().any(|ray| ray.kind == Slant::Axis));
+    }
+
+    #[test]
+    fn a_slant_never_makes_two_courtyards_of_one_side_touch() {
+        let parts = [part(18, 18, 4, 4)];
+        let moving = body(0, 0, 2, 2);
+        let obstacle = Solid { extent: Extent::new(at(23, 12), V2::new(25_200_000, 16 * MM)), back: false };
+        let (raw, grid) = (V2::new(25_100_000, 13_000_000), V2::new(25_300_000, 13_000_000));
+        let guided = ask_slanted(moving, &parts, [None; 2], &[obstacle], raw, grid);
+        let p = placed(&guided, moving);
+        assert_ne!(i64::from(p.x) + i64::from(p.y), 40 * i64::from(MM), "the line runs through the neighbour, so it is not offered");
+        assert!(guided.slanted.rays.iter().all(Option::is_none));
+    }
 }

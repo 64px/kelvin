@@ -143,6 +143,11 @@ fn footprints_take_the_orientation_of_kicads_libraries() {
     assert!(!exposed.padstack.layer_set.contains(F_PASTE), "the paste of the exposed pad is windowed");
     let windows = turned.pads.iter().filter(|pad| pad.number.is_empty() && pad.padstack.layer_set.contains(F_PASTE)).count();
     assert_eq!(windows, 9);
+    let turn = |footprint: &Footprint| footprint.fields.iter().find(|field| field.name() == "ft_rotation_offset").map(|field| field.text.base.text.clone());
+    let turns: Vec<Option<String>> = [&led, &fet, &mcu, &header].iter().map(|part| turn(&bench.footprint(&part.footprint_id))).collect();
+    assert_eq!(turns, [Some("180"), Some("270"), Some("270"), Some("270")].map(|turn| turn.map(String::from)));
+    let usb = bench.import("C900002");
+    assert_eq!(turn(&bench.footprint(&usb.footprint_id)).as_deref(), Some("0"), "an unturned import still records its turn, so fab can tell it from a 0.2.0 import");
 }
 
 #[test]
@@ -332,4 +337,21 @@ fn a_spec_that_disagrees_with_its_package_is_refused_by_name() {
     let unknown = refused(spec(SOT, &[("1", "A", "passive")]).replace("\"mpn\"", "\"mnp\""));
     assert!(unknown.contains("mnp"), "{unknown}");
     assert!(!bench.library.symbol_file().exists());
+}
+
+#[test]
+fn a_pin_takes_the_number_easyeda_shows_and_links_to_its_pad() {
+    let pin = |spice: &str, shown: &str| format!("P~show~0~{spice}~370~290~180~rep9~0^^370~290^^M370,290 h10~#8D2323^^1~383~293~0~NAME~start~~~#8D2323^^1~374~289~0~{shown}~end~~~#8D2323^^0~377~290^^0~M 380 293 L 383 290 L 380 287");
+    let sheet = |shapes: Vec<String>| serde_json::json!({ "head": { "x": 0, "y": 0, "c_para": {} }, "shape": shapes });
+    let reply = serde_json::json!({
+        "success": true,
+        "result": {
+            "title": "socket",
+            "dataStr": sheet(vec![pin("9", "CD"), pin("2", "0"), pin("3", "3"), pin("4", "")]),
+            "packageDetail": { "title": "package", "dataStr": sheet(vec!["PAD~RECT~0~0~1~1~1~~CD~0~0 0~0~gge1~0~~Y~0~0~0.4~0,0".to_string()]) }
+        }
+    });
+    let component = super::easyeda::parse_component(reply.to_string().as_bytes(), &PartNumber::parse("C393941").unwrap()).unwrap();
+    let numbers: Vec<String> = component.units[0].pins().map(|pin| pin.number).collect();
+    assert_eq!(numbers, ["CD", "0", "3", "4"]);
 }

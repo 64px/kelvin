@@ -68,6 +68,11 @@ impl ModelCache {
         }
     }
 
+    pub fn with_text_vars(mut self, project: Option<&Project>, overrides: &BTreeMap<String, String>) -> ModelCache {
+        self.resolver = self.resolver.with_text_vars(project.map(|project| &project.file), overrides);
+        self
+    }
+
     pub fn substituting_missing_wrl(mut self) -> ModelCache {
         self.resolver.substitute_missing_wrl = true;
         self

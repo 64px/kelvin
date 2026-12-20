@@ -10,7 +10,20 @@ pub fn read(dir: &Path) -> Value {
     std::fs::read_to_string(dir.join(FILE)).ok().and_then(|text| serde_json::from_str(&text).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}))
 }
 
+pub fn try_read(dir: &Path) -> Result<Value, String> {
+    let path = dir.join(FILE);
+    match std::fs::read_to_string(&path) {
+        Ok(text) if text.trim().is_empty() => Ok(json!({})),
+        Ok(text) => serde_json::from_str(&text).ok().filter(Value::is_object).ok_or_else(|| format!("{}: not valid JSON", path.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
 pub fn update(dir: &Path, change: impl FnOnce(&mut Value)) -> Result<(), String> {
+    if crate::dialogs::practice() {
+        return Ok(());
+    }
     std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     let lock_path = dir.join(LOCK);
     let lock = OpenOptions::new().create(true).write(true).open(&lock_path).map_err(|error| format!("{}: {error}", lock_path.display()))?;
@@ -32,6 +45,14 @@ pub fn update(dir: &Path, change: impl FnOnce(&mut Value)) -> Result<(), String>
     let text = serde_json::to_string_pretty(&settings).expect("a JSON value serializes");
     kelvin_engine::atomic_file::write(&path, text.as_bytes()).map_err(|error| format!("{}: {error}", path.display()))?;
     lock.unlock().map_err(|error| format!("{}: {error}", lock_path.display()))
+}
+
+#[cfg(test)]
+pub(crate) fn lock_for_tests(dir: &Path) -> std::fs::File {
+    std::fs::create_dir_all(dir).unwrap();
+    let lock = OpenOptions::new().create(true).write(true).open(dir.join(LOCK)).unwrap();
+    lock.lock().unwrap();
+    lock
 }
 
 #[cfg(test)]

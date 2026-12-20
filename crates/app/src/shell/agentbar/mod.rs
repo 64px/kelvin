@@ -118,7 +118,7 @@ impl Bar {
         self.conversation.turns.last_mut().filter(|turn| turn.outcome == Outcome::Running)
     }
 
-    fn scan(&mut self) {
+    pub(in crate::shell) fn scan(&mut self) {
         let home = self.home.get_or_insert_with(Home::of_this_computer);
         let found = agents::detect(&home.dirs);
         self.problem = None;
@@ -194,7 +194,7 @@ pub(crate) enum Offer {
 }
 
 pub(crate) fn agent_offer(s: &mut State, now: f64, tx: &mut rune::Tx) -> bool {
-    if !s.ui.ai { return false; }
+    if !crate::ai_switch::on(s) { return false; }
     let Some(offer) = &s.receipt.offer else { return false };
     if s.agent_bar.open || s.agent_bar.sent || s.first_run.is_some() || s.engine.is_none() {
         s.receipt.offer = None;
@@ -246,6 +246,13 @@ pub(crate) fn onboarding_preview(s: &State, width: f32) -> Option<rune::El> {
 }
 
 pub fn toggle(s: &mut State) {
+    if s.tour_agent_intro() {
+        s.agent_bar.open = !s.agent_bar.open;
+        return;
+    }
+    if s.tour_closed() {
+        return;
+    }
     if s.agent_bar.open {
         close(s);
         return;
@@ -266,9 +273,31 @@ pub fn toggle(s: &mut State) {
     s.agent_bar.edit.focused = true;
 }
 
+pub(in crate::shell) fn mode_menu_blocked(s: &State) -> Option<&'static str> {
+    line::mode_menu_blocked(s)
+}
+
+pub(in crate::shell) fn probe(s: &mut State) {
+    if !s.agent_bar.open && s.agent_bar.running.is_none() {
+        s.agent_bar.scan();
+    }
+}
+
+pub(in crate::shell) fn show_mode_menu(s: &mut State) {
+    if !s.agent_bar.open {
+        toggle(s);
+    }
+    s.agent_bar.menu = Some(Menu::Mode);
+    s.agent_bar.edit.focused = false;
+}
+
 pub fn close(s: &mut State) {
     s.agent_bar.open = false;
     s.agent_bar.menu = None;
+}
+
+pub(super) fn edits_open(s: &State) -> bool {
+    s.agent_bar.menu == Some(Menu::Edits)
 }
 
 fn toggle_menu(s: &mut State, menu: Menu) {

@@ -106,8 +106,12 @@ fn arcs_interfere(contour: &ShapeLineChain) -> bool {
     spans.iter().enumerate().any(|(index, arc)| segments.iter().any(|segment| arc_hits_segment(arc, segment)) || spans[index + 1..].iter().any(|other| arcs_hit(arc, other)))
 }
 
+pub(super) fn arcs_valid(contour: &ShapeLineChain) -> bool {
+    contour.self_intersecting_with_arcs().is_none() && !arcs_interfere(contour)
+}
+
 fn wire_is_valid(contour: &ShapeLineChain, z: f64, warnings: &mut Vec<String>) -> bool {
-    if contour.self_intersecting_with_arcs().is_none() && !arcs_interfere(contour) {
+    if arcs_valid(contour) {
         return true;
     }
     warnings.push(format!("Wire self-interference check failed\nz: {}; bounding box: {}", format_g(z, 6), format_bbox(contour)));

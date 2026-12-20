@@ -57,7 +57,7 @@ fn reference_text(board: &Board) -> Option<Check> {
     Some(Check::new(Level::Warn, "Reference text", detail))
 }
 
-fn vias_in_pads(board: &Board) -> Option<Check> {
+pub(super) fn via_pad_hits(board: &Board) -> (usize, Vec<String>) {
     let pads: Vec<_> = board
         .footprints
         .iter()
@@ -83,6 +83,11 @@ fn vias_in_pads(board: &Board) -> Option<Check> {
             named.push(format!("{} pad {}", footprint.reference(), pad.number));
         }
     }
+    (count, named)
+}
+
+fn vias_in_pads(board: &Board) -> Option<Check> {
+    let (count, named) = via_pad_hits(board);
     if count == 0 {
         return None;
     }

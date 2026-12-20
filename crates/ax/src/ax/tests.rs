@@ -591,7 +591,7 @@ fn a_search_reply_gives_one_signature_line_per_hit_and_detail_stays_within_its_b
     assert!(nets.as_deref().is_some_and(|line| line.contains(r#"{"pad number": "net name"}"#)), "{placing}");
     let (_, pair) = ask(json!({ "query": "board.route_diff_pair" }));
     let width = pair["results"][0]["args"].as_array().unwrap().iter().filter_map(Value::as_str).find(|line| line.starts_with("width")).map(str::to_owned);
-    assert!(width.as_deref().is_some_and(|line| line.contains(": nm.")), "{pair}");
+    assert!(width.as_deref().is_some_and(|line| line.contains(": nm")), "{pair}");
 }
 
 #[test]

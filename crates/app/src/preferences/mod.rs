@@ -19,6 +19,8 @@ pub(crate) mod pages;
 #[cfg(test)]
 mod common_tests;
 #[cfg(test)]
+mod persist_tests;
+#[cfg(test)]
 mod dialogs_extra_tests;
 #[cfg(test)]
 mod eeschema_tests;
@@ -86,6 +88,8 @@ pub struct Preferences {
     pub can_remove_import: bool,
     pub updates: bool,
     pub updates_before: bool,
+    pub installs: bool,
+    pub installs_before: bool,
     pub stock_models: u64,
     pub stock_absent: usize,
     pub appearance_before: appearance::Choice,
@@ -370,43 +374,34 @@ impl Preferences {
     fn put(&mut self, file: File, path: &'static str, value: Value) {
         match file {
             File::Common => {
-                self.common.doc.set(path, value);
-                self.common.load();
+                self.common.edit(path, value);
             }
             File::Pcbnew => {
-                self.pcbnew.doc.set(path, value);
-                self.pcbnew.load();
+                self.pcbnew.edit(path, value);
             }
             File::Eeschema => {
-                self.eeschema.doc.set(path, value);
-                self.eeschema.load();
+                self.eeschema.edit(path, value);
             }
             File::Viewer3d => {
-                self.viewer3d.doc.set(path, value);
-                self.viewer3d.load();
+                self.viewer3d.edit(path, value);
                 if !self.changed_viewer3d.contains(&path) {
                     self.changed_viewer3d.push(path);
                 }
             }
             File::SymbolEditor => {
-                self.symbol_editor.doc.set(path, value);
-                self.symbol_editor.load();
+                self.symbol_editor.edit(path, value);
             }
             File::Gerbview => {
-                self.gerbview.doc.set(path, value);
-                self.gerbview.load();
+                self.gerbview.edit(path, value);
             }
             File::Kicad => {
-                self.kicad.doc.set(path, value);
-                self.kicad.load();
+                self.kicad.edit(path, value);
             }
             File::FootprintEditor => {
-                self.footprint_editor.doc.set(path, value);
-                self.footprint_editor.load();
+                self.footprint_editor.edit(path, value);
             }
             File::DrawingSheetEditor => {
-                self.pl_editor.doc.set(path, value);
-                self.pl_editor.load();
+                self.pl_editor.edit(path, value);
             }
         }
         self.touched[file as usize] = true;
@@ -447,6 +442,7 @@ impl Preferences {
             Row::Text(_, plugin_status::PATH) | Row::Button(_, pages::Maintenance::BrowsePython | pages::Maintenance::DetectPython) => !self.common.values.api_enable_server,
             Row::Number { path: "input.zoom_speed", .. } => self.number_of(file, "input.zoom_speed_auto") != 0,
             Row::Check(_, "input.zoom_acceleration") => self.habits.steady_zoom,
+            Row::KelvinInstall => !self.updates,
             Row::Number { path: "git.updatInterval", .. } | Row::Check(_, "git.useDefaultAuthor") => self.number_of(file, "git.enableGit") == 0,
             Row::Text(_, "git.authorName" | "git.authorEmail") => self.number_of(file, "git.enableGit") == 0 || self.number_of(file, "git.useDefaultAuthor") != 0,
             _ => false,
@@ -517,13 +513,14 @@ pub(crate) fn not_saved(failure: &str) -> String {
 }
 
 fn save_viewer3d_options(preferences: &Preferences, dir: &std::path::Path) -> Result<(), String> {
-    let mut file = loaded(new_eda_3d_viewer_settings);
+    let mut file = new_eda_3d_viewer_settings();
+    let _ = file.load_from_file(Some(dir));
+    file.store();
     for path in &preferences.changed_viewer3d {
         if let Some(value) = preferences.viewer3d.doc.get_json(path) {
-            file.doc.set(path, value.clone());
+            file.edit(path, value.clone());
         }
     }
-    file.load();
     file.try_save_to_file(Some(dir), false).map(|_| ()).map_err(|error| error.to_string())
 }
 
@@ -605,6 +602,7 @@ impl State {
         self.refresh_theme_files();
         let (adapter, adapters) = adapter::open_state();
         let updates = !session_only() && user_settings_dir().is_some_and(|dir| crate::update_notice::allowed(&dir));
+        let installs = !session_only() && user_settings_dir().is_some_and(|dir| crate::update_notice::installs_by_itself(&dir));
         let mut preferences = Preferences {
             page: 0,
             reveal: false,
@@ -623,6 +621,7 @@ impl State {
             adapter: adapter.clone(),
             adapter_before: adapter,
             updates,
+            installs, installs_before: installs,
             hints_on: self.ui.hints_on,
             can_remove_import: !session_only() && user_settings_dir().is_some_and(|dir| dir.join("carry-over.json").is_file()),
             updates_before: updates,
@@ -767,6 +766,7 @@ impl State {
             }
             Row::PointerHints => preferences.hints_on = !preferences.hints_on,
             Row::KelvinUpdates => preferences.updates = !preferences.updates,
+            Row::KelvinInstall => preferences.installs = !preferences.installs,
             Row::Habit(_, key) => {
                 let on = !preferences.flag(item, file);
                 preferences.habits.set_value(*key, on);
@@ -905,9 +905,9 @@ impl State {
             if preferences.save_adapter(dir).is_err() {
                 self.say(Kind::Info, "Preferences", "The graphics adapter could not be saved to kelvin.json.");
             }
-            if preferences.updates != preferences.updates_before {
-                crate::update_notice::set_answer(dir, preferences.updates);
-            }
+            crate::update_notice::save_choices(dir, (preferences.updates, preferences.updates_before), (preferences.installs, preferences.installs_before));
+            crate::update_notice::remember_choices(&mut self.updates, preferences.updates, preferences.installs);
+            crate::update_notice::stop_if_switched_off(&mut self.updates, dir);
             if self.appearance_choice() != preferences.appearance_before && appearance::save_choice(dir, self.appearance_choice()).is_err() {
                 self.say(Kind::Info, "Preferences", "The appearance could not be saved to kelvin.json.");
             }

@@ -344,6 +344,19 @@ impl Via {
                 *force = element_force;
             }
         }
+        if let Some(hole) = this.hole().filter(|_| self.has_hole()) {
+            let hole_clearance = world.get_clearance(hole, other, false);
+            if hole_clearance >= 0 {
+                for layer in hole.relevant_shape_layers(&other) {
+                    let (Some(other_shape), Some(hole_shape)) = (other.shape(layer), hole.shape(layer)) else { continue };
+                    let mut hole_force = V2::ZERO;
+                    other_shape.collide_mtv(&hole_shape, hole_clearance, Some(&mut hole_force));
+                    if hole_force.squared_euclidean_norm() > force.squared_euclidean_norm() {
+                        *force = hole_force;
+                    }
+                }
+            }
+        }
         *force != V2::ZERO
     }
 

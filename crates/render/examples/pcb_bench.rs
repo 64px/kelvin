@@ -5,7 +5,7 @@ use kelvin_render::pcb::paint::board_outline_loops;
 use kelvin_render::pcb::{footprint_items, BoardScene, Inputs, ItemId, ViewOptions};
 use kelvin_render::{render_timings, Camera, Scene};
 
-const USAGE: &str = "usage: pcb_bench <board.kicad_pcb> [--size WxH] [--frames N] [--zoom F (fit zoom times F, centred)] [--pan PX (camera moves by PX on every other frame; 0 draws a still view)] [--builds N] [--digest out.txt (write the scene digest and skip the GPU)] [--zoom-steps N (a zoom gesture of N frames, then the rest)] [--resize N (a resize of N frames, then the rest)] [--grow (with --resize: the window grows by 6 x 4 px each frame)] [--split (spread a full draw that is over the frame budget over frames)] [--select x0,y0,x1,y1 (mm; the shapes in the box are highlighted and normal on alternate frames)] [--move x0,y0,x1,y1 (mm; the shapes in the box move by 0.1 mm and back on alternate frames)] [--dim (dim the shapes that are not highlighted, as with a selection)] [--keep x0,y0,x1,y1 (mm; the shapes in the box stay highlighted, as an item selected before)] [--trace (print the GPU time of every frame)] [--first (with --select: dimming turns on and off with the selection, as a first selection and a deselection)] [--rebuild REF,dx,dy (mm; move footprint REF and the first track, then delete REF, and compare BoardScene::patched with a whole build: drawn digests and times, no GPU)] [--connect (with --digest: build without connectivity, then repaint the vias and pads whose flashing follows the connectivity marks, as the app's open does)]";
+const USAGE: &str = "usage: pcb_bench <board.kicad_pcb> [--size WxH] [--frames N] [--zoom F (fit zoom times F, centred)] [--track-opacity F (0 to 1)] [--pan PX (camera moves by PX on every other frame; 0 draws a still view)] [--builds N] [--digest out.txt (write the scene digest and skip the GPU)] [--zoom-steps N (a zoom gesture of N frames, then the rest)] [--resize N (a resize of N frames, then the rest)] [--grow (with --resize: the window grows by 6 x 4 px each frame)] [--split (spread a full draw that is over the frame budget over frames)] [--select x0,y0,x1,y1 (mm; the shapes in the box are highlighted and normal on alternate frames)] [--move x0,y0,x1,y1 (mm; the shapes in the box move by 0.1 mm and back on alternate frames)] [--dim (dim the shapes that are not highlighted, as with a selection)] [--keep x0,y0,x1,y1 (mm; the shapes in the box stay highlighted, as an item selected before)] [--trace (print the GPU time of every frame)] [--first (with --select: dimming turns on and off with the selection, as a first selection and a deselection)] [--rebuild REF,dx,dy (mm; move footprint REF and the first track, then delete REF, and compare BoardScene::patched with a whole build: drawn digests and times, no GPU)] [--connect (with --digest: build without connectivity, then repaint the vias and pads whose flashing follows the connectivity marks, as the app's open does)]";
 
 fn mm_box(value: &str) -> (V2, V2) {
     let v: Vec<i32> = value.split(',').map(|s| (s.parse::<f64>().expect("box number") * 1e6).round() as i32).collect();
@@ -116,6 +116,7 @@ fn main() {
     let mut keep: Option<(V2, V2)> = None;
     let mut rebuild: Option<String> = None;
     let mut connect = false;
+    let mut track_opacity = 1.0f64;
     let mut i = 1;
     while i < args.len() {
         let value = args.get(i + 1).cloned().unwrap_or_default();
@@ -126,6 +127,7 @@ fn main() {
             }
             "--frames" => frames = value.parse().expect("--frames N"),
             "--zoom" => zoom = value.parse().expect("--zoom F"),
+            "--track-opacity" => track_opacity = value.parse().expect("--track-opacity F"),
             "--builds" => build_count = value.parse().expect("--builds N"),
             "--digest" => digest_path = Some(value),
             "--pan" => pan = value.parse().expect("--pan PX"),
@@ -181,7 +183,8 @@ fn main() {
     let hi = pts.iter().fold(V2::new(i32::MIN, i32::MIN), |m, p| V2::new(m.x.max(p.x), m.y.max(p.y)));
     let mut camera = Camera::fit(lo, hi, size, 24.0);
     camera.pixels_per_nm *= zoom;
-    let options = ViewOptions::default();
+    let mut options = ViewOptions::default();
+    options.opacity.track = track_opacity;
     if let Some(spec) = rebuild {
         rebuild_bench(&board, &spec, options, camera.pixels_per_nm, build_count.max(1));
         return;

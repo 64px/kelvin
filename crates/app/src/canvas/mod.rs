@@ -10,7 +10,7 @@ use kelvin_render::{Camera, Renderer, Scene, Stager, fit_margin_px};
 use rune::compose::DeviceKey;
 use rune::{Curve, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerButton, Tx, WheelEvent};
 
-pub use auto_pan::auto_pan_vector;
+pub use auto_pan::{auto_pan_vector, edge_hold};
 pub use compositor::{CanvasCompositor, slot_rect};
 pub use wheel::{DragAction, Gesture, NEUTRAL_ZOOM_SPEED, STEP_POINTS, Scroll, ZoomController, modifier_held, steady_factor};
 
@@ -90,6 +90,7 @@ pub struct Canvas {
     coasted_at: f64,
     flight: Option<Flight>,
     fit: Option<(V2, V2, Insets)>,
+    pin: Option<([f64; 2], [f64; 2])>,
     wheel: Option<(f64, bool)>,
     scrolling: Option<bool>,
     zoom_drag: Option<f64>,
@@ -129,6 +130,7 @@ impl Canvas {
             coasted_at: 0.0,
             flight: None,
             fit: None,
+            pin: None,
             wheel: None,
             scrolling: None,
             zoom_drag: None,
@@ -154,6 +156,7 @@ impl Canvas {
 
     pub fn set_viewport(&mut self, viewport: [f64; 2]) {
         self.viewport = viewport;
+        self.recentre();
         if viewport[0] > 0.0
             && let Some((min, max, insets)) = self.fit.take() {
             self.jump_to(self.framing(min, max, insets));
@@ -168,6 +171,13 @@ impl Canvas {
         [
             self.center[0] + self.mirror_x() * (point[0] - self.viewport[0] / 2.0) / self.points_per_nm,
             self.center[1] + (point[1] - self.viewport[1] / 2.0) / self.points_per_nm,
+        ]
+    }
+
+    pub fn screen_at(&self, world: [f64; 2]) -> [f64; 2] {
+        [
+            self.viewport[0] / 2.0 + self.mirror_x() * (world[0] - self.center[0]) * self.points_per_nm,
+            self.viewport[1] / 2.0 + (world[1] - self.center[1]) * self.points_per_nm,
         ]
     }
 
@@ -186,9 +196,25 @@ impl Canvas {
         ]
     }
 
+    pub fn pin_to(&mut self, world: [f64; 2], at: [f64; 2], points_per_nm: f64) {
+        self.jump_to((self.center, points_per_nm));
+        self.pin = Some((world, at));
+        self.recentre();
+    }
+
+    pub fn pinned(&self) -> bool {
+        self.pin.is_some()
+    }
+
+    fn recentre(&mut self) {
+        let Some((world, at)) = self.pin else { return };
+        self.center = [world[0] - self.mirror_x() * (at[0] - self.viewport[0] / 2.0) / self.points_per_nm, world[1] - (at[1] - self.viewport[1] / 2.0) / self.points_per_nm];
+    }
+
     pub fn jump_to(&mut self, (center, points_per_nm): ([f64; 2], f64)) {
         self.scrolling = None;
         self.fit = None;
+        self.pin = None;
         self.flight = None;
         self.velocity = [0.0; 2];
         self.center = center;
@@ -213,6 +239,7 @@ impl Canvas {
     pub fn fly_to(&mut self, (center, points_per_nm): ([f64; 2], f64), curve: Curve) {
         self.scrolling = None;
         self.fit = None;
+        self.pin = None;
         if !self.smooth {
             self.jump_to((center, points_per_nm));
             return;
@@ -236,6 +263,7 @@ impl Canvas {
     pub fn zoom_about(&mut self, point: [f64; 2], factor: f64) {
         self.fitted = false;
         self.fit = None;
+        self.pin = None;
         self.halt();
         self.flight = None;
         let fixed = self.world_at(point);
@@ -303,6 +331,7 @@ impl Canvas {
     pub fn pan_by(&mut self, dx: f64, dy: f64) {
         self.fitted = false;
         self.fit = None;
+        self.pin = None;
         self.halt();
         self.flight = None;
         self.center = [self.center[0] - self.mirror_x() * dx / self.points_per_nm, self.center[1] - dy / self.points_per_nm];
@@ -313,6 +342,7 @@ impl Canvas {
             Phase::Down => {
                 self.fitted = false;
                 self.fit = None;
+                self.pin = None;
                 self.flight = None;
                 self.zoom_drag = Some(1.0);
             }
@@ -331,6 +361,7 @@ impl Canvas {
             Phase::Down => {
                 self.fitted = false;
                 self.fit = None;
+                self.pin = None;
                 self.flight = None;
                 self.grab = Some(self.center);
                 self.velocity = [0.0; 2];
@@ -360,8 +391,7 @@ impl Canvas {
 
     pub fn step(&mut self, clock: f64) -> bool {
         let flying = self.fly(clock);
-        let panning = self.auto_pan_step(clock);
-        self.coast(clock) || flying || panning
+        self.coast(clock) || flying
     }
 
     fn fly(&mut self, clock: f64) -> bool {
@@ -481,3 +511,5 @@ pub fn slot_scrolling<S: 'static>(index: usize, access: fn(&mut S) -> &mut [Canv
 
 #[cfg(test)]
 mod physics_tests;
+#[cfg(test)]
+mod auto_pan_tests;

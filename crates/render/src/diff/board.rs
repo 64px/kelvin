@@ -101,6 +101,7 @@ impl<'a> Index<'a> {
             footprint_tints: &[],
             world_per_pixel: 0.0,
             net_labels: std::sync::Arc::new(HashSet::new()),
+            translucent_tracks: false,
         };
         let mut painter = Painter::new(&state);
         let mut out = Vec::new();

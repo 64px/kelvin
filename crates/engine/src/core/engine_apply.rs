@@ -55,14 +55,14 @@ impl Engine {
                         .or_else(|| (member == item.as_ref().uuid()).then(|| item.as_ref()))
                 };
                 let Some(extremes) = commit::board_item_extremes(board, item.as_ref(), &lookup) else { continue };
-                if !extremes.outside() {
+                if !extremes.beyond_range_without_stroke(item.as_ref()) {
                     continue;
                 }
-                let replaced = self
-                    .design
-                    .locate(DocId::Board, item.as_ref().uuid())
-                    .and_then(|slot| commit::board_item_extremes(board, self.design.board_ref(slot), &lookup));
-                if replaced.is_some_and(|old| old.outside()) {
+                let replaced = self.design.locate(DocId::Board, item.as_ref().uuid()).and_then(|slot| {
+                    let old = self.design.board_ref(slot);
+                    commit::board_item_extremes(board, old, &lookup).map(|extremes| (extremes, old))
+                });
+                if replaced.is_some_and(|(old, old_item)| old.beyond_range_without_stroke(old_item)) {
                     continue;
                 }
                 return Err(BatchError {
@@ -223,6 +223,8 @@ impl Engine {
     pub fn query(&self, name: &str, args: &Value) -> Result<Value, CommandError> {
         crate::frame_guard::touch("query", || name.to_owned());
         let def = find_query(name).ok_or_else(|| CommandError::UnknownCommand(name.to_string()))?;
+        super::schematic_only::query(self.design(), name)?;
+        super::board_required::query(self.design(), name)?;
         let mut value = (def.run)(self, &Args::parse(def.args, args)?)?;
         if let Some(key) = super::queries::page_rows(name)
             && let (Some(offset), Some(total), Some(rows)) = (value["offset"].as_u64(), value["total"].as_u64(), value[key].as_array())
@@ -464,7 +466,7 @@ pub(super) fn run_calls(commit: &mut Commit, calls: &[Call], stop: &dyn Fn() -> 
                     } else {
                         Args::parse(def.args, &call.args)
                     };
-                    let ran = parsed.and_then(|args| (def.run)(commit, &args));
+                    let ran = super::schematic_only::command(commit.design(), def.name).and_then(|()| super::board_required::command(commit.design(), def.name, &call.args)).and_then(|()| parsed).and_then(|args| (def.run)(commit, &args));
                     debug_assert!(commit.staged_files() == staged || def.effects.contains(&Effect::StagesFiles), "{} stages files and does not declare Effect::StagesFiles", def.name);
                     ran
                 }

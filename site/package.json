@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "manual": "node scripts/manual.mjs",
+    "build": "node scripts/manual.mjs && tsc --noEmit && vite build",
     "preview": "vite preview",
     "bake": "python3 bake/scenes.py",
     "shots": "node scripts/shot-sizes.mjs",
     "measured": "node scripts/measured.mjs",
-    "test": "node --test scripts/measured.test.mjs",
+    "test": "node --test scripts/measured.test.mjs scripts/manual.test.mjs",
     "indexnow": "node scripts/indexnow.mjs"
   },
   "dependencies": {
@@ -19,6 +20,7 @@
     "gsap": "^3.15.1"
   },
   "devDependencies": {
+    "marked": "^18.4.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
   }

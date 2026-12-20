@@ -241,6 +241,7 @@ const ARGS: &[(&str, &str)] = &[
     ("board.autoroute_accept", r#"{run_id, mode: "all"}"#),
     ("board.cleanup_graphics", "{delete_redundant: true, dry_run: true}"),
     ("board.cleanup_tracks_and_vias", "{dangling_tracks: true, dangling_vias: true, dry_run: true}"),
+    ("board.optimize_tracks", r#"{nets: ["SDA", "SCL"], effort: "medium"}"#),
     ("board.delete_items", "{tracks: true}"),
     ("board.edit_table", "{id, row_lines: true}"),
     ("board.edit_barcode", "{id, text}"),

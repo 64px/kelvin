@@ -369,3 +369,33 @@ fn a_tab_switch_while_the_router_works_gives_the_route_back_first() {
     assert!(!s.engine.as_ref().unwrap().route_lent());
     assert!(route(&mut s).is_none_or(|r| !r.routing), "the switch ended the route");
 }
+
+#[test]
+fn leaving_the_tour_does_not_wait_for_a_router_thread_that_is_still_working() {
+    let mut s = State::blank();
+    s.ui.window_size = [1440.0, 900.0];
+    s.install(crate::shell::open::open(Path::new(crate::test_ref::pic_project()), s.look(), None).unwrap());
+    let origin = s.doc.project.clone();
+    woken(&mut s);
+    s.begin_tour().expect("the practice board opens");
+    s.set_view(crate::shell::View::Board);
+    s.run_drc();
+    s.wait_for_check();
+    let waker = s.waker.clone().unwrap();
+    static RELEASED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    s.tools.router = Some(Worker::spawn_with(waker, |loan, name, args| {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !RELEASED.load(std::sync::atomic::Ordering::Acquire) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        loan.run(name, args);
+    }));
+    let pad = s.tour_reference_pads()[0];
+    crate::shell::tools::route_from_pad(&mut s, pad);
+    assert!(s.engine.as_ref().unwrap().route_lent(), "the start is away on the router thread");
+    let started = Instant::now();
+    s.leave_tour();
+    assert!(started.elapsed() < Duration::from_millis(1000), "leaving took {:?}", started.elapsed());
+    assert!(s.tour.is_none() && s.doc.project == origin, "the original project is back at once");
+    RELEASED.store(true, std::sync::atomic::Ordering::Release);
+}

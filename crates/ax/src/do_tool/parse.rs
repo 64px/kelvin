@@ -25,7 +25,7 @@ pub(super) struct Request {
     pub(super) exports: Vec<Value>,
 }
 
-const TAKES: [&str; 25] = ["setup", "code", "plan", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "from", "stop", "discard", "why", "expected_rules", "deliver", "select", "snapshot", "drop_copper", "replace_missing", "look"];
+const TAKES: [&str; 26] = ["setup", "code", "dsl", "plan", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "from", "stop", "discard", "why", "expected_rules", "deliver", "select", "snapshot", "drop_copper", "replace_missing", "look"];
 
 pub const WHY_MAX: usize = 80;
 
@@ -72,7 +72,7 @@ fn kept_request(given: &Map<String, Value>) -> Result<Request, String> {
     if !kept_id(id) {
         return Err(format!("do: no job {id} here; a job is polled on the server that ran it"));
     }
-    let extra: Vec<&str> = ["setup", "code", "plan", "plugin", "undo", "checkpoint", "save", "stop", "discard", "drop_copper", "replace_missing", "key", "why", "deliver", "expected_rules", "accept", "look", "preview"].into_iter().filter(|name| given.get(*name).is_some_and(|value| !value.is_null())).collect();
+    let extra: Vec<&str> = ["setup", "code", "dsl", "plan", "plugin", "undo", "checkpoint", "save", "stop", "discard", "drop_copper", "replace_missing", "key", "why", "deliver", "expected_rules", "accept", "look", "preview"].into_iter().filter(|name| given.get(*name).is_some_and(|value| !value.is_null())).collect();
     if !extra.is_empty() {
         return Err(format!("do: job {id} reads a kept result; give job with optional from and select, not {}", extra.join(", ")));
     }
@@ -133,7 +133,7 @@ fn parse_request(args: &Value, create: bool) -> Result<Request, String> {
     }
     let (preview, save) = (flag(given, "preview")?, flag(given, "save")?);
     super::saving::validate(args, create, preview, save)?;
-    let mut named: Vec<&str> = TAKES[..5].iter().copied().filter(|key| given.get(*key).is_some_and(|value| !value.is_null())).collect();
+    let mut named: Vec<&str> = TAKES[..6].iter().copied().filter(|key| given.get(*key).is_some_and(|value| !value.is_null())).collect();
     let exporting = matches!(named.as_slice(), ["setup" | "code", "plan"])
         || named == ["plan"] && save && args["plan"].as_array().is_some_and(|steps| !steps.is_empty() && steps.iter().all(|step| step["command"] == crate::cli::bounded::NAME));
     if !exporting && named.contains(&"plan") && args["expected_rules"].is_string() {
@@ -146,7 +146,7 @@ fn parse_request(args: &Value, create: bool) -> Result<Request, String> {
         return Err("Nothing ran. To repair the current draft, omit undo and send the edit. To undo a previous edit, send do {undo:\"undo\"} alone after checking which step it will reverse.".into());
     }
     if named.len() > 1 || (!create && named.is_empty() && !save && args["deliver"].is_null() && !given.get("checkpoint").is_some_and(|name| !name.is_null())) {
-        return Err(format!("do takes one of code, plan, setup, plugin or undo{}; got {}. {}", if save { "" } else { ", or save alone" }, if named.is_empty() { "none".to_owned() } else { named.join(" and ") }, if exporting { "job.run exports ride with code or setup only with save: true." } else { "Example: do {code: \"return kelvin.find({kind: 'part', ref: 'R1'})\"}" }));
+        return Err(format!("do takes one of code, dsl, plan, setup, plugin or undo{}; got {}. {}", if save { "" } else { ", or save alone" }, if named.is_empty() { "none".to_owned() } else { named.join(" and ") }, if exporting { "job.run exports ride with code or setup only with save: true." } else { "Example: do {code: \"return kelvin.find({kind: 'part', ref: 'R1'})\"}" }));
     }
     let action = match named.first().copied() {
         None => None,
@@ -160,6 +160,7 @@ fn parse_request(args: &Value, create: bool) -> Result<Request, String> {
             Some(Action::Setup)
         }
         Some("code") => Some(Action::Code(given["code"].as_str().ok_or("do: code is the text of a function body")?.to_owned())),
+        Some("dsl") => Some(Action::Code(super::dsl::compile(given["dsl"].as_str().ok_or("do: dsl is text, one statement per line")?)?)),
         Some("plan") => Some(Action::Plan(given["plan"].as_array().filter(|plan| !plan.is_empty() && plan.iter().all(Value::is_object)).ok_or("do: plan is a list of {command, args}, at least one")?.clone())),
         Some("plugin") => Some(Action::Plugin(given["plugin"].as_object().ok_or("do: plugin is an object such as {action: \"list\"}")?.clone())),
         _ => Some(Action::Undo(match given["undo"].as_str() {

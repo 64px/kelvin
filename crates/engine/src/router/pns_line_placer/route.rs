@@ -5,10 +5,11 @@ use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::V2;
 
 use super::super::pns_algo_base::AlgoCtx;
-use super::super::pns_item::{ItemRef, ANY_T, SOLID_T};
+use super::super::pns_item::{ItemId, ItemRef, ANY_T, SOLID_T};
 use super::super::pns_line::Line;
 use super::super::pns_node::{CollisionSearchOptions, World};
-use super::super::pns_optimizer::{Optimizer, FANOUT_CLEANUP, MERGE_SEGMENTS, SMART_PADS};
+use super::super::pns_optimizer::{Optimizer, FANOUT_CLEANUP, MERGE_SEGMENTS, ORTHO_PAD_EXITS, SMART_PADS};
+use super::super::pns_pad_entry::{applies_to, ExitRequest};
 use super::super::pns_routing_settings::{PnsMode, PnsOptimizationEffort, RoutingSettings};
 use super::super::pns_shove::{ShoveStatus, SHP_SHOVE};
 use super::super::pns_walkaround::{WalkPolicy, Walkaround, WalkaroundStatus};
@@ -334,6 +335,11 @@ impl LinePlacer {
 
                 *via_ok = self.build_initial_line(ctx, walk_p, &mut l1, mode, round == 0);
 
+                if settings.orthogonal_pad_entry && !l1.ends_with_via() {
+                    let exit_pad = if self.tail.point_count() > 0 { None } else { self.ortho_exit_pad(ctx.world) };
+                    self.apply_orthogonal_pad_entry(ctx.world, settings, &mut l1, exit_pad, true);
+                }
+
                 let mut init_track = self.tail.clone();
                 init_track.line.append_chain(&l1.line);
                 init_track.line.simplify(0);
@@ -446,8 +452,72 @@ impl LinePlacer {
             && !self.mouse_trail_tracer.is_manually_forced()
         {
             effort |= SMART_PADS;
+
+            if settings.orthogonal_pad_entry {
+                effort |= ORTHO_PAD_EXITS;
+            }
         }
         effort
+    }
+
+    pub(super) fn ortho_exit_pad(&self, world: &World<'_>) -> Option<ItemId> {
+        let id = self.route_start_item?;
+
+        if self.current_start != self.route_start {
+            return None;
+        }
+
+        applies_to(world.try_item(id)?, self.current_layer).then_some(id)
+    }
+
+    fn ortho_entry_pad(&self, world: &World<'_>, line: &Line) -> Option<ItemId> {
+        let id = self.end_item?;
+
+        if self.placing_via || line.point_count() < 2 || line.ends_with_via() {
+            return None;
+        }
+
+        let item = world.try_item(id)?;
+        let layer = line.base.layers.start();
+
+        if item.net() != self.current_net || !applies_to(item, layer) || !item.layers().overlaps_layer(layer) {
+            return None;
+        }
+
+        item.shape(layer)?.collide_point(line.clast_point(), 0, None, None).then_some(id)
+    }
+
+    pub(super) fn apply_orthogonal_pad_entry(
+        &self,
+        world: &World<'_>,
+        settings: &RoutingSettings,
+        line: &mut Line,
+        exit_pad: Option<ItemId>,
+        allow_colliding: bool,
+    ) -> bool {
+        if self.ortho_mode || (settings.free_angle_mode && settings.mode() == PnsMode::MarkObstacles) {
+            return false;
+        }
+
+        if line.point_count() < 2 {
+            return false;
+        }
+
+        let entry_pad = self.ortho_entry_pad(world, line);
+
+        if exit_pad.is_none() && entry_pad.is_none() {
+            return false;
+        }
+
+        let layer = line.base.layers.start();
+        let start = line.cpoint(0);
+        let exit_pad = exit_pad.filter(|id| {
+            let pad = world.item(*id);
+            applies_to(pad, layer) && pad.shape(layer).is_some_and(|shape| shape.collide_point(start, 0, None, None))
+        });
+
+        ExitRequest { world, node: self.current_node, allow_colliding, corner_mode: settings.get_corner_mode() }
+            .enforce(line, exit_pad, entry_pad)
     }
 
     fn rh_walk_only(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2, new_head: &mut Line, new_tail: &mut Line) -> bool {
@@ -627,7 +697,7 @@ impl LinePlacer {
     }
 
     fn optimize_tail_head_transition(&mut self, ctx: &mut AlgoCtx<'_, '_>) -> bool {
-        let mut linetmp = self.trace();
+        let mut linetmp = self.shaped_trace(ctx.world, ctx.settings);
         let node = self.node();
         let corner_mode = ctx.settings.get_corner_mode();
 

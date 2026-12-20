@@ -1,6 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+mod board_only;
+mod schematic_only;
+
 use super::palette::{Target, menubar};
 use super::{State, View};
 

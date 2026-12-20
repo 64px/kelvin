@@ -114,7 +114,7 @@ pub const NET_CLASSES: CommandDef = CommandDef {
                   unchanged it changes nothing. The names track_mm, clearance_mm, via_mm, via_drill_mm, \
                   diff_width_mm and diff_gap_mm of kelvin.rules() are accepted too, in millimetres; two units that \
                   disagree are refused. wire_width and bus_width round to whole mils. The class named Default is \
-                  required once and keeps its colours. An omitted patterns list removes every assignment.",
+                  required once and keeps its colours. An omitted patterns list removes every assignment unless preserve is true.",
     args: &[
         ArgDef::new(
             "classes",
@@ -122,8 +122,8 @@ pub const NET_CLASSES: CommandDef = CommandDef {
             "All classes, as a list of objects: name (required, unique ignoring case); clearance (at most 500000000), track_width, via_diameter, via_drill, microvia_diameter, microvia_drill, diff_pair_width, diff_pair_gap, wire_width, bus_width (integer nm or null); tuning_profile (name); pcb_color, schematic_color (CSS colour text, empty for unset); line_style (0 solid, 1 dashed, 2 dotted, 3 dash-dot, 4 dash-dot-dot, or null). Unknown fields are refused. Example: [{\"name\":\"Default\",\"clearance\":200000},{\"name\":\"Power\",\"track_width\":500000}].",
         )
         .required(),
-        ArgDef::new("preserve", ArgKind::Bool, "true keeps existing priorities, field precision and class order; classes must then include every existing class, and new ones go after them. Default false.").default("false"),
-        ArgDef::new("patterns", ArgKind::Json, "All pattern assignments, as a list of {\"pattern\": net name pattern, \"netclass\": class name}, both required; a bus pattern expands to one per member. Class names are not checked. Omitted or [] removes every assignment. Example: [{\"pattern\":\"/VCC*\",\"netclass\":\"Power\"}].").default("[]"),
+        ArgDef::new("preserve", ArgKind::Bool, "true keeps existing priorities, field precision and class order; a class left out of classes stays as it is, and new ones go after them; omitted patterns stay too. Default false.").default("false"),
+        ArgDef::new("patterns", ArgKind::Json, "All pattern assignments, as a list of {\"pattern\": net name pattern, \"netclass\": class name}, both required; a bus pattern expands to one per member. Class names are not checked. Omitted removes every assignment, or keeps them with preserve; [] removes every assignment. Example: [{\"pattern\":\"/VCC*\",\"netclass\":\"Power\"}]."),
     ],
     kicad_actions: &[],
     run: net_classes::net_classes_set,

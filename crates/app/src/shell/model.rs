@@ -251,6 +251,17 @@ pub enum AgentMode {
     #[default]
     Review,
     ApplyThenReview,
+    TrustedLive,
+}
+
+impl AgentMode {
+    pub fn applies_at_once(self) -> bool {
+        self != AgentMode::Review
+    }
+
+    pub fn saves_unasked(self) -> bool {
+        self == AgentMode::TrustedLive
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Hash, Default)]
@@ -554,6 +565,9 @@ pub fn length_text(nm: i64, units: Units) -> String {
 
 impl State {
     pub fn switch_project(&mut self, path: Option<PathBuf>) {
+        if self.tour.is_some() {
+            return;
+        }
         self.kill_plugin_processes();
         let mut fresh = State::blank();
         super::workspace::hand_app_to(self, &mut fresh);

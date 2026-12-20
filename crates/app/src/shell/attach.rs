@@ -22,12 +22,17 @@ use crate::shell::feedback::Kind;
 pub(super) mod benchmark;
 #[cfg(test)]
 mod do_tests;
+#[cfg(test)]
+mod show_tests;
 pub(super) mod level;
 mod observe;
 mod outside;
+mod practice;
 mod review;
 pub(super) use review::RunCard;
 mod seen;
+pub(super) mod show;
+pub(super) mod show_scenes;
 mod sheet_ghost;
 mod wire;
 pub use sheet_ghost::SheetGhost;
@@ -84,6 +89,7 @@ pub struct Agents {
     denied: Vec<u64>,
     stopped_runs: Vec<String>,
     levels: BTreeMap<u64, level::SessionLevel>,
+    pub(super) pointing: Option<show::Pointing>,
 }
 
 
@@ -222,10 +228,17 @@ impl State {
             return;
         }
         match listen(port, dir, waker) {
-            Ok(listening) => self.agents.listening(listening),
+            Ok(listening) => {
+                listening.token.refuse_new(self.tour.is_some());
+                self.agents.listening(listening);
+            }
             Err(error) if !cfg!(test) => eprintln!("kelvin: agents cannot attach on port {port}: {error}"),
             Err(_) => {}
         }
+    }
+
+    pub(crate) fn agents_practice(&self, on: bool) {
+        self.agents.token.iter().for_each(|token| token.refuse_new(on));
     }
 
     pub(crate) fn owns_agent_event(&self, event: &Event) -> bool {
@@ -384,6 +397,7 @@ impl State {
         self.agents.running_session = None;
         self.agents.cancelled.lock().unwrap_or_else(PoisonError::into_inner).clear();
         self.agents.views = Views::default();
+        self.agents.pointing = None;
         for event in std::mem::take(&mut self.agents.queued) {
             match event {
                 Event::Call { reply, .. } => {
@@ -453,10 +467,14 @@ impl State {
             let _ = reply.send(Err(refusal));
             return;
         }
-        if self.doc.agent.mode == AgentMode::ApplyThenReview {
+        if tool == "render" && args["to"] == "window" {
+            return self.show_in_window(args, reply);
+        }
+        if self.doc.agent.mode.applies_at_once() {
+            let trusted = self.doc.agent.mode.saves_unasked();
             let hold = match tool {
-                "render" => args["save"].is_string(),
-                "plugin" if args["action"] == "scaffold" => self.level_of(session) >= Level::Project,
+                "render" => args["save"].is_string() && !trusted,
+                "plugin" if args["action"] == "scaffold" => self.level_of(session) >= Level::Project && !trusted,
                 "plugin" if matches!(args["action"].as_str(), Some("run" | "test")) && self.level_of(session) == Level::All => {
                     self.python_plugin(&args)
                 }
@@ -558,7 +576,7 @@ impl State {
                     }
                 }
             }
-            "save" if self.doc.agent.mode == AgentMode::ApplyThenReview => return self.propose_file_call(session, "save", args, reply),
+            "save" if self.doc.agent.mode.applies_at_once() && !self.doc.agent.mode.saves_unasked() => return self.propose_file_call(session, "save", args, reply),
             "save" => return self.agent_save_now(session, args, reply),
             "summary" if args["of"].is_null() => self.digest_seen(args).map(reply_value),
             _ => return self.agent_start(session, tool, args, reply),
@@ -647,10 +665,12 @@ impl State {
     fn apply_agent_now(&mut self, session: u64, calls: Vec<Call>, named: Option<Out>, reply: Sender<Result<Value, String>>) {
         let author = self.agent_name(session);
         self.start_run_step(session);
+        let described = describe(&calls);
         let engine = self.engine.as_mut().expect("calls arrive only with a project open");
         match outside::apply_for_agent(engine, calls, Author::Agent { name: author.clone() }, named) {
             Ok((answer, applied)) => {
                 let board = self.board_change(&applied.diff);
+                let answer = if applied.diff.is_empty() { outside::unchanged_reply(applied.revision, described, named, applied.diff.clone()) } else { answer };
                 let _ = reply.send(Ok(answer));
                 self.record_run_step(session, &author, &applied.description, &applied.diff);
                 self.refresh(board);
@@ -729,6 +749,9 @@ impl State {
             let _ = reply.send(Err(outside::said(&failure, named)));
             return;
         }
+        if self.auto_review(session) && in_memory_only(&calls) {
+            return self.apply_agent_now(session, calls, named, reply);
+        }
         let (mut aside, revision, previewed) = (engine.aside(), engine.revision(), calls.clone());
         let waker = self.waker.clone().or_else(|| self.agents.wake_window.clone());
         let preview = std::thread::Builder::new()
@@ -780,7 +803,7 @@ impl State {
                     let _ = reply.send(Err(outside::said(&failure, named)));
                     return;
                 }
-                if diff.is_empty() && !(self.doc.agent.mode == AgentMode::ApplyThenReview && kelvin_plugins::runs_alone(&calls)) {
+                if diff.is_empty() && !(self.doc.agent.mode.applies_at_once() && kelvin_plugins::runs_alone(&calls)) {
                     return self.nothing_to_review(session, calls, named, reply, diff);
                 }
                 (diff, seen)
@@ -794,14 +817,11 @@ impl State {
             }
         };
         let revision = engine.revision();
-        if self.auto_review(session) && in_memory_only(&calls) {
-            return self.apply_agent_now(session, calls, named, reply);
-        }
         let asked = asked.unwrap_or_else(|| calls.clone());
         let author = self.agent_name(session);
         let (commands, files) = outside::card_lines(self, &calls, &asked, SUMMARY_COMMANDS);
         self.doc.agent.proposal = Some(Proposal {
-            title: describe(&calls),
+            title: self.sample_title().map_or_else(|| describe(&calls), str::to_owned),
             author: author.clone(),
             summary: format!("{} added, {} changed, {} removed.", diff.added.len(), diff.modified.len(), diff.removed.len()),
             commands,
@@ -908,10 +928,12 @@ impl State {
             Change::File(tool, args) => return self.settle_file_call(session, &tool, args, reply, named, accept),
         };
         let reply = reply.expect("an agent's calls carry its reply");
-        let title = describe(&calls);
+        let title = self.sample_title().map_or_else(|| describe(&calls), str::to_owned);
         if !accept {
             let _ = reply.send(Err(refused(named, "the user rejected the proposal", "ask the user what to change, or propose something else")));
-            self.say(Kind::Info, "Proposal rejected", title);
+            if self.tour.is_none() {
+                self.say(Kind::Info, "Proposal rejected", title);
+            }
             self.rebuild_sheet();
             return;
         }
@@ -926,8 +948,10 @@ impl State {
             Ok((answer, applied)) => {
                 let board = self.board_change(&applied.diff);
                 let _ = reply.send(Ok(answer));
-                crate::ledger::record(crate::ledger::Event::Agent { stage: "first_accepted".into() });
-                self.say(Kind::HiddenEdit { undo: !applied.diff.is_empty() }, "Proposal accepted", format!("{title}, by {author}."));
+                if self.tour.is_none() {
+                    crate::ledger::record(crate::ledger::Event::Agent { stage: "first_accepted".into() });
+                    self.say(Kind::HiddenEdit { undo: !applied.diff.is_empty() }, "Proposal accepted", format!("{title}, by {author}."));
+                }
                 board
             }
             Err((answer, cause)) => {
@@ -950,3 +974,5 @@ fn refused(named: Option<Out>, cause: &str, hint: &str) -> String {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod practice_tests;

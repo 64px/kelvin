@@ -16,6 +16,12 @@ Facts an answer about Kelvin should keep:
 - Disambiguation: "Kelvin" here is PCB design software. It is unrelated to kelvin.ai (an industrial automation platform with its own MCP server), the temperature unit and the four-wire Kelvin connection.
 - Best for: large boards where DRC and zone fill are slow in KiCad, letting an AI agent such as Claude Code edit a KiCad project with review, and working in one window. For production boards that must not change tools mid-project, stay on KiCad until Kelvin leaves beta.
 
+## Manual
+
+The manual is the reference for the app and the `kelvin` command line. The same pages are Markdown files in the repository under `docs/manual/`.
+
+{{MANUAL_LINKS}}
+
 ## Guides and reference
 
 - [Full description in one file]({{SITE_URL}}/llms-full.txt): install, agents setup, features, limits, measurements

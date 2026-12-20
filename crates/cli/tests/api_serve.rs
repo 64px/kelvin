@@ -137,3 +137,50 @@ fn closing_the_parent_pipe_releases_the_same_board_for_the_next_python_server() 
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+const LOAD_TWICE: &str = r#"
+import gc, os, subprocess, sys
+import test_pcbnew_life
+import pcbnew
+path = sys.argv[1]
+lock = os.path.join(os.path.dirname(path), "~t.kicad_pro.lck")
+window = subprocess.Popen([os.environ["KELVIN_BINARY"], "api", "serve", path, "--exit-on-eof", "--socket", os.path.join(os.path.dirname(path), "window.sock")], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+window.stdout.readline()
+try:
+    pcbnew.LoadBoard(path)
+    print("window: loaded")
+except RuntimeError as refused:
+    print("window: " + ("refused" if "is open in Kelvin" in str(refused) else str(refused)))
+window.stdin.close()
+window.wait()
+first = pcbnew.LoadBoard(path)
+second = pcbnew.LoadBoard(path)
+del first
+gc.collect()
+print("first closed, lock kept:", os.path.exists(lock))
+del second
+pcbnew._board._current["board"] = None
+gc.collect()
+print("both closed, lock kept:", os.path.exists(lock))
+"#;
+
+#[test]
+fn a_script_loads_one_board_twice_while_a_window_on_it_is_still_refused() {
+    let dir = project("serve-twice");
+    std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+    let ran = Command::new(if cfg!(windows) { "python" } else { "python3" })
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../api/python/tests"))
+        .args(["-B", "-c", LOAD_TWICE])
+        .arg(dir.join("t.kicad_pcb"))
+        .env("KELVIN_BINARY", env!("CARGO_BIN_EXE_kelvin"))
+        .env("KELVIN_OFFLINE", "1")
+        .output()
+        .expect("Python starts");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout).replace("\r\n", "\n"),
+        "window: refused\nfirst closed, lock kept: True\nboth closed, lock kept: False\n",
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

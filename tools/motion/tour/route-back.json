@@ -1,0 +1,50 @@
+[
+  {
+    "t": 0.5,
+    "key": "search",
+    "type": "tap"
+  },
+  {
+    "t": 1.4,
+    "key": "tour-try-drc",
+    "type": "tap"
+  },
+  {
+    "t": 2.2,
+    "type": "key",
+    "name": "Enter"
+  },
+  {
+    "t": 4.0,
+    "key": "tour-route-from",
+    "type": "tap"
+  },
+  {
+    "t": 5.0,
+    "x": 840,
+    "y": 367,
+    "type": "move"
+  },
+  {
+    "t": 5.5,
+    "x": 904,
+    "y": 367,
+    "type": "move"
+  },
+  {
+    "t": 6.5,
+    "x": 904,
+    "y": 367,
+    "type": "tap"
+  },
+  {
+    "t": 8.5,
+    "key": "checks-run",
+    "type": "tap"
+  },
+  {
+    "t": 11.0,
+    "key": "tour-back",
+    "type": "tap"
+  }
+]

@@ -835,10 +835,12 @@
     const {closed, polygons} = call("outline");
     if (!closed || polygons.length !== 1) fail("A full-board pour needs one closed outline. Use board.add_zone for a selected region.");
     const zones = find({kind:"zone", fields:["id","net","layers","keepout","teardrop"]});
-    const overlap = zones.filter(z => !z.teardrop && !z.keepout && z.net === net && z.layers.split(" ").some(layer => layers.includes(layer)));
-    if (overlap.length) fail("Existing zones on the requested net and layers. Use board.edit_zone on " + overlap.map(z => z.id).slice(0, 4).join(", "));
+    const reused = zones.filter(z => !z.teardrop && !z.keepout && z.net === net && z.layers.split(" ").some(layer => layers.includes(layer)));
+    const kept = layers.filter(layer => reused.some(z => z.layers.split(" ").includes(layer)));
+    const missing = layers.filter(layer => !kept.includes(layer));
     const change = attempt(() => {
-      const zones = layers.map(layer => {
+      if (reused.length && Object.keys(settings).length) apply("board.edit_zone", {selection: reused.map(z => z.id), ...settings});
+      const added = missing.map(layer => {
         const id = addedId(apply("board.add_zone", {net, layer, points: polygons[0].outline, settings}));
         if (!id) fail("No zone was added on " + layer);
         return {layer, id};
@@ -846,8 +848,9 @@
       const fill = apply("zone.fill", {}).output?.[0];
       if (!Array.isArray(fill?.refused) || fill.refused.length) fail("Zone fill failed. " + (fill?.warnings ?? []).join(" "));
       if (fill.refill_converged !== true) fail("Zone refill did not converge. Check the pour priorities and spacing.");
-      const repair = !["full", "solid", "none"].includes(pad_connection) ? relievePour(net, zones.map(zone => zone.id), settings, layers, bridge, note) : undefined;
-      return {net, zones, refilled:fill.zones, ...repair};
+      const poured = [...reused.map(z => ({layer: z.layers, id: z.id})), ...added];
+      const repair = !["full", "solid", "none"].includes(pad_connection) ? relievePour(net, poured.map(zone => zone.id), settings, layers, bridge, note) : undefined;
+      return {net, zones: poured, added: missing, kept, refilled:fill.zones, ...repair};
     });
     if (!change.ok) throw change.error;
     return change.value;

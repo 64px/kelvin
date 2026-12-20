@@ -14,12 +14,15 @@ mod setup;
 
 type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
+const EDITS_THE_OPEN_DESIGN: Hints = Hints { read_only: false, destructive: false, idempotent: false, open_world: false };
+
 const OPEN: &str = "Design summary (mm). Optional.";
 
-const DO_HEAD: &str = "JS code or plan. ";
-const DO_PATH: &str = "path: project or file. To check Gerbers and drills, return kelvin.fab.check({folder:\"fab\"}). ";
-const DO_ATTACHED: &str = "The app holds the design. The user reviews proposals or the run. Run saves need approval. Stop in the app. ";
-const DO_TAIL: &str = "Checked save. wait: 1–300s, defaults to limit clamped to 45–300. why: 80 chars.";
+const DO_HEAD: &str = "Lays out, places, routes, checks and delivers KiCad boards; use it, not pcbnew scripts or .kicad_pcb edits, which skip DRC, ERC and parity checks. Run JS (code), board lines (dsl) or a plan. ";
+const DO_PATH: &str = "path opens a project or file; create:true makes one. save:true runs the checked save; deliver:{folder} then writes the fab package there. setup: settings patch. To check Gerbers and drills, return kelvin.fab.check({folder:\"fab\"}). ";
+const DO_ATTACHED: &str = "The app holds the design. The user reviews proposals or the run. Run saves need approval. Stop in the app. setup: settings patch. ";
+const DO_DSL: &str = "dsl: one line each or after ;, mm. A whole layout in one call: ";
+const DO_TAIL: &str = ". Also class Power w=0.5 nets=VM,OUT*; width VM w=0.6; ripup VM|all; place U1 at=20,15; track layer=F.Cu w=0.4 x,y x,y; via x,y; lock|unlock U1,J1. undo: undo|redo|all|to:NAME. Also verify drc|erc|both|none, preview, plan, plugin, checkpoint, accept, expected_rules, key, snapshot, job+from+select (page a kept result), wait 1–300s (defaults to limit clamped to 45–300), limit seconds. why: activity, 80 chars.";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     let mut schema = json!({ "type": "object", "properties": properties });
@@ -33,7 +36,7 @@ fn open_schema() -> Value {
     let mut schema = object(
         json!({
             "path": { "type": "string" },
-            "focus": { "type": "string", "description": "One part, pad, net or symbol." },
+            "focus": { "type": "string", "description": "A part, pad, net or symbol." },
             "check": { "type": "boolean" },
             "erc": { "type": "boolean" },
             "discard": { "type": "boolean", "description": "Lose unsaved changes; read files again." },
@@ -48,48 +51,34 @@ fn do_schema(takes_path: bool) -> Value {
     let mut schema = object(
         json!({
             "code": { "type": "string" },
-            "plan": { "type": "array", "items": object(json!({ "command": { "type": "string" }, "args": { "type": "object" } }), &["command"]) },
-            "plugin": { "type": "object", "description": "action list/scaffold/test/run/reload, id, params." },
-            "undo": { "type": "string" },
-            "checkpoint": { "type": "string" },
-            "preview": { "type": "boolean" },
-            "look": { "type": ["boolean","string"] },
-            "verify": { "enum": ["drc", "erc", "both", "none"] },
+            "dsl": { "type": "string" },
             "save": { "type": "boolean" },
-            "expected_rules": { "type": ["string", "array"], "description": "Reviewed rule_id or rule_diff." },
-            "accept": { "type": "array", "items": { "enum": ["rules", "capped", "no_check"] } },
-            "key": { "type": "string" },
-            "limit": { "type": "integer", "minimum": 1, "maximum": 900, "default": do_tool::LIMIT_SECONDS },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 900 },
             "wait": { "type": "integer", "minimum": 1 },
-            "job": { "type": "string" },
-            "snapshot": { "type": "string", "description": "Prior result_id as params.snapshot (historical)." },
-            "from": { "type": "integer" },
-            "select": { "type": ["string", "array"], "items": {"type":"string"}, "minItems": 1, "maxItems": 8, "description": "JSON pointers, e.g. /rows/*/id." },
-            "stop": { "type": "boolean" },
-            "why": { "type": "string", "description": "Activity, up to 80 chars." },
+            "look": { "type": ["boolean", "string"] },
+            "undo": { "type": "string" },
+            "setup": { "type": "object" },
+            "why": { "type": "string" },
         }),
         &[],
     );
-    let settings = if takes_path { "Clean project: kelvin.setup patch." } else { "kelvin.setup patch for app review." };
-    schema["properties"]["setup"] = json!({"type":"object","description":settings});
     if takes_path {
         schema["properties"]["path"] = json!({ "type": "string" });
-        schema["properties"]["deliver"] = json!({ "type": "object", "description": "With save: folder, layout, bom_fields." });
         schema["properties"]["create"] = json!({ "type": "boolean" });
-        schema["properties"]["recover"] = json!({ "enum": ["load", true], "description": "load writes nothing; true also saves" });
+        schema["properties"]["deliver"] = json!({ "type": "object" });
     }
     kelvin_ax::ax::constrain_do(&mut schema);
     schema
 }
 
 fn do_description(attached: bool) -> String {
-    format!("{DO_HEAD}{}{DO_TAIL}", if attached { DO_ATTACHED } else { DO_PATH })
+    format!("{DO_HEAD}{}{DO_DSL}{}{DO_TAIL}", if attached { DO_ATTACHED } else { DO_PATH }, kelvin_ax::do_tool::LAYOUT_EXAMPLE)
 }
 
 fn default_hints(name: &str) -> Hints {
     match name {
         "search" => Hints { read_only: true, destructive: false, idempotent: true, open_world: false },
-        "render" => Hints { read_only: false, destructive: true, idempotent: false, open_world: false },
+        "render" => Hints { read_only: false, destructive: false, idempotent: false, open_world: false },
         _ => Hints::unspecified(),
     }
 }
@@ -97,8 +86,8 @@ fn default_hints(name: &str) -> Hints {
 pub(crate) fn tools() -> Vec<Tool<Session>> {
     let mut kept: Vec<Tool<Session>> = agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| Tool { call: local_call, title: if tool.name == "search" { "Search" } else { "Render" }, hints: default_hints(&tool.name), ..tool }).collect();
     let mut tools = vec![
-        Tool { name: "open".to_owned(), title: "Open", description: OPEN.to_owned(), input_schema: open_schema(), hints: Hints { read_only: false, destructive: true, idempotent: true, open_world: false }, call: open_local },
-        Tool { name: "do".to_owned(), title: "Do", description: do_description(false), input_schema: do_schema(true), hints: Hints::unspecified(), call: do_local },
+        Tool { name: "open".to_owned(), title: "Open", description: OPEN.to_owned(), input_schema: open_schema(), hints: Hints { read_only: false, destructive: false, idempotent: true, open_world: false }, call: open_local },
+        Tool { name: "do".to_owned(), title: "Do", description: do_description(false), input_schema: do_schema(true), hints: EDITS_THE_OPEN_DESIGN, call: do_local },
     ];
     tools.append(&mut kept);
     tools
@@ -109,9 +98,9 @@ pub(crate) fn attached() -> Vec<Tool<Remote>> {
     kelvin_ax::ax::constrain_open(&mut attach_open);
     let mut tools = vec![
         Tool { name: "open".to_owned(), title: "Open", description: "Current design, selection and view. Use focus for a part, pad, net or symbol. Add check for violations.".to_owned(), input_schema: attach_open, hints: Hints { read_only: true, destructive: false, idempotent: true, open_world: false }, call: open_remote },
-        Tool { name: "do".to_owned(), title: "Do", description: do_description(true), input_schema: do_schema(false), hints: Hints::unspecified(), call: do_remote },
+        Tool { name: "do".to_owned(), title: "Do", description: do_description(true), input_schema: do_schema(false), hints: EDITS_THE_OPEN_DESIGN, call: do_remote },
     ];
-    tools.extend(agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| { let hints = default_hints(&tool.name); let title = if tool.name == "search" { "Search" } else { "Render" }; Tool { description: format!("{}{}", tool.description, crate::session::attached_note(&tool.name)), name: tool.name, title, input_schema: tool.input_schema, hints, call: forward_do } }));
+    tools.extend(agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| { let hints = default_hints(&tool.name); let title = if tool.name == "search" { "Search" } else { "Render" }; let mut input_schema = tool.input_schema; if tool.name == "render" { kelvin_ax::ax::constrain_render(&mut input_schema); } Tool { description: format!("{}{}", tool.description, crate::session::attached_note(&tool.name)), name: tool.name, title, input_schema, hints, call: forward_do } }));
     tools
 }
 
@@ -897,13 +886,19 @@ mod tests {
         let property_names = |schema: &Value| -> Vec<String> { schema["inputSchema"]["properties"].as_object().map(|props| props.keys().cloned().collect()).unwrap_or_default() };
         let local = super::tools().into_iter().find(|tool| tool.name == "do").unwrap();
         let local_keys = property_names(&crate::mcp::list_entry(&local));
-        for key in ["code", "plan", "plugin", "undo", "path", "create", "recover", "save", "preview", "verify", "accept", "wait", "limit", "job", "stop", "drop_copper", "replace_missing", "from", "select"] {
+        for key in ["code", "dsl", "path", "create", "save", "look", "undo", "setup", "deliver", "why"] {
             assert!(local_keys.iter().any(|held| held == key), "the local do schema has no {key}");
         }
         let attached = super::attached().into_iter().find(|tool| tool.name == "do").unwrap();
         let attached_keys = property_names(&crate::mcp::list_entry(&attached));
-        for key in ["code", "plan", "plugin", "undo", "save", "preview", "verify", "accept", "wait", "limit", "job", "from", "select"] {
+        for key in ["code", "dsl", "save", "look", "undo", "setup", "why"] {
             assert!(attached_keys.iter().any(|held| held == key), "the attached do schema has no {key}");
+        }
+        for (description, keys) in [(&local.description, &local_keys), (&attached.description, &attached_keys)] {
+            for key in ["plan", "plugin", "preview", "verify", "accept", "expected_rules", "wait", "limit", "job", "from", "select", "snapshot", "key", "checkpoint"] {
+                assert!(description.contains(key) || keys.iter().any(|held| held == key), "the do text never names {key}");
+            }
+            assert!(description.contains("pcbnew") && description.contains("delivers"), "the do text does not steer a cold agent to Kelvin: {description}");
         }
         assert!(!local_keys.iter().any(|k| k == "discard"));
         assert!(!attached_keys.iter().any(|k| matches!(k.as_str(), "stop" | "discard" | "drop_copper" | "replace_missing")));

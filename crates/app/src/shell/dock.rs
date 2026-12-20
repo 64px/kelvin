@@ -1,5 +1,5 @@
 mod viewport;
-pub(super) use viewport::Offset;
+pub(super) use viewport::Offset; pub(crate) use viewport::keeping_still;
 
 use std::path::Path;
 
@@ -295,6 +295,18 @@ fn min_canvas_w(s: &State) -> f32 {
 
 pub fn resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
     resolve(layout_of(s), window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s))
+}
+
+pub(crate) fn free_with_checks(s: &State, window: [f32; 2], checks: bool) -> [f32; 2] {
+    let rail = rail_of(s);
+    let mut layout = *layout_of(s);
+    layout.checks = checks;
+    let mut content = content_of(s, s.ui.view);
+    if matches!(s.ui.view, View::Board | View::Schematic) {
+        content[1] = matches!(s.opening, Opening::Ready) && checks;
+    }
+    let r = resolve(&layout, window, rail, want_of(s), content, !s.ui.panels, min_canvas_w(s));
+    [(window[0] - r.sidebar - r.inspector).max(0.0), (window[1] - super::frame::BAR_H - r.dock - rail).max(0.0)]
 }
 
 pub(super) fn board_resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
@@ -713,10 +725,10 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
                         .child(header_row(s, "Layers", Action::ToggleDesignBlocks))
                         .child(col().grow(1.0).min_h(96.0).min_w(0.0).child(blocks))
                 } else {
-                    let room = (inspector::navigator_room(s, content_h) - space::CONTROL - 3.0 * space::ROW_H).max(space::ROW_H * 3.0);
+                    let (room, foot) = layers_panel::split(s, inspector::navigator_room(s, content_h));
                     col().grow(1.0).min_h(0.0).min_w(0.0)
                         .child(col().grow(1.0).min_h(96.0).min_w(0.0).child(layers_panel::view(s, room)))
-                        .child(layers_panel::foot(s))
+                        .child(layers_panel::foot(s, foot))
                 }
             }
             View::Schematic => crate::shell::chrome::scrolled(col().key("sidebar-scroll").grow(1.0).min_h(0.0).min_w(0.0)).child(schematic_stack(s, width, inspector::navigator_room(s, content_h))),

@@ -26,7 +26,7 @@ pub(super) struct Facts {
 
 fn facts(s: &State) -> Facts {
     Facts {
-        ai: s.ui.ai,
+        ai: crate::ai_switch::on(s),
         first_run: s.first_run.is_some(),
         proposal: s.doc.agent.proposal.is_some(),
         open: s.agent_bar.open,
@@ -54,5 +54,18 @@ pub(super) fn line_of(f: Facts) -> Line {
 }
 
 pub(super) fn of(s: &State) -> Line {
+    if s.reviewing_sample() { return Line::Review; }
+    if s.tour_agent_intro() && s.agent_bar.open { return Line::Ask; }
     line_of(facts(s))
+}
+
+pub(super) fn mode_menu_blocked(s: &State) -> Option<&'static str> {
+    match line_of(Facts { open: true, ..facts(s) }) {
+        Line::Ask => None,
+        Line::Review => Some("Finish reviewing the agent's edits first."),
+        Line::Working => Some("Wait for the agent to finish its run."),
+        Line::NoAgent => Some("No agent is connected."),
+        Line::NoProject | Line::Opening => Some("Open a project first."),
+        Line::Off => Some("AI is off. Turn it on first."),
+    }
 }

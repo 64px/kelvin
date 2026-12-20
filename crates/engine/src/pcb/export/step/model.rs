@@ -51,6 +51,7 @@ pub struct Instance {
     pub key: String,
     pub matrix: super::component::Affine,
     pub parts: Rc<Vec<Part>>,
+    pub exact: Option<Rc<super::exact::ExactModel>>,
 }
 
 pub struct Body {

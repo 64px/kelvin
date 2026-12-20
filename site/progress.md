@@ -268,3 +268,25 @@ The owner asked for the guide pages to meet the homepage's standard.
 ## Analytics (2026-12-18)
 
 Cookieless PostHog, project 827910. `public/analytics.js` turns on click autocapture for links and buttons, heatmaps, dead clicks, exceptions and web vitals, and sends `download_clicked` (file, version, platform, location) and `outbound_click`. `src/ui/seen.ts` sends `section_viewed` for homepage sections and docs headings; the docs send `docs_copied` and `docs_tab`. No cookies, no storage, no consent banner. Dashboards, alerts and definitions are described in `aeo/posthog-setup.md`.
+
+## Runtime lag on integrated GPUs (2026-12-18)
+
+Reported on Windows 11 (Acer Aspire A315-24PT, Ryzen 5 7520U, Radeon 610M 2-CU iGPU, 1080p @ 125% scaling = 1536×864, DPR 1.25).
+
+Root causes measured in headless Chrome at 1536×864 @ 1.25 DPR (HW Metal, 4× CPU throttle, and SwiftShader software GL):
+- **Fragment shader ran full copper/glow/FBM math on 84–95.5% empty ceramic pixels** (`shader.ts`): 87 `hash()` calls (four 4-octave FBMs), 17 texture fetches (including the 8-tap `glowHeat` loop even on cold slabs), and ~25 transcendentals per pixel before `mix(ceramic, copper, 0.0)`.
+- **WebGL2 → 2D canvas `drawImage` blit dominated frame time** (`engine.ts`): copying a 1920×1536 WebGL2 framebuffer onto an alpha 2D canvas added 2.55 ms/draw on M4 Pro (5× the shader draw itself) and 55 ms on SwiftShader, across every visible section at full section height (including off-screen pixels) plus all ~150 frames of `#intro`.
+- **Scroll downscaling (`MOVING_PX = 1.2`) did almost nothing at 1.0×/1.25× DPR** (`1.2 / 1.25 = 0.96`), leaving Windows 1080p laptops rendering ~92–100% of full pixels while scrolling.
+- **Synchronous texture upload stalls** (`engine.ts`, `index.ts`): `intro` and `hero` both ran `load(now = true)` together (12 huge textures back-to-back = 133 ms freeze on M4 Pro, 283 ms under 4× CPU throttle); lazy `texImage2D(R8)` uploads blocked 17–18 ms each under 4× CPU throttle, causing 24 dropped scroll frames; `tim.png` used `RGB8` (`UNPACK_ALIGNMENT = 1`, 4× slower than `RGBA8`).
+- **Wasted redraws and layout thrashing** (`index.ts`, `thermo.ts`, `pin.ts`): 3,249 `getBoundingClientRect()` calls per scroll; `#views` redrew 60 fps while pinned; `speed` overwrote unchanged `.textContent` every tick; `watchSections` rewrote `aria-current` every scroll frame; `#intro` leaked its 2D canvas after finishing; desktop `reach = 6` parked and re-uploaded top slabs on scrolling back up.
+
+Fixes:
+- `src/slab/shader.ts`: precomputed 128×128 seamless `uNoise` texture (4-octave FBM + value noise), structured early-skip on empty ceramic and cold copper, CPU-computed `uFlags` (`timedHot`, `railHot`, constant `uLod`) gating `uSdf`/`uTim`/`glowHeat` and precomputed 8-direction offsets, steel early-exit. Shader-only cost on 1920×1536 dropped 0.43 → 0.05–0.07 ms on M4 Pro (6–8.6× faster).
+- `src/slab/engine.ts`: direct WebGL2 rendering inside `#intro` (0 blits during intro, 1 snapshot on fade-out, DOM node and canvas removed on dispose); `{ alpha: false }` opaque 2D canvases; visible-viewport slice scissoring + partial `drawImage` after initial full draw; `RGBA8` for `tim.png` and `LINEAR_MIPMAP_NEAREST` for linear maps; 384-row `texSubImage2D` strip uploads in idle queue (visible-first priority) and yielded half-height uploads for `intro` (`now = true`); `MOVING_PX` replaced with `min(0.75, 1.15 / k)`.
+- `src/slab/index.ts`, `src/ui/thermo.ts`, `src/ui/pin.ts`: `hero` loads via idle queue while `#intro` plays; desktop `reach` raised to 14; batched `syncRect()` once per scroll tick (0 `getBoundingClientRect` on pointer/idle); skip scroll redraws when `rect.top` didn't move (pinned `#views`); faster rail cooling cutoff (`tau = 0.28s`, cutoff `0.015`, gated on `railHot`); tighter pointer linger (`500 ms`); adaptive GPU frame-budget controller (`tier 0/1/2`) scaling active motion (`1.0 / 0.72 / 0.52`) and pacing non-essential scroll/pointer redraws only when frame times exceed 24/42 ms, snapping back to crisp 1.0 at rest; cached DOM mutations in `speed`, `memory`, `agents`, `thermo`, and `pin`.
+
+Matched before → after at 1536×864 @ 1.25 DPR:
+- **HW (M4 Pro)**: intro 56.8 → 60.0 fps (max frame 133.4 → 16.8 ms, 0/0/0 jank; blits 159 → 35); scroll 60.0 fps, total MPix 1,232 → 440 (2.8× less), `gbcr` 3,249 → 1,480; pointer `gbcr` 329 → 0. Retina (1440×900 @ 2×): 59.5–60.0 fps across all phases.
+- **4× CPU throttle**: intro 48.8 → 54.8 fps (max 283.4 → 66.7 ms); scroll 55.3 → 58.4 fps, p95 33.3 → 16.8 ms, jank >18/34/50 ms 24/5/1 → 8/2/0; pointer re-uploads 3 → 0.
+- **SwiftShader (software GL proxy for weak GPU)**: scroll 3.4 → 17.1 fps (5.0×), p50 283.4 → 16.8 ms (16.9×), total MPix 1,035 → 129 (8.0× less); post-scroll 6.6 → 42.9 fps (6.5×); pointer 5.6 → 35.3 fps (6.3×), p50 183.3 → 16.7 ms.
+- Visual parity checked across 13 desktop/mobile captures (`d-hero` mean diff 0.83/255, `d-speed` 0.86/255, `d-palette` 0.73/255); E2E verified intro handoff, all 6 pinned views tabs, palette demo, reduced motion, and `?nointro` with 0 console errors; `pnpm build` and 5/5 tests pass.

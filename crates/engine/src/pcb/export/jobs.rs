@@ -122,7 +122,8 @@ pub fn full_output_path(base: &JobBase) -> PathBuf {
 }
 
 pub fn ensure_path_exists(path: &Path, path_to_file: bool) -> bool {
-    let dir = if path_to_file { path.parent().unwrap_or(Path::new("")) } else { path };
+    let names_a_folder = path.as_os_str().to_string_lossy().ends_with(std::path::is_separator);
+    let dir = if path_to_file && !names_a_folder { path.parent().unwrap_or(Path::new("")) } else { path };
     dir.as_os_str().is_empty() || fs::create_dir_all(dir).is_ok()
 }
 

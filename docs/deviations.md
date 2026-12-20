@@ -452,11 +452,24 @@ The owner lanes complete this table (source lines, the name of each proof) in th
 - Reason class: loses or corrupts work.
 - KiCad source: `common/local_history.cpp` (`HeadNewerThanLastSave`, line 1374), `kicad/kicad_manager_frame.cpp` (lines 987 to 1013).
 - KiCad does: offers the head of the local history whenever it is newer than every `Last_Save_*` tag, also when there is no tag at all, and makes Restore the default. It never looks at the files on disk. A history whose saves were never tagged (Kelvin 0.1 wrote such histories) or files that changed since (another program, `git pull`) are replaced by older ones on Enter.
-- Kelvin does: `LocalHistory::recovery_offer` (`crates/engine/src/vcs/recovery_offer.rs`) offers only when a commit before the head carries a save mark, the head holds something that the files do not have, and not every file of that unsaved work was written over after the auto-save. Written over means that its bytes are no longer those that were on disk when the auto-save was made, which each auto-save records in `kelvin-disk-under-autosave` in the history folder (`<project>/.history`, or under the user's settings folder when the history is kept there); where there is no record for the head, the work is offered. No file time takes part in either decision. When restoring would also replace a file whose bytes are neither those of the auto-save nor those of the last marked save, the dialog names the files and both times, and Keep Current Files is the default. The `.kicad_prl` file, which holds only view state, is never named as changed. A file that was on disk as the project opened and is gone counts as such a file too, and the dialog says that it was deleted; the dialog names every such file. KiCad's history never drops a deleted file and KiCad's restore writes all of them again. Kelvin's recovery leaves alone each file that was not on disk as the project opened and of which the auto-save holds the same contents as the last marked save: it is neither named nor written, so an old deletion or rename stays and does not move the default. The commit keeps it, and the restore from the history list writes it, as KiCad does. Each auto-save records the files that the project opened with; where there is no record for the head, every file counts as opened. The schematics and boards of the open project are written to the history store as the project opened them (memory holds only their ids), and the first history commit of a session, from an auto-save or a save, marks those contents as saved. Every other file of the project folder, also a document of another project in it, is marked as it is on disk at that commit, so a change to it between the open and that commit counts as saved. A held document that a recorded save has written since, and that this session did not edit, is marked as that save left it. A save records the schematics and boards that it wrote; the others keep their last saved bytes. Every save marks the history with what it wrote in the project folder. A save of only the project file, the rules file, a library table or a library of the project is a project save, and the edits that it did not write are auto-saved again after it. A save from the editor also notes each file that it writes, and the hash of its contents, in `kelvin-save-journal` in the history folder, and removes the note after its history commit. When a crash or an error stops a save, the files on disk that match the note from its start are the session's own: they are not named as changed, and a restore leaves alone each of them of which the auto-save holds nothing newer than what it held when the save started.
+- Kelvin does: `LocalHistory::recovery_offer` (`crates/engine/src/vcs/recovery_offer.rs`) offers only when a commit before the head carries a save mark, the head holds something that the files do not have, and not every file of that unsaved work was written over after the auto-save. Written over means that its bytes are no longer those that were on disk when the auto-save was made, which each auto-save records in `kelvin-disk-under-autosave` in the history folder (`<project>/.history`, or under the user's settings folder when the history is kept there); where there is no record for the head, the work is offered. No file time takes part in either decision; the time that the dialog names as the last save of the project files is the newest write of a project file that the session did not write itself, is not view state and is not later than the auto-save, else the time of the last marked save. When restoring would also replace a file whose bytes are neither those of the auto-save nor those of the last marked save, the dialog names the files and both times, and Keep Current Files is the default. The `.kicad_prl` file, which holds only view state, is never named as changed. A file that was on disk as the project opened and is gone counts as such a file too, and the dialog says that it was deleted; the dialog names every such file. KiCad's history never drops a deleted file and KiCad's restore writes all of them again. Kelvin's recovery leaves alone each file that was not on disk as the project opened and of which the auto-save holds the same contents as the last marked save: it is neither named nor written, so an old deletion or rename stays and does not move the default. The commit keeps it, and the restore from the history list writes it, as KiCad does. Each auto-save records the files that the project opened with; where there is no record for the head, every file counts as opened. The schematics and boards of the open project are written to the history store as the project opened them (memory holds only their ids), and the first history commit of a session, from an auto-save or a save, marks those contents as saved. Every other file of the project folder, also a document of another project in it, is marked as it is on disk at that commit, so a change to it between the open and that commit counts as saved. A held document that a recorded save has written since, and that this session did not edit, is marked as that save left it. A save records the schematics and boards that it wrote; the others keep their last saved bytes. Every save marks the history with what it wrote in the project folder. A save of only the project file, the rules file, a library table or a library of the project is a project save, and the edits that it did not write are auto-saved again after it. A save from the editor also notes each file that it writes, and the hash of its contents, in `kelvin-save-journal` in the history folder, and removes the note after its history commit. When a crash or an error stops a save, the files on disk that match the note from its start are the session's own: they are not named as changed, and a restore leaves alone each of them of which the auto-save holds nothing newer than what it held when the save started.
 - Why: the default answer of KiCad's dialog replaced newer saved files with older auto-saved ones.
 - Test: `autosave::tests::a_history_of_version_01_that_never_marked_a_save_is_not_offered_over_the_work_saved_since`, `autosave::tests::a_crash_between_the_writes_of_a_save_keeps_what_was_written_and_offers_the_rest`, the tests beside them, and `shell::attach::tests::a_save_by_an_agent_is_a_saved_state_and_not_a_change_from_outside`.
 - Outputs: no design file differs. The history folder holds `kelvin-disk-under-autosave`, during a save `kelvin-save-journal`, and in its store the documents as opened. The local history holds a commit "Saved files" where the files or the documents as opened differed from its head. A save commit holds the last saved contents of each document that the save did not write, and a save that wrote no schematic and no board is a "Project Save" commit.
 - Decided: 2026-12-04, the v0.2 ship brief and its critic.
+
+### Auto-saved files default to Keep Current
+
+- Lane: 0.2.1 autosave
+- Reason class: loses or corrupts work.
+- KiCad source: `common/eda_base_frame.cpp` (`doAutoSaveRecovery`, the "Restore Auto-saved" prompt), and the Backplane fork's PR 53 (`kicad/kicad_manager_frame.cpp`, `common/local_history.cpp` `HeadNewerThanProjectFiles`).
+- KiCad does: makes Restore the default button of the prompt for auto-save files that are newer than the saved files, so one Enter replaces the project files. For the local history it offers the head whenever it is newer than the last save tag, without looking at the files on disk.
+- Kelvin does: `check_autosave_files` (`crates/app/src/autosave.rs`) makes Keep Current the default, and Restore Auto-saved stays a button. `LocalHistory::checked_recovery_offer` (`crates/engine/src/vcs/recovery_offer.rs`) never names a last-save time that is later than the auto-save or that comes from the `.kicad_prl` view state, so the plain dialog cannot say that an older auto-save is newer than the saved files; a project file whose bytes changed after the auto-save keeps the warning form with Keep Current Files as default, and a file whose time alone moved (a sync, a `git pull` of the same bytes) does not hide the work. The plain dialog (nothing changed since) keeps Restore as default, because Restore there keeps a copy of the current files in the local history and replaces no file that changed after the auto-save.
+- Why: Enter must never overwrite files that are newer than the copy. Backplane's report: headless saves never reach the history, so every later open offered a stale auto-save. Kelvin does not hide the offer on file times as the fork does: a sync tool that only touches times would then hide real unsaved work (pinned by `files_whose_times_alone_moved_after_the_autosave_still_leave_the_work_offered`).
+- Cost: after a crash, Enter on the auto-saved files dialog keeps the saved files, and the user presses Restore to recover.
+- Test: `enter_on_the_auto_saved_files_dialog_keeps_the_current_files` (`crates/app/src/autosave/tests.rs`), `a_project_file_that_only_moved_in_time_after_the_autosave_stays_offered_without_a_later_saved_time`, `a_view_state_file_rewritten_at_close_does_not_date_the_last_save_of_the_project_files` and `an_autosave_is_offered_after_a_crash_and_with_a_warning_after_a_save_outside_but_not_when_the_files_match_it` (`crates/engine/src/vcs/tests_history.rs`).
+- Outputs: no file format, number or order differs.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
 
 ### The update check of Kelvin has its own switch
 
@@ -469,6 +482,18 @@ The owner lanes complete this table (source lines, the name of each proof) in th
 - Test: `update_notice::tests::no_request_goes_out_before_the_question_of_the_first_run_is_answered_with_yes`, `preferences::program_tests::the_kelvin_update_check_is_kelvins_own_switch_and_never_the_setting_of_kicad`.
 - Outputs: `kicad.json` and `kicad_common.json` keep their values for these keys.
 - Decided: 2026-12-04, the v0.2 ship brief and its critic.
+
+### Kelvin installs its own updates
+
+- Lane: updater (0.2.1)
+- Reason class: cannot exist outside KiCad's own program (KiCad leaves updating to its installers and to the package managers of each system; Kelvin ships archives, with no installer).
+- KiCad source: `common/dialogs/dialog_update_check.cpp`, `common/update_manager.cpp` (the check reads the version list and opens the download page; nothing is downloaded or installed).
+- KiCad does: shows that a newer version exists and opens its download page.
+- Kelvin does: when `update.enabled` is on, it also downloads the package of this platform in the background (8 MiB `Range` requests, resumed after a failure, HTTPS to GitHub's download hosts only, at every redirect, at most 2 GiB) and checks that `SHA256SUMS` carries a valid Ed25519 signature (`SHA256SUMS.sig`) of the update key compiled into Kelvin, that the package matches its line and says it is the release's version, and unpacks it. On Windows and Linux an install is a folder of versions (`app-<version>`) behind a small launcher; the new version is unpacked into its own folder, moved into place with one rename, and started by the launcher under watch (a desktop start that wrote its window mark and ended without drawing its first frame, or that crashed, is marked bad and the one before it runs; a start that is not a desktop start, one that is handed to a copy that is already open, and one that cannot be started are not judged). Nothing of a running version is replaced, and an old version is deleted only after a newer one opened, when no copy of it runs (it is moved to its own `retired-<id>` folder under the exclusive presence lock, checked against its file list there, and deleted only when nothing differs, otherwise put back). On macOS the helper copies the verified image beside the bundle, checks the signature and team of the staged bundle, and exchanges the two bundles with one atomic exchange while no Kelvin process of any user is open; the old bundle moves to `~/Library/Application Support/Kelvin/previous` and stays until the next update, which deletes it only when `codesign --verify --deep --strict` still passes on it. Nothing starts the old one again by itself on macOS (the Sparkle model). "Restart now" goes through the normal quit path (unsaved changes in any tab get the usual save prompt, and Cancel stops the update; an edit made after a tab was answered asks again) and installs the release that was on the card when the button was pressed; a plain quit also installs when the install switch is on or the user pressed "Download update", and never on a forced shutdown while any tab holds unsaved work that was not saved or discarded. A settings file that cannot be read is no consent, and a withdrawn consent is honoured at once even when the setting could not be written. The details, the folder layout and the limits are in `docs/release/updates.md`.
+- Why: the owner's order of 2026-12-18, "make sure that there is auto updates, not just checks".
+- Test: `update::tests::*`, `update::side::tests::*`, `update::bundle::tests::*`, `update::fetch::tests::*`, `update::swap::tests::*`, `update::journal::tests::*`, `update::unpack::tests::*`, `update::target::tests::*`, `kelvin-launcher` (`layout`, `launch`), `update_notice::tests::*`, the interactive `desktop_ack` test of `kelvin-app`, `shell::leaving::tests::*`, `shell::workspace::recheck_tests::*`, `shell::launch::tests::*`; end to end in `docs/progress/021-updater.md`.
+- Outputs: no design file differs. Kelvin writes under `state/` inside its install folder (Windows and Linux), under `~/Library/Caches/kelvin/updates/`, `~/Library/Application Support/Kelvin/previous` and two hidden files and folders beside the bundle (macOS), and nothing in a project.
+- Decided: 2026-12-18, the owner; the layout of 2026-12-19, the orchestrator.
 
 ### A history restore refuses a lock file of another user
 
@@ -1096,6 +1121,44 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Kelvin keeps its existing exclusive `.history/.repo.lock` marker open on Windows. Windows removes it when the last handle closes, including at process exit. A second writer cannot open or delete the active marker. A pre-existing marker still follows the existing stale-lock policy. Other platforms are unchanged.
 - This covers recovery of an interrupted agent job, which runs outside KiCad. Project files, snapshots and generated outputs are unchanged. The regression is `an_interrupted_checkpoint_releases_the_history_lock_on_process_exit`. The MCP workflow also kills a live route, refuses a generic save and loads the draft into memory without writing the board.
 
+## Lane 021-attach-live (0.2.1): the attached agent loop
+
+### An attached edit that leaves only the board unsaved runs no ERC
+
+- Lane: 021-attach-live
+- Reason class: none of the three; the owner's order of 2026-12-18 for 0.2.1, to make the live attach loop faster than KiCad's.
+- KiCad source: none. The `do` tool and its `verify` block are Kelvin features with no KiCad counterpart.
+- KiCad does: nothing, because the feature does not exist in KiCad.
+- Kelvin does: a `do` call whose `verify` is the default or `"both"` runs DRC and also ERC. When the unsaved files are only `.kicad_pcb` or `.kicad_dru` files, and the call does not save, the ERC is not run, and the reply has no `erc` block (`only_the_board_is_unsaved` in `crates/ax/src/do_tool.rs`; the attach side asks the app for no ERC checks in `Observations::erc_follows`, `crates/cli/src/session/remote.rs`). A `save`, `verify: "erc"`, and any edit that leaves a schematic or project file unsaved run ERC as before.
+- Why: an ERC reads the schematic and the project, which such an edit did not change, so its result is the one of the last check; running it twice (saved and live) cost about 0.6 s of each call on `pic_programmer`.
+- Test: `an_edit_that_leaves_only_the_board_unsaved_runs_no_erc_and_one_that_touches_the_schematic_does` (`crates/ax/src/do_tool/feedback.rs`), `contract_an_edit_that_leaves_only_the_board_unsaved_asks_for_no_erc` (`crates/cli/src/session/remote.rs`).
+- Outputs: no file Kelvin writes differs. The DRC block and its delta equal those of a full check (the numbers are in `docs/progress/021-attach-live.md`). Only the `erc` block of the reply is absent for these edits.
+- Decided: owner's order of 2026-12-18, "we'll do AS MANY IMPROVEMENTS AS POSSIBLE".
+
+### A third agent mode, Trusted, applies and saves without asking
+
+- Lane: 021-attach-live
+- Reason class: none of the three; the owner's order of 2026-12-18 for 0.2.1 ("no approval stall per edit once the user chose to trust the session").
+- KiCad source: none. The agent bar and its modes are Kelvin features.
+- KiCad does: nothing, because the feature does not exist in KiCad.
+- Kelvin does: `AgentMode` has a third value, `TrustedLive` ("Trusted" in the mode menu, `trusted_live` in the saved conversation). It applies edits at once like Auto-apply and, in addition, runs the agent's `save`, `render` with `save`, plugin scaffold and a script's file writes inside the project without a proposal. The version control and project-file writes of an attached agent and the run of a Python plugin stay held, as in Auto-apply. The run card still offers undo of the whole run. Review stays the default and Auto-apply keeps its meaning.
+- Why: Auto-apply still stopped at the first `save`, so a person who had decided to trust the session clicked once per save.
+- Test: `a_trusted_run_saves_without_a_proposal_and_the_person_can_still_undo_it`, `a_trusted_execute_that_writes_a_file_runs_without_a_proposal` (`crates/app/src/shell/attach/tests.rs`).
+- Outputs: no file format differs. The files that a trusted save writes are those of the same save in the other modes.
+- Decided: owner's order of 2026-12-18.
+
+### `render` takes `look: "text"`
+
+- Lane: 021-attach-live
+- Reason class: none of the three; the owner's order of 2026-12-18 for 0.2.1 (text-first inspection).
+- KiCad source: none. The `render` tool is a Kelvin feature.
+- KiCad does: nothing, because the feature does not exist in KiCad.
+- Kelvin does: `render {look: "text"}` answers with text only: the window, the outline, the nearest parts with their boxes and the nets on each side of their pads, and the free rectangles that no part covers (`Ax::spatial`, `crates/engine/src/ax/spatial.rs`). No picture is drawn.
+- Why: a model that reads a picture pays about 300 tokens and 8 to 16 s of rendering for what a few lines of numbers say exactly.
+- Test: `the_text_view_names_the_part_first_and_offers_only_space_that_no_part_covers` (`crates/engine/src/ax/tests/spatial.rs`).
+- Outputs: no file differs; the pictures that other `render` calls draw are unchanged.
+- Decided: owner's order of 2026-12-18.
+
 ## IPC clients
 
 ### An open commit belongs to one connection
@@ -1188,3 +1251,326 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Tests: `two_translated_pairs_created_together_take_the_priorities_of_kicad_by_their_combined_ids`, `a_teardrop_loaded_from_a_file_keeps_its_saved_bytes_when_an_unrelated_drawing_is_added`, `the_teardrop_of_kicads_issue_24649_board_keeps_its_saved_bytes_when_a_dwgs_user_line_is_added`, `teardrops_that_board_delete_items_removed_stay_removed_until_their_owners_change`, `the_net_that_connectivity_gives_a_via_after_the_edit_is_the_net_of_its_teardrop`, `a_move_after_the_global_teardrop_command_in_the_same_batch_is_seen`, `a_teardrop_is_unfilled_by_an_unfill_that_follows_the_move_of_its_via_in_the_same_batch`, `custom_rules_that_are_not_saved_yet_decide_the_edge_clearance_of_a_new_teardrop`, `a_keepout_for_tracks_changes_the_fillets_of_a_t_and_leaves_an_ordinary_teardrop_as_kicad_does`, `deleting_the_stem_in_the_batch_that_adds_the_fillets_leaves_no_fillet_behind`, `a_fillet_that_was_moved_off_the_id_of_a_deleted_table_cell_gets_its_own_id_back` (`crates/engine/src/core/pcb_teardrops_tests.rs`); `the_t_junction_fillets_after_random_edit_sequences_are_the_bytes_of_a_full_rebuild` (`crates/engine/src/core/pcb_teardrops_property_tests.rs`: 16 runs of 80 steps with three nets, tracks in four directions, vias, pads, keepouts, edges, locks, fills, unfills, rule changes, target switches and undo; the saved bytes, priorities and fills included, are compared with a full rebuild after every step; only the fill content of the teardrop zones is left out after a fill, an unfill or an undo, because the zone filler and the generator fill a teardrop differently).
 - Outputs: no saved file differs in a token. A file that KiCad wrote keeps its teardrops byte for byte under an edit that KiCad would not touch them for.
 - Limits (not proved): the property test covers the T fillets only; the ordinary update is pinned by hand-checked cases, not by a property. A teardrop that a keepout, an edge or a rule would change stays stale until a fill, Set Teardrops or an edit of its copper, as in KiCad.
+
+## Lane 021-pns-fix (0.2.1): router fixes from the KiCad forks
+
+### Walkaround head: the squared distance to the cursor is 64 bits
+
+- Lane: 021-pns-fix
+- Reason class: none of the three; the owner approved it on 2026-12-18 for 0.2.1 as a port of robbederks/kicad-source#4 (merged there).
+- KiCad source: `pcbnew/router/pns_line.cpp`, `LINE::Walkaround`, the variable `lastDst` and the local `d` inside the `inLast && v_next` branch.
+- KiCad does: keeps the squared distance from a hull vertex to the cursor in an `int`. Above 46 um it overflows, so the test "do the vertices still come closer to the cursor" compares leftover bits. For some cursor positions over an obstacle the walk goes round the whole hull and the head is cut back to the first hull corner, so the track blinks.
+- Kelvin does: the same walk with `last_dst` and `d` as `i64` (`crates/engine/src/router/pns_line/walkaround.rs`, `Line::walkaround`).
+- Why: the routed head leaves the cursor and returns on the next move.
+- Test: `walkaround_head_follows_a_cursor_over_the_obstacle_beyond_46_um` (`crates/engine/src/router/tests/pns_fork_fixes.rs`), the sweep of robbederks/kicad-source#4. Without the fix it fails at the cursor y = -182000 nm (routed end x = 10089884, cursor x = 30000000).
+- Outputs: no file format differs. The walkaround path differs only where KiCad's compare overflowed.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### ArcHull: the hull is built from a polyline with the same tolerance it is expanded by
+
+- Lane: 021-pns-fix
+- Reason class: none of the three; the owner approved it on 2026-12-18 for 0.2.1 as a port of robbederks/kicad-source#8 (merged there).
+- KiCad source: `pcbnew/router/pns_utils.cpp`, `ArcHull`.
+- KiCad does: expands the hull by `SHAPE_ARC::DefaultAccuracyForPCB()` (5 um) but converts the arc to a polyline with `ARC_LOW_DEF` (20 um). The polyline cuts up to about 10 um inside the arc, so the hull cuts into the clearance area, a track walked along it still collides, and the walkaround stops short of the cursor or gives up.
+- Kelvin does: the same, with the polyline converted at `default_accuracy_for_pcb()` (`arc_hull` in `crates/engine/src/router/pns_utils.rs`). The hull has up to about 1.8 times as many points.
+- Why: a track routed past an arc stops short with room to spare.
+- Test: `arc_hull_keeps_the_clearance_to_the_arc` (`crates/engine/src/router/tests/pns_fork_fixes.rs`), the hull-to-arc distance check of robbederks/kicad-source#8 over 144 arcs. Without the fix the first arc (radius 0.5 mm, 20 degrees) is 397403 nm from the track centre where 400000 nm is the limit.
+- Outputs: no file format differs. Walkaround paths past arc tracks differ, and no longer undercut the clearance.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### Via pushout: the hole is pushed out with the hole clearance
+
+- Lane: 021-pns-fix
+- Reason class: none of the three; the owner approved it on 2026-12-18 for 0.2.1 as a port of robbederks/kicad-source#9 (open there, not merged).
+- KiCad source: `pcbnew/router/pns_via.cpp`, `VIA::PushoutForce( NODE*, const ITEM*, VECTOR2I& )`.
+- KiCad does: pushes only the copper of the via out of the other item, with the copper clearance. The collision check also looks at the hole, so a via that only its hole makes too close (hole clearance plus hole radius larger than copper clearance plus via radius) finds nothing to push and the drag or the placement stops.
+- Kelvin does: also computes the push of the hole with `get_clearance(hole, other)` when that is not negative, on the layers that are relevant to the hole, and keeps the larger of the two forces (`pushout_force_from` in `crates/engine/src/router/pns_via.rs`).
+- Why: a dragged via sticks and a via placed at the end of a track does not follow the cursor, with free space beside the track.
+- Tests: `dragged_via_slides_along_neighbours_at_hole_clearance` and `placed_via_slides_along_the_track_at_hole_clearance` (`crates/engine/src/router/tests/pns_fork_fixes.rs`), the clearance sets of robbederks/kicad-source#9. Without the fix the drag finds no position at the sets where the hole decides (copper 0.09 mm, hole to copper 0.2 mm).
+- Outputs: no file format differs. A via is pushed out where KiCad left it stuck. A cursor far into the clearance can jump the via to the other side of the track, which KiCad does already when the copper clearance is the larger one.
+
+## Kelvin 0.2.1: router drag
+
+### A walkaround drag that cannot be solved at the cursor stays at the nearest valid point
+
+- Lane: 021-pns-drag, Robbe Derks PR #1 (`robbederks/kicad-source`, "keep dragged track at the nearest valid position in walkaround")
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/router/pns_dragger.cpp`, `DRAGGER::Drag`
+- KiCad does: when walkaround has no solution at the cursor, the preview falls back to the undragged track, while `FixRoute` commits the last position that did solve. The track snaps back on screen and the committed result differs from what was shown.
+- Kelvin does: `Dragger::drag_walkaround_nearest` (`crates/engine/src/router/pns_dragger.rs`) halves the distance between the last reachable point and the cursor up to 8 times, keeps the furthest point that solves and leaves that solution in the drag node, so the preview and the commit agree.
+- Why: the board changes to something other than what the person was shown.
+- Test: `walkaround_drag_stops_at_the_nearest_valid_point_instead_of_snapping_back` (`crates/engine/src/router/tests/drag.rs`).
+- Outputs: no file format, number or order differs; only a drag that KiCad would have shown snapped back is affected.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### A dragged differential pair walks round obstacles on one side, and walked lines keep their own track
+
+- Lane: 021-pns-drag, Robbe Derks PR #6 (`robbederks/kicad-source`, "keep a dragged differential pair together when walking around obstacles")
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/router/pns_multi_dragger.cpp`, `MULTI_DRAGGER::multidragWalkaround` and `tryWalkaround`
+- KiCad does: walks each dragged track round the obstacles on its own with the shortest-way policy, so one track of a pair can pass a via on the left and the other on the right and the pair wraps the via. When the tracks are walked in reverse order, `postWalkLines` is written at the loop index instead of the index of the track that was walked, so the walked lines are stored under the wrong track and the leader segments follow the wrong tracks.
+- Kelvin does: `MultiDragger::multidrag_walkaround` (`crates/engine/src/router/pns_multi_dragger.rs`). For two tracks whose nets are a coupled differential pair it first walks both clockwise and both counter-clockwise, in both orders, counts the vias, pads and track ends that came to lie between the tracks and were not there before, and keeps the result with nothing new in between, then the shortest. If the pair cannot stay together, or the tracks are not a pair, each track takes the shortest way as before. Walked lines are stored under the index of the track that was walked.
+- Why: the pair is torn apart round an obstacle, and a reversed walk reports the leader segment of the other track.
+- Tests: `walkaround_multidrag_keeps_a_diff_pair_on_one_side_of_a_via` and `walkaround_multidrag_reports_the_leader_segments_in_the_order_of_the_drag_distance` (`crates/engine/src/router/tests/drag.rs`).
+- Outputs: no file format, number or order differs; only the geometry of a multi-track walkaround drag of a pair is affected.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### A track end with nothing attached moves with a segment dragged by the multi-drag
+
+- Lane: 021-pns-drag, Robbe Derks PR #5 (`robbederks/kicad-source`, "take a track's loose end along when dragging several tracks")
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/router/pns_line.cpp`, `LINE::DragSegment` and `LINE::dragSegment45`; `pcbnew/router/pns_multi_dragger.cpp`
+- KiCad does: `dragSegment45` keeps the ends of a line in place and adds a 45 degree jog back to the old end point. The multi-drag uses it for ends that are attached to nothing, so a track that ends in the open folds into a hook while the rest of it follows the drag.
+- Kelvin does: `Line::drag_segment` (`crates/engine/src/router/pns_line/drag.rs`) takes `loose_start` and `loose_end`; a loose end moves with the dragged segment, perpendicular to it, and no jog is added. `MultiDragger::start` marks an end loose when it is the end of a single track and nothing else on its layers lies under that point (`is_loose_end`), so a track that ends inside a pad still stays attached. Dragging a single track is unchanged.
+- Why: the drag leaves a hook of copper in the open.
+- Test: `multidrag_takes_a_loose_track_end_along_and_keeps_the_pad_end_attached` (`crates/engine/src/router/tests/drag.rs`).
+- Outputs: no file format, number or order differs.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### Several selected vias are dragged together in walkaround and shove
+
+- Lane: 021-pns-drag, Robbe Derks PR #2 (`robbederks/kicad-source`, "drag several selected vias at once")
+- Reason class: loses or corrupts work (`optimize_and_update_dragged_line` dropped the dragged vias and lines already collected); the rest is an owner-approved feature of the 0.2.1 plan
+- KiCad source: `pcbnew/router/pns_dragger.cpp`, `DRAGGER::startDragVia`, `dragViaMarkObstacles`, `dragViaWalkaround`, `dragShove`, `optimizeAndUpdateDraggedLine`; `pcbnew/router/router_tool.cpp`, `ROUTER_TOOL::CanInlineDrag`
+- KiCad does: drags one via. `CanInlineDrag` refuses a selection of several vias. `optimizeAndUpdateDraggedLine` clears the list of dragged items before it adds the optimized line, so a via or line that was added earlier in the same step is forgotten by the collision check and the preview.
+- Kelvin does: `Dragger` (`crates/engine/src/router/pns_dragger.rs`) keeps `initial_vias` and `dragged_vias`. The via nearest to the cursor leads and the others keep their offsets. Fanout lines between two dragged vias keep their shape, the others are dragged by the corner, walked round obstacles in walkaround and shove, and the shove heads keep one order from step to step. In walkaround and shove the router (`Router::start_dragging_set`) hands a selection of only vias to this dragger after the same checks as before (`MultiDragger::vias_can_move_together`); mark obstacles keeps the rigid group move of 0.2.0. The app accepts a selection of only vias as a drag (`routable`, `crates/app/src/shell/tools/route.rs`). `optimize_and_update_dragged_line` no longer clears the dragged items; its callers do, where KiCad did. In a multi-via drag a fanout line is turned to start at its via by position; `findViaFanoutByHandle` turns it by the index of the dragged segment, which leaves a one-segment track from via A to via B running A to B at both vias, so the track between two dragged vias would have been dragged twice.
+- Why: the selected vias could only be moved rigidly, and in a drag a via or line that was collected earlier in the step was dropped from the check.
+- Tests: `walkaround_and_shove_drag_several_vias_and_their_fanout_together`, `drag_moves_all_selected_vias_and_both_exits_in_either_order_with_one_undo` (`crates/engine/src/core/route_drag_tests.rs`), `only_one_item_plain_tracks_or_only_vias_can_be_dragged_as_can_inline_drag_decides` (`crates/app/src/shell/tools/route/settings_tests.rs`).
+- Outputs: no file format, number or order differs.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+## Lane 021-manual (0.2.1)
+
+### Help and Getting Started open the Kelvin manual
+
+- Lane: 021-manual
+- Reason class: cannot exist outside KiCad (KiCad's pages describe KiCad's menus and keys; Kelvin's keys, tools and agent features are not in them)
+- KiCad source: `common/tool/common_control.cpp`, `COMMON_CONTROL::ShowHelp` and `COMMON_CONTROL::GetInvolved`; `URL_DOCUMENTATION`.
+- KiCad does: Help opens `https://go.kicad.org/docs/<version>/<language>/<editor>/` and Getting Started opens the `getting_started_in_kicad` guide of the same site.
+- Kelvin does: `address` (`crates/app/src/shell/web_help.rs`) opens `https://trykelvin.app/manual/` for Getting Started, and for Help the page of the open view: `board/` for the board, footprint and 3D views, `schematic/` for the schematic and symbol views, `fabrication/` for the Gerber viewer. Get Involved and Donate still open KiCad's pages, and the About dialog keeps its credit to KiCad.
+- Why: the KiCad pages teach KiCad's key bindings and menus, which differ from Kelvin's, and say nothing of the agent bar, the Checks panel or the `kelvin` commands.
+- Test: `help_and_getting_started_open_the_manual_page_of_the_open_editor_and_the_help_menu_runs_them` (`crates/app/src/shell/view_action_tests.rs`).
+- Outputs: no file, number or order. The Help menu entry and its palette command read "Kelvin Manual" instead of "Getting Started with KiCad".
+- Decided: approved by the owner on 2026-12-18 for Kelvin 0.2.1.
+
+### Rotate by Angle on the canvas
+
+- Lane: 0.2.1 `rotate`
+- Reason class: cannot exist outside KiCad
+- KiCad source: `pcbnew/tools/edit_tool.cpp`, `EDIT_TOOL::Rotate`, and `common/tool/actions.cpp` (`rotateCcw` `R`, `rotateCw` `Shift+R`).
+- KiCad does: `R` and `Shift+R` turn the selection by `editing_rotation_angle` (90 degrees). Any other angle needs the properties dialog of each item.
+- Kelvin does: the same for `R` and `Shift+R`. A new command `kelvin.Edit.rotateByAngle` (palette "Rotate by Angle", `Ctrl+R` or `Cmd+R`) opens a one-field angle input under the selection in the board and footprint editors. Typing previews the rotation in an engine draft; `Enter` aborts the draft and runs `board_item.rotate` or `footprint_item.rotate` with the typed angle once, as one undo step; `Esc` aborts the draft. `crates/app/src/shell/tools/rotate_card.rs`.
+- Why: the owner approved arbitrary-angle rotation on 2026-12-18 (issue 5: "how do I rotate a component by 45 degrees?"). `Shift+R` is KiCad's rotate clockwise in the board, footprint and schematic keymaps and the router's mode cycle, so the new command takes the nearest free chord, `Mod+R`.
+- Schematic and symbol editors: not offered. KiCad rotates schematic items in 90 degree steps only, and the command says so.
+- Tests: `enter_turns_the_footprint_by_exactly_the_typed_angle_in_one_undo_step`, `escape_leaves_the_footprint_and_the_history_exactly_as_they_were`, `any_other_engine_command_ends_the_preview_instead_of_failing_busy`, `the_schematic_does_not_offer_an_arbitrary_angle` (`crates/app/src/shell/tools/rotate_card_tests.rs`).
+- Outputs: the saved `.kicad_pcb` differs from KiCad's only by the orientation and position that the typed angle gives. No new token.
+
+### Edge auto-pan is on by default, wider, and keeps running while a gesture holds the pointer at the edge
+
+- Lane: 0.2.1 autopan (issue #7)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `common/view/wx_view_controls.cpp`, `WX_VIEW_CONTROLS::handleAutoPanning` and `onTimer`, and the `input.auto_pan` default of `common/settings/common_settings.cpp`.
+- KiCad does: leaves `input.auto_pan` off, starts the pan in a margin of 2 % of the view, steps the view by a fixed number of points per 20 ms timer tick, stops when the pointer leaves the canvas, and pans while any tool is armed.
+- Kelvin does: `input.auto_pan` defaults to true (`crates/engine/src/settings/common_settings.rs`); the Preferences toggle and the speed setting stay. The zone is 6 % of the shorter side of the canvas, clamped to 32 to 72 points, and the speed rises with the square of the depth from 0 at the inner edge to full at the border, 800 points per second times the speed setting factor (`crates/app/src/canvas/auto_pan.rs`). The view steps from the frame clock. It pans only while a gesture runs: a route with its start placed, a route drag, a move, a drawing with its first point set, a measure, a point drag, a box, lasso or table-cell selection. When the pointer leaves the canvas within two zones of an edge during a gesture, the pointer counts as held on that edge and the view keeps panning at full speed until the pointer returns, the gesture ends, Esc is pressed or the window loses focus. After each step the active tool receives a pointer move at the same screen point, so the route head, the moving items and the box follow the pointer (`crates/app/src/shell/stage.rs`, `crates/app/src/shell/tools/mod.rs`). The box-select corner is anchored in world coordinates while the view pans.
+- Why: KiCad's margin is about 16 points on a 800 point view and the setting is off, so routing to the edge of the view needed a manual pan (issue #7). The head did not follow the pointer while the view moved.
+- Test: `edge_auto_pan_waits_for_a_started_route_and_the_head_stays_under_the_pointer_while_the_view_pans` (`crates/app/src/shell/tools/auto_pan_tests.rs`), the three tests of `crates/app/src/canvas/auto_pan_tests.rs`, and `a_0_2_0_settings_folder_with_auto_pan_off_turns_it_on_once_and_the_users_later_choice_holds` (`crates/app/src/shell/settings_load.rs`).
+- Outputs: no file format, number or order differs. On the first start of 0.2.1 a saved `input.auto_pan: false` is set to true once (`migrate_once`, `crates/app/src/shell/settings_load.rs`), because 0.2.0 saved false as its default; the marker is `migrations.auto_pan_on` in `kelvin.json`, and a later choice of the user holds. The only change in `kicad_common.json` is that value.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### Translucent tracks get a 1 px outline
+
+- Lane: 021-hairline (Kelvin 0.2.1)
+- Reason class: owner's decision for 0.2.1 (a drawing aid that KiCad 10.0.8 does not have; no saved or exported file differs)
+- KiCad source: none. The idea is Robbe Derks's pull request 7 to `robbederks/kicad-source` (`pcbnew/pcb_painter.cpp`, `PCB_TRACK::ViewGetLOD`, `GAL_LAYER_ORDER`).
+- KiCad does: with a track opacity below 100 %, overlapping and joined tracks of one layer blend into one flat shape.
+- Kelvin does: while the track opacity is below 100 %, each straight and arc track also draws a one pixel hairline along both edges and around both ends, in the copper layer's colour at the square root of the track opacity. The hairlines live on a virtual view layer above each copper layer (`track_border_layer_for` in `crates/render/src/pcb/layers.rs`, ids after `LAYER_3D_END`, so no KiCad id moves), follow that copper layer's visibility, and are drawn by `Painter::paint_track` only when `PaintState::translucent_tracks` holds, the tracks are filled (not sketch mode), and the view is neither printing nor plotting. A track under 1 mm wide at the KiCad view scale of 91 dpi (about 3 px) draws none (`track_lod`). Vias, pads, zones and the router's preview have no outline. `BoardScene::set_opacity` repaints the tracks only when the opacity crosses 100 %.
+- Why: overlapping tracks on different layers stay readable at the opacity people use to see through a dense board.
+- Tests: `a_translucent_segment_gets_two_hairline_edges_and_two_hairline_caps_that_hide_under_1_mm_wide_on_screen`, `a_translucent_arc_track_gets_hairline_edges`, `no_border_when_opaque_in_sketch_mode_when_printing_or_when_plotting`, `the_border_is_more_opaque_than_the_track_by_the_square_root_of_the_opacity` and `crossing_full_opacity_adds_and_removes_the_borders_and_equals_a_fresh_build` (`crates/render/src/pcb/track_border_tests.rs`).
+- Outputs: no `.kicad_pcb`, `.kicad_pro` or plot file differs. The plotters, `kelvin pcb export` and the project plate run at full track opacity or with `printing` set, so they draw no outline.
+- Decided: approved by the owner on 2026-12-18 for Kelvin 0.2.1.
+
+## Router in 0.2.1
+
+### Orthogonal pad entry and exit
+
+- Lane: 021 pad-entry
+- Reason class: none of the three; the owner's plan of 2026-12-18 (`docs/plans/2026-12-18-0.2.1.md`, "Orthogonal pad entry is on by default") orders it.
+- KiCad source: `pcbnew/router/pns_line_placer.cpp` (`LINE_PLACER::Trace`, `rhWalkBase`, `rhWalkOnly`, `rhShoveOnly`), `pns_optimizer.cpp` (`OPTIMIZER::smartPadsSingle`), `pns_shove.cpp` (`SHOVE::runOptimizer`), `pns_routing_settings.cpp`. The new code is a port of `pcbnew/router/pns_pad_entry.cpp` and `.h` of the Backplane KiCad fork (pull request 49, commit 82d468cd5cf); KiCad 10.0.8 has no such file.
+- KiCad does: a track that starts at a pad centre or ends on a pad leaves it along the router's own posture, often as a 45 degree line through the pad corner. The smart pad optimizer picks breakouts from a list that includes diagonals.
+- Kelvin does: with the router setting `orthogonal_pad_entry` on, the first segment leaves a start pad, and the last segment enters an end pad, along one of the pad's four own axes (its angle including the footprint rotation), and runs at least one track width past the pad edge before the first 45 or 90 degree bend. The smart pad optimizer uses only those four axis breakouts. In walkaround and shove an exit that would collide is not taken and the line stays as the router made it; in highlight mode the least bad exit is shown. Straight-line ortho mode and free-angle routing in highlight mode are left alone. Once a click has fixed the first segments, the exit is committed and not rebuilt.
+- Default: on, for the interactive router, the route commands of the CLI and the agent tools. The setting is `orthogonal_pad_entry` of `route.set_settings`, the checkbox "Leave and enter pads straight" in Interactive Router Settings, and the palette action "Straight pad exits". The route HUD shows its state.
+- Why: tracks that leave a pad at an angle through its corner are a manufacturing and review problem the owner wants gone by default.
+- Cost: routes that start or end on pads differ from KiCad's router in the first and last segment, and a few more corners can appear near a pad. A route that is the same as KiCad's with the setting off needs `orthogonal_pad_entry` set to false.
+- Outputs: the setting is router session state. It is written to no board, project or settings file, so saved `.kicad_pcb`, `.kicad_sch` and `.kicad_pro` files carry no new token and stay readable by KiCad 10. Only the tracks that the router places differ.
+- Tests: the `pad_entry_*` tests of `crates/engine/src/router/tests/pad_entry.rs`.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+### The pointer is never moved by default: no warp on zoom or move, and no warp from the arrow keys
+
+- Lane: 0.2.1 nowarp
+- Reason class: cannot exist outside KiCad
+- KiCad source: `common/settings/common_settings.cpp` (`input.center_on_zoom` and `input.warp_mouse_on_move`, both true), and `common/tool/common_tools.cpp`, `COMMON_TOOLS::CursorControl`, which warps the system pointer.
+- KiCad does: centres the view and warps the pointer on zoom, warps the pointer to the anchor of a moved item, and moves the system pointer with the arrow keys.
+- Kelvin does: both settings default to false (`crates/engine/src/settings/common_settings.rs`); they stay in Preferences, and a saved value is kept. The arrow keys (`Action::CursorStep`, `crates/app/src/shell/mod.rs`) move Kelvin's own cursor and crosshair and pan the view at the edge, but never warp the system pointer. The two settings are the only remaining routes to a warp (`zoom_by_step` for `input.center_on_zoom`, the footprint drag start for `input.warp_mouse_on_move`).
+- Why: owner decision of 2026-12-18; users asked that no trace of mouse warping remain.
+- Test: `the_arrow_keys_move_kelvins_cursor_and_never_the_system_pointer` (`crates/app/src/shell/view_control_tests.rs`).
+- Outputs: no file output changes. The default written to `kicad_common.json` for `input.center_on_zoom` and `input.warp_mouse_on_move` changes from true to false; `xtask settings-migrate` lists both in `KELVIN_DEFAULTS_IN_DEVIATIONS`. On the first start of 0.2.1 a saved true for either setting is set to false once (`migrate_once`, `crates/app/src/shell/settings_load.rs`, owner decision of 2026-12-19), because 0.2.0 saved true as its default; the marker is `migrations.warp_off` in `kelvin.json`, and a later choice of the user holds.
+- Decided: owner, 2026-12-18.
+
+### An inductor that no coil can fill is refused
+
+- Lane: 021-microwave-guard
+- Reason class: crashes
+- KiCad source: `pcbnew/microwave/microwave_inductor.cpp`, `BuildCornersList_S_Shape` (`for( segm_count = 0; ; segm_count++ )`) and `createInductorBetween`.
+- KiCad does: with the same start and end point, or two points so close that the coil has no width, and a positive length, the loop adds no length at any `segm_count` and never ends; the counter overflows.
+- Kelvin does: `board.add_microwave_inductor` refuses start equal to end with a positive length ("The inductor's start and end are the same point."), and `build_corners_list_s_shape` (`pcb_microwave.rs`) refuses "Requested length too large" when a pass has no segment length and no radius, since no later pass can add length.
+- Why: the exact port panics on the overflow in a debug build and spins forever in a release build.
+- Cost: none for any input where KiCad finishes; the refusal replaces a hang.
+- Test: `an_inductor_whose_pads_cannot_hold_any_coil_is_refused_where_kicad_loops_until_its_counter_overflows` (`crates/engine/src/core/pcb_microwave_tests.rs`).
+- Outputs: no file format, number or order differs.
+- Decided: approved by the orchestrator on 2026-12-18 for Kelvin 0.2.1.
+
+### A dragged edit point keeps the pointer's offset from its handle
+
+- Lane: 021-feedback
+- Reason class: cannot exist outside KiCad's own program
+- KiCad source: `pcbnew/tools/pcb_point_editor.cpp`, `PCB_POINT_EDITOR::setEditedPoint` (`controls->ForceCursorPosition( true, aPoint->GetPosition() )`) and `Main` (the drag).
+- KiCad does: while the pointer is within reach of a handle, the point editor puts KiCad's own cursor exactly on the handle, so the drag starts at the handle's position and the handle follows the cursor from there.
+- Kelvin does: the pointer is the operating system's and stays where it is, up to 12 points from the handle's centre. The handle moves by the distance the pointer travels from the press (`PointEdit::grab`, `point_edit.rs`), snapped as KiCad snaps the cursor.
+- Why: a pointer-to-handle offset would otherwise make the handle jump to the pointer, and to another grid point, on the first move.
+- Cost: none; after the first move the handle sits where KiCad's would for the same pointer travel.
+- Test: `issue_feedback_2_a_zone_corner_pressed_beside_its_handle_moves_by_the_distance_the_pointer_travels` (`crates/app/src/shell/tools/point_edit/drag_tests.rs`).
+- Outputs: no file format, number or order differs.
+- Decided: owner, 2026-12-18 (the 0.2.1 plan), listed in the lane's progress file.
+
+## Lane 021-whatsnew (0.2.1)
+
+### Help has a What's New entry and the editor shows a line after an update
+
+- Lane: 021-whatsnew
+- Reason class: cannot exist outside KiCad's own program (KiCad has no list of what a Kelvin release changed)
+- KiCad source: `eeschema/menubar.cpp`, `pcbnew/menubar_pcb_editor.cpp`, `EDA_BASE_FRAME::AddStandardHelpMenu` (the Help menu: Help, Getting Started, List Hotkeys, Get Involved, Donate, Report Bug, About).
+- KiCad does: the Help menu has those seven entries and the window shows nothing after an update.
+- Kelvin does: the Help menu has an eighth entry, What's new (`kelvin.Shell.whatsNew`, a shell action like About, so it works in every editor and in the project manager, and Search finds it), which opens a card beside the board (the board stays usable) with the list written in `docs/release/whats-new/<version>.toml`. One item opens the agent mode control through a new command, `kelvin.Agent.mode`, that only shows the control. After an update, and not after a fresh install, a downgrade or a second start of the same version, the editor shows one line under the title bar ("Updated to 0.2.1 · 7 new things · See what's new"). It goes when the person starts work. The last version shown is kept in the `whats_new` section of `kelvin.json`, never in a file that KiCad reads.
+- Why: a person who updates needs one place that says what they can now do, without a dialog on the way.
+- Cost: none for files; the line takes 36 points of the canvas height until work begins, and the camera is compensated so the board does not move in the window when the line comes or goes.
+- Test: `help_and_search_find_the_command_in_every_editor_and_the_project_manager`, `the_pad_stays_where_it_was_in_the_window_when_the_line_comes_and_goes` and `the_line_is_owed_after_an_update_and_never_on_a_fresh_install_twice_or_after_a_downgrade` (`crates/app/src/shell/whats_new/tests.rs`).
+- Outputs: no file format, number or order differs. `kelvin.json` gains `{"whats_new": {"seen": "<version>"}}`.
+- Decided: owner, 2026-12-19 (the lane's brief).
+
+### Report Bug becomes Report a problem, with local facts, an agent draft and a filing through gh
+
+- Lane: 021-bugreport
+- Reason class: cannot exist outside KiCad's own program (KiCad's report page belongs to KiCad's tracker and its own log; Kelvin has its own tracker and no KiCad log to attach)
+- KiCad source: `common/tool/common_control.cpp`, `COMMON_CONTROL::ReportBug`, and `common/dialog_about/dialog_about.cpp`.
+- KiCad does: Help > Report Bug opens the new-issue page of KiCad's tracker with the version text in the body.
+- Kelvin does: the menu entry reads "Report a problem" (action id `common.SuiteControl.reportBug` unchanged) and opens a report surface (`crates/app/src/shell/palette/report.rs`). It lists the version (`CARGO_PKG_VERSION`), KiCad compatibility on its own line, system, graphics adapter and recent problems. Kelvin keeps no log file; `feedback.rs` records each refusal and failed save or load as a structured summary (kind, id of the command that ran last, an allowlisted error class, a count, a stable id, the document) and the report lists only that summary. A document is its board file (or, when nothing is saved, a number unique to that open), never its folder, so two boards in one folder keep their drafts, consent and notices apart. The notice text, and any file name, reference or library name in it, joins the report only when "Include my board details" is ticked and only for a problem recorded in the document that the report was opened from. Each problem row can be removed (by its id) and the section can be left out. The home folder shows as `~`, the user name as `<user>`; other users' folders, network paths, other absolute paths (also after `=` or `:`), e-mail addresses, token-like strings and the value after a `password:`-style label are replaced. The board's file name and item counts join only when the box is ticked. With AI on and a detected Claude or Codex in the agent bar (not one from agents.json), a drafting run (`Agent::launch_text`: no MCP server, no tools, no user settings or hooks, no saved session, the prompt on stdin, nothing of Kelvin's environment) writes the title and body from the person's line and the facts as plain text. The sentence naming the recipient and scope sits beside the button, and Return in the line field does not start the run. The facts sent are frozen while the run works. Unticking the box after a draft was written with board details keeps the text but blocks every outgoing route until the person edits it, ticks the box again or drafts again. Other agents (Droid cannot be started without tools) are not offered. The draft is kept in memory per document until it is discarded or filed. Esc goes back one step, stops the running step, or closes. The review step shows the exact payload: for "Open on GitHub" the title and body the address carries (the whole address is capped at 7,000 characters, title included, and a cut is said), and "Copy report" puts the full text on the clipboard and is the only action that writes it. "Review and file" appears only when a real `gh.exe` is found on Windows (shims are skipped) or `gh` elsewhere. Pressing it reads the active account with `gh auth status --hostname github.com --active`, which is shown on the confirm step. After the confirm Kelvin reads the active account again, and if it changed asks for a new confirm; otherwise it runs `gh issue create --repo github.com/hridaya423/kelvin --title <title> --body-file -` without a shell, with the text on stdin. Kelvin never kills gh: after the deadline, or on Stop, it stops waiting and says gh is still running, and Open on GitHub is offered. The returned address must be an issue of that repository. A nonzero exit after the report was handed over, a timeout, a stop or a missing address is an unknown outcome, and "Back to draft" waits until the person opened the issue list in the browser for that attempt. A rejection is shown only when gh's output shows a refusal before sending. When no account can be named, only the browser path is offered.
+- Why: a bug report that carries the facts a maintainer asks for first, and that the person has seen in full before it leaves Kelvin, replaces a bare form. Kelvin never reads a GitHub token and posts nothing without a click.
+- Cost: none for files or numbers; the report surface is new.
+- Test: `palette::report::tests` (`crates/app/src/shell/palette/report/tests.rs`).
+- Outputs: no file format, number or order differs.
+- Decided: owner, 2026-12-19 ("do both" delivery paths).
+
+## Lane 021-apicompare (0.2.1)
+
+### The IPC API refuses a created or replaced board item that leaves the board range of about 1 m
+
+- Lane: 021-apicompare (the guard came with S4a, `docs/plans/2026-12-09-release/S4a-argument-layer-and-coordinate-range.md` step 6; its entry was missing)
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/api/api_handler_pcb.cpp` `handleCreateUpdateItemsInternal`, `common/api/api_utils.cpp` `UnpackVector2` (`VECTOR2I( x_nm, y_nm )`: an `int64` narrowed to `int` with no check), `PCB_TRACK::GetBoundingBox` (the box wraps at `int`).
+- KiCad does: stores the item as it unpacks. KiCad's own geometry works inside `INT_MAX / 2` (about 1.07 m): past it, sums of two coordinates and boxes wrap, so a track or shape lands at another place than the client asked for.
+- Kelvin does: `Engine::apply_typed` (`crates/engine/src/core/engine_apply.rs`) refuses the batch with "the item would leave the board range of about 1 m" when the box of a created item, or of the replacement of an item, leaves `[-INT_MAX / 2, INT_MAX / 2]`, without the half stroke that the box adds to the item's own points, and the item it replaces (same id) did not (`Extremes::beyond_range_without_stroke`, `crates/engine/src/core/commit/range.rs`: the half stroke of a track, a shape and a table is taken off the box). `unpack_distance` and the point unpackers (`crates/api/src/utils.rs`) refuse a single value that does not fit 32 bits.
+- Why: the wrapped item is a silent edit of the user's board at a place nobody asked for.
+- Cost: an item that KiCad itself can hold is not refused. The circle of `issue25089/odb_circle_edge_cases` has its end at `INT_MAX / 2` and the table cells of `issue24525` come back from KiCad's own `PCB_TEXTBOX::Serialize` as rectangles that end at `INT_MAX / 2`; their boxes pass the limit by half a stroke (0.05 mm) and were refused by the first form of the guard, which measured the stroked box (the 8 `api-compare` failures of 2026-12-19 on those two boards).
+- Test: `a_track_past_the_board_range_is_refused_and_one_whose_stroke_reaches_past_the_limit_is_made` and `a_track_beyond_the_32_bit_range_is_refused` (`crates/api/src/tests.rs`), `a_typed_batch_beyond_the_range_is_refused` (`crates/engine/src/core/pcb_range_tests.rs`); the whole-corpus `cargo xtask api-compare` runs both boards.
+- Outputs: no file format, number or order differs for any item that fits.
+- Ruled: 2026-12-19, orchestrator, accepted.
+
+## Lane 021-schonly (0.2.1)
+
+### The app opens a project that has a schematic and no board file on a new empty board
+
+- Lane: 021-schonly (issue #17)
+- Reason class: crashes (Kelvin 0.2.0 closed the window when Board was chosen in such a project)
+- KiCad source: `kicad/kicad_manager_control.cpp` `KICAD_MANAGER_CONTROL::Execute` (the PCB editor is started on the project's `.kicad_pcb` name with `KICTL_CREATE`), `pcbnew/files.cpp` `PCB_EDIT_FRAME::OpenProjectFiles` (a board file that does not exist opens as a new empty board named after the project).
+- KiCad does: creates the empty board when the PCB editor is started, and writes the file on the first save.
+- Kelvin does: `Engine::open_with` (the app's open, `crates/engine/src/core/engine_open.rs`) builds the new board at project open from `project::create::stub_board()`, at `<project>.kicad_pcb`. The project still opens on its schematic. The board is not marked modified, so no file is written until an edit to the board is saved. `Engine::open` (CLI, MCP, tests) is unchanged: a design with no board stays without one. The commands and queries that need a board (`crates/engine/src/core/board_required.rs`) refuse with "the project has no board" when none is loaded, as `schematic_only.rs` does for schematics.
+- Why: the board of such a project could not be shown, and the board queries that the shell runs in the Board view panicked.
+- Cost: the board exists a moment earlier than in KiCad; the in-app agent tools see an empty board where `kelvin do` refuses with "no board".
+- Test: `a_project_with_no_board_file_opens_in_the_app_with_an_empty_board_written_only_after_an_edit_issue_17` and `no_query_or_command_panics_on_a_project_without_a_board_issue_17` (`crates/engine/src/core/board_only_tests.rs`), `board_in_a_project_without_a_board_file_shows_the_projects_empty_board_issue_17` (`crates/app/src/shell/menu_reach_tests/schematic_only.rs`).
+- Outputs: no file format, number or order differs; no `.kicad_pcb` is written unless the user edits the board and saves.
+- Decided: owner, 2026-12-19 (the lane's brief).
+
+## Lane 021-smart-guides-45 (0.2.1)
+
+### Alt during a board move adds 45 degree and two-point guides
+
+- Lane: 021-smart-guides-45
+- Reason class: none of the three; the owner's order of 2026-12-18 for 0.2.1 (smart guides with Alt, the stretch item of i2cjak bp.13.8).
+- KiCad source: `pcbnew/tools/edit_tool.cpp` `EDIT_TOOL::Move` and `common/tool/grid_helper.cpp` `GRID_HELPER::BestSnapAnchor`. KiCad has no alignment guides at all, and the Alt key means nothing during a move.
+- KiCad does: the moved item follows the cursor through the grid and KiCad's own snap anchors and snap lines only.
+- Kelvin does: while Alt is held in a board move or placement, `smart_guides::solve` calls `guides::solve_slanted` (`crates/app/src/canvas/guides.rs`). The item's origin (its centre when it has none) snaps to a line at 45 degrees through the origin or centre of a nearby part or text. Alt and a click on a part pins it; two pins give their midpoint, their perpendicular bisector and their axis. Releasing Alt, the drop, Esc and a tool switch end the pins. Without Alt the code path and its results are those of 0.2.0. A snap that would make two courtyards of one side touch is refused, as for the orthogonal guides. The click that pins does not place the item.
+- Why: placing a part at 45 degrees to its neighbours, or halfway between two connectors, took a ruler and the keyboard.
+- Cost: Alt-click over a part pins it and does not place there; place with Alt released.
+- Test: `holding_alt_puts_the_carried_part_on_a_45_degree_line_of_a_neighbour_and_plain_moves_show_none`, `alt_click_pins_two_parts_and_the_carried_part_lands_on_their_midpoint`, `pins_end_with_alt_the_drop_escape_and_a_tool_switch` (`crates/app/src/shell/tools/smart_guides_tests.rs`) and the pure cases of `crates/app/src/canvas/guides.rs`.
+- Outputs: no file format differs; a saved board holds only the final position.
+- Decided: approved on 2026-12-18 for Kelvin 0.2.1.
+
+## Lane 021-linux-ngspice (0.2.1)
+
+### The Linux package carries ngspice, its code models and the OpenMP runtime
+
+- Lane: 021-linux-ngspice
+- Reason class: cannot exist outside KiCad's own program (KiCad's Linux builds rely on the distribution's `libngspice` and `ngspice` packages; a Kelvin tarball has no package manager behind it)
+- KiCad source: `eeschema/sim/ngspice.cpp` `NGSPICE::init_dll` (it opens the system `libngspice`) and the `spinit` file that the distribution installs.
+- KiCad does: loads `libngspice.so` from the system library path and takes the XSPICE code models (`*.cm`) from the folder that the distribution's `spinit` names.
+- Kelvin does: the Linux package holds `libngspice.so.0` and `libgomp.so.1` in the program folder and the code models in `lib/ngspice` of the version folder (the Windows layout). `Ngspice::locate` finds the bundled library before any system path, `KELVIN_NGSPICE` still wins, and `load_bundled_openmp` (`crates/engine/src/sim/simulator/ngspice.rs`) opens the bundled `libgomp.so.1` first when it sits beside the library, because a minimal Ubuntu has none. The package is built from the Ubuntu 22.04 packages `libngspice0`, `ngspice` and `libgomp1` (`tools/release/linux.sh`, `--ngspice-from`). `package-check` runs `.tran`, `.op` and an XSPICE digital circuit (the up-down counter demo) on every OS and has no Linux exemption.
+- Why: a clean machine without `libngspice` could not run any simulation, and the README told the user to install it.
+- Cost: the package grows by about 7.5 MB for the library, 0.45 MB for the code models and 0.13 MB for libgomp. The bundled ngspice is version 36 (Ubuntu 22.04), older than the 47 that the macOS package carries; a user who wants another build sets `KELVIN_NGSPICE`.
+- Test: `contract_the_package_takes_ngspice_from_the_named_folder_before_the_install_and_finds_its_code_models` (`xtask/src/package.rs`), and the `package-check` gate on the extracted Linux tarball in a container with no system ngspice.
+- Outputs: no saved file or computed number differs; simulation results come from the ngspice that runs.
+- Decided: owner, 2026-12-19 (the lane's addendum).
+
+## Lane 021-diff-and-step (0.2.1)
+
+### STEP export builds its circles and cylinders from the polygon of each shape, not from the shape's own geometry
+
+- Lane: 021-diff-and-step (`crates/engine/src/pcb/export/step/prism.rs`, `step_writer.rs`)
+- Reason class: cannot exist outside KiCad's own program (the user decided on 2026-11-24 that Kelvin does not link OpenCascade; also see the entry on `UTILS_STEP_MODEL` above)
+- KiCad source: `pcbnew/exporters/step/step_pcb_model.cpp` `STEP_PCB_MODEL::MakeShapes` (each contour goes through `approximateLineChainWithArcs`, every arc becomes a `GC_MakeArcOfCircle` edge, and `BRepPrimAPI_MakePrism` makes a cylindrical face of it), `AddHole` (`BRepPrimAPI_MakeCylinder` of the drill radius), `BRepAlgoAPI_Cut` for the board body.
+- KiCad does: builds the board body, copper, pads, vias and holes as OpenCascade solids. A drill is a cylinder of exactly the drill radius cut out of the body.
+- Kelvin does: a solid is a prism of integer polygons (the cuts of the body and the barrels are polygons made with `transform_circle_to_polygon` and `transform_oval_to_polygon`). Before 0.2.1 the writer wrote one plane face for each polygon edge, so every hole and arc was a ring of wall quads (pic_programmer: 4,713 plane faces and 14,133 line edges for the board body alone). Now `prism_faces(solid, origin, true)` runs the ported `approximate_line_chain_with_arcs` on each closed contour of the final polygons, keeps the arcs that pass the ported wire check (`arcs_valid`), and `step_writer` writes each arc as an `EDGE_CURVE` on a `CIRCLE` and each wall over an arc as one `CYLINDRICAL_SURFACE` face. A circle is the circle through the first, the middle and the last point of the arc, so its end points lie on it exactly. A full circle (a drill) is one edge from its first point to itself. The radius of a recovered drill is the radius of the polygon's points, which `ErrorLoc::Inside` puts on the drill circle: it differs from the drill radius by the rounding of the points to 1 nm. Parts that the heuristic does not take for arcs (contours of fewer than four points, turns of 30 degrees or more between long segments, runs under 10 degrees) stay plane faces, as in KiCad. A countersink cone stays a stack of short cylinders (`cuts.rs`, forced by the prism model). Component models: see the entry of lane 021-issue24 below (since issue #24 a STEP model's own entities are copied; before, every model was written as triangles).
+- Why: Kelvin's STEP had no analytic geometry at all; a CAD user could not select or dimension a hole or an arc, and the board body of pic_programmer took 133,231 STEP entities against 8,039 now.
+- Cost: the arcs come from a heuristic on polygons. On layered exports of large boards the export takes about 1.7 times as long (debug build: pic_programmer `step-layers` 23.5 s to 39.6 s, complex_hierarchy 40.0 s to 70.7 s). Planar faces differ in count from KiCad's where KiCad's OpenCascade fuses coplanar neighbours (ecc83-pp_v2 26 planes against 24, StickHub 32 against 16).
+- Test: `a_round_hole_in_a_slab_is_one_exact_cylinder_between_two_circles` and `an_outline_with_rounded_corners_has_one_cylinder_per_corner` (`crates/engine/src/pcb/export/step/tests.rs`); the gate is `cargo xtask model3d-compare step`, `step-layers`, `step-fixture`, `step-cuts`, `step-fuse`, `step-cut-vias`, `step-net-filter` and `step-origin` (64 of 64 boards equal in area, volume and box to KiCad's STEP). Read back with OpenCascade (`cadquery-ocp`): pic_programmer has 245 cylinders, 490 circles and volume 23542.838 mm3 in both KiCad's and Kelvin's file, and `BRepCheck_Analyzer` calls both valid (Kelvin before: 4713 planes, 14133 lines, volume 23548.369).
+- Outputs: no `.kicad_pcb`, `.kicad_sch` or `.kicad_pro` is written or changed. STL, PLY, GLB, U3D, PDF, BREP and XAO exports are unchanged (they call `prism_faces` with `exact` false or read the polygons).
+- Decided: 2026-12-19, the lane brief (the owner's 0.2.1 addendum, lane 4).
+
+## Lane 021-issue24 (0.2.1)
+
+### STEP export copies a STEP model's entities from its file instead of re-writing them through OpenCascade
+
+- Lane: 021-issue24 (issue #24; `crates/engine/src/pcb/export/step/exact.rs`, `component.rs`, `step_writer.rs`)
+- Reason class: cannot exist outside KiCad's own program (the user decided on 2026-11-24 that Kelvin does not link OpenCascade)
+- KiCad source: `pcbnew/exporters/step/step_pcb_model.cpp` `getModelLabel` (`readSTEP` with `STEPCAFControl_Reader`, `.stpz` and `.gz` decompressed first), `transferModel` (`XCAFDoc_Editor::Extract` of the free shapes into a new label named after the model file, `rescaleShapes` when the scale is not 1), `AddComponent`, `WriteSTEP` (`STEPCAFControl_Writer`).
+- KiCad does: reads each STEP model into an XCAF document and writes it again with OpenCascade, under one product named after the model file, placed once per footprint. Every surface, solid, colour and name of the model is kept. OpenCascade writes one `PLANE` entity per planar face and adds a `PRODUCT_RELATED_PRODUCT_CATEGORY` per product.
+- Kelvin does: before, every model was tessellated and written as one `OPEN_SHELL` in a `SHELL_BASED_SURFACE_MODEL` of flat triangles per colour (pic_programmer: 38 surface models, 35,537 faces, 30.9 MB). Now `read_exact` reads the model's data section as text; when every length unit is the millimetre and the model has a product structure, `ExactModel::copy_into` writes its entities into the output with new numbers, leaving out the management entities (approvals, people, dates, security, categories) that nothing else refers to. The copy is the child of a product named after the model file (`NEXT_ASSEMBLY_USAGE_OCCURRENCE` with an identity placement), and that product is placed once per footprint with the footprint's transform, as in KiCad's tree. The solids, surfaces, curves, colours and product names of the model are the bytes of its file, renumbered. A planar surface that the model file shares between faces stays one entity (video: 4,815 `PLANE` entities against KiCad's 5,693, the same 8,792 faces). Another model (IGES, a STEP file in inches or metres, a STEP file without product structure, a model scale other than 1) is still tessellated; each colour group whose triangles close (every edge met once in each direction) is written as a `CLOSED_SHELL` in a `MANIFOLD_SOLID_BREP`, an open one as before. A `.stpz` in zip form is not read (gzip only).
+- Why: the export was the hand-off to mechanical CAD, and it gave surface bodies with no volume and faceted pins (issue #24).
+- Test: `issue_24_a_step_model_keeps_its_exact_solid_and_surfaces`, `a_watertight_mesh_part_is_a_solid_and_an_open_one_a_surface` (`crates/engine/src/pcb/export/step/tests.rs`). Against kicad-cli 10.0.8 on copies of pic_programmer, video and complex_hierarchy: the same counts of `MANIFOLD_SOLID_BREP`, `CLOSED_SHELL`, `ADVANCED_FACE`, `CYLINDRICAL_SURFACE`, `B_SPLINE_SURFACE_WITH_KNOTS` and `PRODUCT`; read back with OpenCascade, every solid valid and the per-solid volumes equal (numbers in `docs/progress/021-issue24.md`).
+- Outputs: no `.kicad_pcb`, `.kicad_sch` or `.kicad_pro` is written or changed. Entity numbers and their order differ from KiCad's file, as they did before. BREP and XAO keep the triangles of the earlier entry; STL, PLY, GLB, U3D and PDF are unchanged.
+- Decided: 2026-12-19, the lane brief (issue #24, owner-approved 0.2.1 deviations of 2026-12-18).
+
+## Lane 021-showlive (0.2.1)
+
+### An attached agent shows things in the person's open window
+
+- Lane: 021-showlive (issue #21)
+- Reason class: Kelvin feature with no KiCad counterpart (the owner approved it for 0.2.1 on 2026-12-19)
+- KiCad source: none. KiCad has no agent, no attach server and no view the agent can move.
+- KiCad does: nothing.
+- Kelvin does: an attached `render` with `to: "window"` (`crates/ax/src/ax/picture/window.rs`, `crates/app/src/shell/attach/show.rs`) switches the window to the board or a schematic sheet, frames the box a picture of the same `focus`, `view`, `sheet`, `box` or `violation` would show, and draws the `marks` of `render` as a temporary overlay on the live canvas. The overlay is not saved, is not in undo, and clears on Esc, on its Clear control, on `render {to: "window", marks: []}`, when the next show replaces it, or when another project opens. It runs at the `read` level with no proposal or review. An unattached `kelvin mcp` refuses `to`. The standalone `tools/list` is unchanged; only the attached list names the argument.
+- Why: a person who reviews a design with an agent needs the agent to point at the part, net or area it means, in the window the person already looks at.
+- Cost: the attached `tools/list` grows by the `to` property of `render`.
+- Test: `a_show_to_the_window_frames_the_part_draws_its_marks_and_leaves_the_design_untouched`, `escape_and_an_empty_marks_call_clear_the_overlay_and_the_next_show_replaces_it` and `a_show_to_a_sub_sheet_switches_the_sheet_and_draws_marks_there` (`crates/app/src/shell/attach/show_tests.rs`); `a_window_show_frames_exactly_what_the_same_picture_frames_and_makes_no_picture`, `a_window_show_names_the_marks_that_fall_outside_the_framed_view` and `a_window_show_outside_an_attached_session_and_with_picture_arguments_is_refused` (`crates/ax/src/ax/picture/view_tests.rs`).
+- Outputs: no `.kicad_pcb`, `.kicad_sch` or `.kicad_pro` is written or changed; a show leaves the revision, the undo history and the unsaved list as they were.
+- Decided: owner, 2026-12-19 (the lane's brief).

@@ -552,6 +552,7 @@ pub static ROUTE_STEPS: &[StepDef] = &[
             ArgDef::new("optimize_entire_dragged_track", ArgKind::Bool, "Optimize the entire track being dragged. Omit to keep the present value."),
             ArgDef::new("auto_posture", ArgKind::Bool, "Pick the posture of the next corner from the mouse. Omit to keep the present value."),
             ArgDef::new("fix_all_segments", ArgKind::Bool, "Fix all segments when a route is fixed. Omit to keep the present value."),
+            ArgDef::new("orthogonal_pad_entry", ArgKind::Bool, "Tracks leave and enter pads straight along a pad axis, a track width past the pad edge, before they bend. Omit to keep the present value."),
             ArgDef::new("allow_drc_violations", ArgKind::Bool, "Allow DRC violations (mark obstacles mode). Omit to keep the present value."),
             ArgDef::new("free_angle_mode", ArgKind::Bool, "Free angle mode (mark obstacles mode). Omit to keep the present value."),
         ],
@@ -570,6 +571,7 @@ pub static ROUTE_STEPS: &[StepDef] = &[
                 if let Some(value) = given("optimize_entire_dragged_track") { settings.optimize_entire_dragged_track = value; }
                 if let Some(value) = given("auto_posture") { settings.auto_posture = value; }
                 if let Some(value) = given("fix_all_segments") { settings.fix_all_segments = value; }
+                if let Some(value) = given("orthogonal_pad_entry") { settings.orthogonal_pad_entry = value; }
                 if let Some(value) = given("allow_drc_violations") { settings.allow_drc_violations = value; }
                 if let Some(value) = given("free_angle_mode") { settings.free_angle_mode = value; }
             });
@@ -661,6 +663,7 @@ pub(super) fn settings_json(tool: &mut RouterTool) -> serde_json::Value {
         "optimize_entire_dragged_track": settings.optimize_entire_dragged_track,
         "auto_posture": settings.auto_posture,
         "fix_all_segments": settings.fix_all_segments,
+        "orthogonal_pad_entry": settings.orthogonal_pad_entry,
         "allow_drc_violations": settings.allow_drc_violations,
         "free_angle_mode": settings.free_angle_mode,
     })

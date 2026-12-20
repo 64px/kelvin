@@ -12,6 +12,7 @@ use crate::pcb::net_settings::NetSettings;
 use crate::project::project_file::ProjectFile;
 
 use super::assembly::{assembly, parts, Assembly};
+use super::fabrication_md::{self, Input, Written};
 use super::checks::{assembly_checks, board_checks, drc_checks, outline, produced_checks, Check, Level};
 use super::house::{safe_name, House};
 use super::order_sheet::order_sheet;
@@ -33,6 +34,7 @@ pub struct Bundle {
     pub bom: PathBuf,
     pub cpl: PathBuf,
     pub order: PathBuf,
+    pub fabrication: PathBuf,
     pub preflight: PathBuf,
     pub sides: [PathBuf; 2],
     pub report: PathBuf,
@@ -253,6 +255,21 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
 
     let file_name = |path: &Path| path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let zipped: Vec<String> = files.iter().map(|(name, _)| name.clone()).collect();
+    let fabrication = output(fabrication_md::SUFFIX);
+    let written = Written {
+        zip: file_name(&zip),
+        zipped: zipped.len(),
+        bom: file_name(&bom),
+        cpl: file_name(&cpl),
+        order: file_name(&order),
+        preflight: file_name(&preflight),
+        sides: [file_name(&sides[0]), file_name(&sides[1])],
+        report: file_name(&output("-report.json")),
+        fabrication: file_name(&fabrication),
+    };
+    let board_name = file_name(&options.board);
+    let guide = fabrication_md::render(&Input { house, board: &board, board_name: &board_name, settings: &settings, project: project.as_ref(), assembly: &assembly, written });
+    write(&fabrication, guide.as_bytes())?;
     let layers = house.layers(board.enabled_layers);
     let equivalent = [house.gerber_cli_args(&options.board, &layers, &gerber_directory, options.check_zones), house.drill_cli_args(&options.board, &gerber_directory)];
     let report = output("-report.json");
@@ -277,6 +294,7 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
         "bom": file_name(&bom),
         "placements": file_name(&cpl),
         "order": file_name(&order),
+        "fabrication": file_name(&fabrication),
         "bom_lines": assembly.bom_lines,
         "placement_count": assembly.placements,
         "preflight": file_name(&preflight),
@@ -286,7 +304,7 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
         "kicad_cli_equivalent": equivalent,
     });
     write(&report, format!("{summary:#}\n").as_bytes())?;
-    Ok(Bundle { zip, zipped, bom, cpl, order, preflight, sides, report, checks, assembly })
+    Ok(Bundle { zip, zipped, bom, cpl, order, fabrication, preflight, sides, report, checks, assembly })
 }
 
 #[cfg(test)]

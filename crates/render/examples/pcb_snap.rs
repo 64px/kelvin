@@ -10,7 +10,7 @@ use kelvin_render::{render_png, render_png_moves, render_rgba, Camera, LayerStyl
 
 const TILE_FINE_PX: u32 = 4096;
 
-const USAGE: &str = "usage: pcb_snap <board.kicad_pcb> <out.png> [--size WxH] [--scale N] [--palette kelvin|kicad|classic] \
+const USAGE: &str = "usage: pcb_snap <board.kicad_pcb> <out.png> [--size WxH] [--scale N] [--palette kelvin|porcelain|kicad|classic] [--track-opacity F (0 to 1)] \
 [--layers L1,L2,..] [--hide-elements id,..] [--active LAYER] [--contrast normal|dimmed|hidden] [--flip] \
 [--zones filled|outline|fracture|triangulation] [--view x0,y0,x1,y1 (mm)] [--plot] [--holes] [--mono] [--margin PX] [--pitch UM] [--supersample N] [--pans dx,dy;dx,dy;.. (draw the view, then one frame for each camera move in pixels)] [--redraw-all (draw each of those frames whole)] [--zooms f;f;.. (one frame for each zoom by f about the centre)] [--split-ms MS (spread a full draw over frames as if it cost MS)] [--rest (draw the last view until nothing is pending)] [--last (draw only the last view, in one fresh frame)] [--select x0,y0,x1,y1 (mm; highlight the shapes in the box after the first frame)] [--move dx,dy (mm; move the shapes of the box after the first frame)] [--dim (dim the shapes that are not highlighted)] [--keep x0,y0,x1,y1 (mm; highlight the shapes in the box from the start)] [--first (the selection also turns dimming on, as a first selection)] [--edit-at N (the frame of the edit; 1 when not given)] [--clear (the shapes of --select start highlighted and dimmed, and the edit clears both, as a deselection)]";
 
@@ -60,9 +60,11 @@ fn main() {
                 view.palette = match value.as_str() {
                     "kicad" => Palette::KiCad,
                     "classic" => Palette::KiCadClassic,
+                    "porcelain" => Palette::Porcelain,
                     _ => Palette::Kelvin,
                 }
             }
+            "--track-opacity" => view.opacity.track = value.parse().expect("--track-opacity F"),
             "--layers" => view.visibility.layers = Lset::of(&value.split(',').map(layer).collect::<Vec<_>>()),
             "--hide-elements" => view.visibility.hidden_elements.extend(value.split(',').map(|v| v.parse::<i32>().expect("element id"))),
             "--active" => view.active_layer = layer(&value).0,

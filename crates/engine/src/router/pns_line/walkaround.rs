@@ -173,7 +173,7 @@ impl Line {
         let last = self.clast_point();
         let in_last = obstacle.point_inside(last, 0, false) && !obstacle.point_on_edge(last, 0);
         let mut append_v = true;
-        let mut last_dst = i32::MAX;
+        let mut last_dst = i64::MAX;
 
         let mut v = 0usize;
         let mut v_prev: Option<usize> = None;
@@ -252,7 +252,7 @@ impl Line {
                     }
 
                     if let (true, Some(vn)) = (in_last, v_next) {
-                        let d = (vts[vn].pos - last).squared_euclidean_norm() as i32;
+                        let d = (vts[vn].pos - last).squared_euclidean_norm();
                         if d < last_dst {
                             last_dst = d;
                         } else {

@@ -47,6 +47,7 @@ mod break_card;
 mod inspect_pick;
 mod via_card;
 mod via_net_card;
+mod rotate_card;
 mod size_card;
 mod smart_guides;
 pub mod zone_settings;
@@ -71,7 +72,11 @@ mod paste_tests;
 #[cfg(test)]
 mod carry_tests;
 #[cfg(test)]
+mod rotate_card_tests;
+#[cfg(test)]
 mod lifecycle_tests;
+#[cfg(test)]
+mod auto_pan_tests;
 mod lifecycle;
 #[cfg(test)]
 mod symbol_text_tests;
@@ -135,14 +140,8 @@ pub struct Moving {
     pub locked: usize,
 }
 
-pub fn editor(s: &State) -> &'static dyn Editor {
-    match s.ui.view {
-        View::Board | View::Board3d | View::Gerber => &BoardEditor(BOARD),
-        View::Footprint => &BoardEditor(FOOTPRINT),
-        View::Schematic => &SheetEditor,
-        View::Symbol => &SymbolEditor,
-    }
-}
+mod editors;
+pub use editors::{editor, editor_of};
 
 fn editing(s: &State) -> bool {
     matches!(s.ui.view, View::Board | View::Schematic | View::Footprint | View::Symbol)
@@ -180,6 +179,7 @@ pub struct Tools {
     pub(super) snapped: snap_cache::SnapCache,
     zone_net: Option<i32>,
     sizes: Option<size_card::SizeCard>,
+    rotate: Option<Box<rotate_card::RotateCard>>,
     pair_card: bool,
     pair_picker: Option<pair_card::Side>,
     pair_names: Vec<rune::TextEdit>,
@@ -276,9 +276,11 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut Tx) {
     if autoroute_keep::drag(s, d) {
         return;
     }
+    let panning = matches!(d.phase, Phase::Move);
     s.palette.alt_down = None;
     s.finish_edit();
     if matches!(d.phase, Phase::Down) {
+        rotate_card::cancel(s);
         hover::clear(s);
         if s.tools.active.is_some() {
             s.finish_board_rebuild();
@@ -289,6 +291,9 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut Tx) {
         }
     }
     dispatch(s, ToolEvent::Primary(*d), tx);
+    if panning {
+        super::stage::auto_pan(s, grid_view::frame(s).0, [d.x, d.y]);
+    }
     if s.edit_tail_pending() {
         tx.live_only();
     }
@@ -347,7 +352,7 @@ fn on_primary(s: &mut State, d: &Drag, tx: &mut Tx) {
         Some(Active::PointEdit(_)) => point_edit::primary(s, d, tx.mods()),
         Some(Active::LocalRatsnest) => local_ratsnest::primary(s, d),
         Some(Active::InspectPick(_)) => inspect_pick::primary(s, d),
-        None => select::primary(s, d, tx),
+        None => if s.tour.is_none() || d.dx.hypot(d.dy) <= select::DRAG_SLOP { select::primary(s, d, tx) },
     }
 }
 
@@ -377,6 +382,10 @@ fn secondary_at(s: &mut State, local: [f32; 2], window: [f32; 2], tx: &mut Tx) {
         return;
     }
     tx.instant();
+    if s.tour.is_some() {
+        s.tour_secondary(local, window);
+        return;
+    }
     if s.tools.active.is_none() && let Some(id) = marker_at(s, local) {
         super::checks::edit::marker_menu(s, id, [window[0], window[1], window[0], window[1]]);
         return;
@@ -457,6 +466,26 @@ pub fn any_active(s: &State) -> bool {
     s.tools.active.is_some()
 }
 
+pub fn gesture_active(s: &State) -> bool {
+    match &s.tools.active {
+        None => s.tools.select.gesturing(),
+        Some(Active::Route(r)) => r.gesturing(),
+        Some(Active::Move(_) | Active::PointEdit(_) | Active::Block(_)) => true,
+        Some(Active::Meander(m)) => m.picked(),
+        Some(Active::Draw(d)) => d.started(),
+        Some(Active::SymbolDraw(d)) => d.drawing(),
+        Some(Active::SheetDraw(d)) => d.drawing(),
+        Some(Active::MicrowaveLine(l)) => l.started(),
+        Some(Active::Measure(m)) => m.started(),
+        Some(_) => false,
+    }
+}
+
+pub fn follow_pan(s: &mut State, point: [f32; 2], tx: &mut Tx) {
+    moved(s, point, tx);
+    select::follow_pan(s, point);
+}
+
 pub fn revision(s: &State) -> Option<u64> {
     s.engine.as_ref().map(|engine| engine.revision())
 }
@@ -474,7 +503,7 @@ pub fn moving(s: &State) -> bool {
 }
 
 fn on_tool_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if size_card::on_key(s, ev, tx) {
+    if rotate_card::on_key(s, ev, tx) || size_card::on_key(s, ev, tx) {
         return true;
     }
     if pair_card::on_key(s, ev, tx) {
@@ -1239,6 +1268,7 @@ fn settle_extension_snaps(s: &mut State, tx: &mut Tx) -> bool {
 
 pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     size_card::poll(s, tx);
+    rotate_card::poll(s, tx);
     let routed = route::take_moved(s);
     route::keep_warm(s);
     let accepted = settle_extension_snaps(s, tx);
@@ -1261,6 +1291,8 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
 }
 
 pub use grid_view::view as grid;
+
+pub use grid_view::view_of as grid_of;
 
 pub use cursor_view::view as cursor;
 
@@ -1291,7 +1323,7 @@ pub use bounding_boxes::toggle as toggle_bounding_boxes;
 pub fn overlay(s: &State) -> Vec<El> {
     let mut out = tool_overlay(s);
     out.extend(footprint_place::array_overlay(s));
-    out.extend(super::ghost_diff::overlay(s));
+    out.extend(super::ghost_diff::overlay(s).into_iter().chain(super::attach::show::overlay(s)));
     out.extend(bounding_boxes::overlay(s));
     out.extend(group_frame::overlay(s));
     out.extend(autoroute_card::overlay(s));
@@ -1328,6 +1360,7 @@ pub fn layer(s: &State) -> Vec<El> {
     if let Some(card) = &s.tools.sizes {
         out.extend(size_card::view(s, card));
     }
+    out.extend(rotate_card::view(s));
     out.extend(pair_card::view(s));
     out.extend(break_card::view(s));
     out.extend(super::layers_panel::presets::view(s));
@@ -1336,104 +1369,21 @@ pub fn layer(s: &State) -> Vec<El> {
     out
 }
 
-pub use smart_guides::alignment_scene as guides_scene;
-
-pub use smart_guides::gap_scene as gap_guides_scene;
+pub use smart_guides::{alignment_scene as guides_scene, gap_scene as gap_guides_scene, slant_scene as slant_guides_scene};
 
 mod stage;
 pub use stage::{group_properties_scene, sheet_scene_at, table_properties_scene};
 
-pub use size_card::scene as sizes_scene;
-
-pub use via_net_card::scene as via_nets_scene;
+pub use {break_card::scene as break_scene, pair_card::scene as pair_scene, rotate_card::scene as rotate_scene, size_card::scene as sizes_scene, via_net_card::scene as via_nets_scene};
+pub(crate) use rotate_card::{cancel as cancel_rotate, swallows as rotate_swallows};
 
 pub fn via_scene(s: &mut State) {
     route_scene(s, "head");
     via_card::open(s, "through");
 }
 
-pub use break_card::scene as break_scene;
-
-pub use pair_card::scene as pair_scene;
-
-pub fn status(s: &State) -> Option<String> {
-    if let Some(Active::Draw(d)) = &s.tools.active {
-        return Some(draw::status(s, d));
-    }
-    if let Some(Active::Meander(m)) = &s.tools.active {
-        return Some(meander::status(s, m));
-    }
-    if let Some(Active::Pad(p)) = &s.tools.active {
-        return Some(pad_tool::status(s, p));
-    }
-    if s.tools.active.is_none() && let Some(line) = pad_tool::edit_status(s) {
-        return Some(line);
-    }
-    let action = match &s.tools.active {
-        Some(Active::SymbolDraw(d)) => d.kind().action(),
-        Some(Active::SheetDraw(d)) => d.action(),
-        Some(Active::Measure(m)) if m.is_offset() => {
-            let name = s.action_name(Action::InteractiveOffset);
-            let hint = if m.awaiting_second_point() { "Select the point to define the new offset from" } else { "Select the reference point on the item to move" };
-            return Some(format!("{name} · {hint} · Esc ends"));
-        }
-        Some(Active::Measure(_)) => Action::Measure,
-        Some(Active::MicrowaveLine(line)) => return Some(microwave_line::status(line).to_owned()),
-        Some(Active::Move(m)) if m.pattern_preview.is_some() => return Some("Move tuning pattern · click to place · Esc cancels".into()),
-        Some(Active::Move(m)) if m.pasting() => return Some("Paste · click to place · Esc cancels the paste".to_owned()),
-        Some(Active::Move(m)) if m.duplicating() => return Some(edit::duplicating_status(s, m)),
-        Some(Active::Move(m)) if m.placed_command().and_then(kelvin_engine::core::find_command).is_some() => {
-            let title = m.placed_command().and_then(kelvin_engine::core::find_command).map_or("", |command| command.title);
-            return Some(format!("{title} · click to place · Esc puts it back"));
-        }
-        Some(Active::Move(m)) if m.pin_wiring() => return Some("Wire Pins · click to place the wire ends · Esc removes the wires".to_owned()),
-        Some(Active::Move(m)) if m.placing() => return Some(footprint_place::placing_status(s)),
-        Some(Active::Move(m)) if m.individually() => return Some(edit::individual_status(s, m)),
-        Some(Active::Move(m)) if m.moves_with_wires() => {
-            let again = s.keymap.caps(Action::Move).join("+");
-            return Some(format!("{} \u{b7} wires follow; {again} again leaves them behind", s.action_name(Action::Move)));
-        }
-        Some(Active::Move(m)) if m.keeps_connections() => Action::DragKeep,
-        Some(Active::Move(_)) => Action::Move,
-        Some(Active::Route(r)) if r.dragging() && r.free_angle() => Action::DragTrackFree,
-        Some(Active::Route(r)) if r.dragging() => Action::DragTrack45,
-        Some(Active::Route(r)) if r.looping() && r.from_end() => Action::RouteSelectedFromEnd,
-        Some(Active::Route(r)) if r.looping() => Action::RouteSelected,
-        Some(Active::Route(r)) if r.diff_pair() => Action::RouteDiffPair,
-        Some(Active::Route(_)) => Action::RouteSingleTrack,
-        Some(Active::Draw(_) | Active::Meander(_) | Active::Pad(_)) => return None,
-        Some(Active::PlaceFootprint(_)) => return Some(footprint_place::status(s)),
-        Some(Active::Pick(p)) => return Some(pick::hint(p).to_owned()),
-        Some(Active::Reference(r)) => return Some(reference::hint(r).to_owned()),
-        Some(Active::Block(b)) => return Some(format!("{} · {} · Esc ends", s.keymap.binding(Action::PlaceDesignBlock).name.trim_end_matches("..."), b.label())),
-        Some(Active::Delete) => return Some(format!("{} · click an item to delete it · Esc ends", s.keymap.binding(Action::DeleteTool).name.trim_end_matches("..."))),
-        Some(Active::Tune) => return Some(format!("{} · click a resistor, capacitor, inductor or source to tune its value · Esc ends", s.keymap.binding(Action::SimTune).name.trim_end_matches("..."))),
-        Some(Active::Probe) => return Some(format!("{} · click a wire to plot its voltage, a pin to plot its current · Esc ends", s.keymap.binding(Action::SimProbe).name.trim_end_matches("..."))),
-        Some(Active::HighlightNets) => return Some(format!("{} · click a wire, pin or label to highlight its net · click it again to toggle its bus members · Esc ends", s.keymap.binding(Action::SchHighlightNets).name.trim_end_matches("..."))),
-        Some(Active::InspectPick(p)) => return Some(inspect_pick::hint(p).to_owned()),
-        Some(Active::PointEdit(_)) => return Some("Point editor · drag to the new place · Esc puts the point back".to_owned()),
-        Some(Active::ZoomArea) => return Some(format!("{} · drag a rectangle to zoom to it · Esc ends", s.keymap.binding(Action::ZoomTool).name)),
-        Some(Active::Origin("grid")) => return Some(format!("{} · click to place the grid origin · Esc ends", s.keymap.binding(Action::GridSetOrigin).name)),
-        Some(Active::Origin(_)) => return Some(format!("{} · click to place the origin of the drill and place files · Esc ends", s.keymap.binding(Action::DrillOrigin).name)),
-        Some(Active::LocalRatsnest) => return Some(format!("{} · click a pad or a footprint to toggle its ratsnest, click on nothing to restore all · Esc ends", s.keymap.binding(Action::LocalRatsnest).name)),
-        None if matches!(s.ui.view, View::Board | View::Footprint) => return None,
-        None => return s.entered_group_name().map(|name| if name.is_empty() { "Inside an unnamed group · Esc leaves it".to_string() } else { format!("Inside group {name} · Esc leaves it") }),
-    };
-    let name = s.action_name(action);
-    Some(match &s.tools.active {
-        Some(Active::Route(r)) if r.placing_via() => format!("{name} · Via at the end of the track · click places it and changes the layer · V takes it back"),
-        Some(Active::Route(r)) if r.routing() => format!("{name} · {}{}", s.tools.router_mode.label(), pair_card::suffix(s)),
-        Some(Active::Route(_)) => format!("{name} · {}{} · click a pad, via or track to start", s.tools.router_mode.label(), pair_card::suffix(s)),
-        Some(Active::SymbolDraw(d)) => format!("{name} · {}", d.hint()),
-        Some(Active::SheetDraw(d)) if d.unfold_member().is_some() => d.unfold_status(s).expect("the guard keeps a member"),
-        Some(Active::SheetDraw(d)) if d.has_ghost() => name,
-        Some(Active::SheetDraw(d)) => match super::sheet_sync::template(s, true) {
-            Some((_, pin, _)) if sheet_drawing_kind(s) == Some(SheetDrawKind::SheetPin) => format!("{name} · click on the edge of the sheet to place {pin}"),
-            _ => format!("{name} · {}", d.hint()),
-        },
-        _ => name,
-    })
-}
+mod status;
+pub use status::status;
 
 pub fn image_properties_scene(s: &mut State) {
     let directory = std::env::temp_dir().join("kelvin-image-properties-scene");

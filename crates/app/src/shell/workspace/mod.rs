@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use super::open::Opening;
 use super::keymap::Action;
+use super::leaving::Resolved;
 use super::{Class, State, View, tools};
 
 pub use memory::resident_bytes;
@@ -32,6 +33,7 @@ struct Tab {
     parked: Option<Box<State>>,
     memory: Memory,
     asked: bool,
+    resolved: Option<Resolved>,
     changed: Vec<shared::ChangedElsewhere>,
     quiet: bool,
     announced: bool,
@@ -80,6 +82,10 @@ impl Workspace {
 }
 
 pub(crate) fn hand_app_to(from: &mut State, to: &mut State) {
+    hand_app(from, to, true);
+}
+
+fn hand_app(from: &mut State, to: &mut State, viewports: bool) {
     let kept_by_the_window = [Class::Window, Class::Carried];
     from.swap_fields(to, &kept_by_the_window);
     from.ui.swap_fields(&mut to.ui, &kept_by_the_window);
@@ -100,17 +106,21 @@ pub(crate) fn hand_app_to(from: &mut State, to: &mut State) {
     from.ui.toasts = leaving;
     from.leaving.hand_to(&mut to.leaving);
     to.waker = from.waker.take();
-    for (canvas, old) in to.canvases.iter_mut().zip(&from.canvases) {
+    for (canvas, old) in to.canvases.iter_mut().zip(&from.canvases).filter(|_| viewports) {
         canvas.set_viewport(old.viewport());
     }
 }
 
-fn hand_tab_to(from: &mut State, to: &mut State) {
-    hand_app_to(from, to);
+fn hand_tab_over(from: &mut State, to: &mut State, viewports: bool) {
+    hand_app(from, to, viewports);
     from.manager.swap_fields(&mut to.manager, &[Class::Tab]);
     from.palette.swap_fields(&mut to.palette, &[Class::Tab]);
     from.ui.swap_fields(&mut to.ui, &[Class::Carried]);
     to.palette.menu = None;
+}
+
+fn hand_tab_to(from: &mut State, to: &mut State) {
+    hand_tab_over(from, to, true);
     if to.split.on || from.split.on {
         super::dock::reflect(to);
         split::settle(to);
@@ -130,6 +140,17 @@ fn hand_agents_back(from: &mut State, to: &mut State) {
 }
 
 pub(crate) fn route_agent_event(s: &mut State, event: super::attach::Event) -> Option<super::attach::Event> {
+    if s.tour.is_some() {
+        match s.tour_origin_agents().filter(|origin| origin.serves(&event)) {
+            Some(origin) => origin.hold_for_return(event),
+            None => s.agents.busy(event),
+        }
+        return None;
+    }
+    if s.agents.unknown(&event) {
+        s.agents.refuse_unknown(event);
+        return None;
+    }
     if s.agents.denies(&event) {
         s.agents.turn_away(event);
         return None;
@@ -222,7 +243,7 @@ pub fn parked_scenes(s: &State) -> Vec<u64> {
     s.workspace.parked().flat_map(|state| state.canvases.iter().map(|canvas| canvas.scene.id())).collect()
 }
 
-fn why_busy(s: &State) -> Option<&'static str> {
+pub(in crate::shell) fn why_busy(s: &State) -> Option<&'static str> {
     if s.plugin_runs() {
         Some("A plugin runs in this tab. Try again when it ends.")
     } else if s.engine_running() {
@@ -267,6 +288,7 @@ pub fn show(s: &mut State, index: usize) -> bool {
 }
 
 fn settle(s: &mut State) {
+    super::whats_new::withdraw(s);
     tools::route::give_back_now(s);
     tools::selection_tool(s);
     s.finish_edit();
@@ -278,7 +300,7 @@ fn settle(s: &mut State) {
 
 pub fn activate(s: &mut State, index: usize) -> bool {
     s.workspace.ensure_first();
-    if index == s.workspace.active || index >= s.workspace.tabs.len() || busy(s) {
+    if s.tour.is_some() || index == s.workspace.active || index >= s.workspace.tabs.len() || busy(s) {
         return false;
     }
     let Some(mut incoming) = s.workspace.tabs[index].parked.take() else { return false };
@@ -315,7 +337,34 @@ pub(super) fn park_and_add(s: &mut State) {
     s.ui.view = View::Board;
 }
 
+pub(in crate::shell) fn park_for_tour(s: &mut State) -> Box<State> {
+    s.workspace.ensure_first();
+    let mut fresh = Box::new(State::blank());
+    hand_tab_to(s, &mut fresh);
+    std::mem::swap(s, &mut *fresh);
+    s.ui.view = View::Board;
+    fresh
+}
+
+fn retire(s: &mut State) {
+    s.ui.marquee = None;
+    s.ui.pointer = None;
+    s.ui.pointer_held = None;
+}
+
+pub(in crate::shell) fn unpark_from_tour(s: &mut State, mut origin: Box<State>, resized: bool) -> Box<State> {
+    retire(s);
+    hand_tab_over(s, &mut origin, resized);
+    hand_agents_back(s, &mut origin);
+    std::mem::swap(s, &mut *origin);
+    s.emphasize();
+    origin
+}
+
 pub fn new_tab(s: &mut State) {
+    if s.tour_closed() {
+        return;
+    }
     if refuse_if_busy(s) {
         return;
     }
@@ -328,6 +377,9 @@ pub fn new_tab(s: &mut State) {
 }
 
 pub fn open_project(s: &mut State, file: PathBuf, override_foreign: bool) -> bool {
+    if s.tour_closed() {
+        return false;
+    }
     if let Some(index) = tab_of(s, &file) {
         s.manager.shown = false;
         if index != s.workspace.active() {
@@ -388,11 +440,24 @@ pub fn holds(s: &State) -> bool {
     s.workspace.parked().any(|state| state.saving.is_some() || state.unsaved_work())
 }
 
-pub fn ask_before_quit(s: &mut State, quit: impl FnOnce(&mut State) + 'static) {
-    s.workspace.ensure_first();
+pub fn forget_quit(s: &mut State) {
     for tab in &mut s.workspace.tabs {
         tab.asked = false;
+        tab.resolved = None;
     }
+}
+
+pub fn resolved_by_the_user(s: &State) -> Option<Resolved> {
+    s.workspace.tabs.get(s.workspace.active).and_then(|tab| tab.resolved)
+}
+
+pub fn unresolved(s: &State) -> bool {
+    s.workspace.tabs.iter().any(|tab| tab.parked.as_deref().is_some_and(|parked| parked.unsaved_work() && !parked.answered(tab.resolved)))
+}
+
+pub fn ask_before_quit(s: &mut State, quit: impl FnOnce(&mut State) + 'static) {
+    s.workspace.ensure_first();
+    forget_quit(s);
     ask_next(s, Box::new(quit));
 }
 
@@ -400,7 +465,12 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
     let active = s.workspace.active;
     if !s.workspace.tabs[active].asked {
         s.workspace.tabs[active].asked = true;
-        return s.before_quitting_the_tab(move |s| ask_next(s, quit));
+        return s.before_quitting_the_tab(move |s, resolved| {
+            if let Some(tab) = s.workspace.tabs.get_mut(active) {
+                tab.resolved = Some(resolved);
+            }
+            ask_next(s, quit)
+        });
     }
     let waiting = s.workspace.tabs.iter().position(|tab| !tab.asked && tab.parked.as_deref().is_some_and(State::unsaved_work));
     match waiting {
@@ -409,9 +479,22 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
             let name = tabs(s).get(index).map(|tab| tab.title.clone()).unwrap_or_default();
             let why = why_busy(s).unwrap_or_default();
             super::bell::ring();
+            super::leaving::cancel(s);
             s.say(Kind::Refusal { near: None }, "Kelvin did not quit", format!("{name} has unsaved changes. {why}"));
         }
-        None => quit(s),
+        None if s.unsaved_work() && !s.answered(s.workspace.tabs[active].resolved) => {
+            s.workspace.tabs[active].asked = false;
+            s.workspace.tabs[active].resolved = None;
+            ask_next(s, quit)
+        }
+        None => match s.workspace.tabs.iter().position(|tab| tab.parked.as_deref().is_some_and(|parked| parked.unsaved_work() && !parked.answered(tab.resolved))) {
+            Some(index) => {
+                s.workspace.tabs[index].asked = false;
+                s.workspace.tabs[index].resolved = None;
+                ask_next(s, quit)
+            }
+            None => quit(s),
+        },
     }
 }
 
@@ -421,7 +504,7 @@ pub fn left(s: &mut State) {
         parked.shutdown_plugin_processes();
         parked.finish_saving();
         parked.write_view_settings();
-        let keep = parked.unsaved_work() && !tab.asked;
+        let keep = parked.unsaved_work() && !parked.answered(tab.resolved);
         parked.close_autosave(keep);
         crate::project_manager::release(parked, keep);
     }
@@ -524,3 +607,6 @@ mod recheck_tests;
 
 #[cfg(test)]
 mod tab_state_tests;
+
+#[cfg(test)]
+mod mouse_orbit_tests;

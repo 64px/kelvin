@@ -1,0 +1,72 @@
+# Schematic editing
+
+This page covers drawing and editing `.kicad_sch` schematic sheets in Kelvin: placing symbols, wiring connections, organizing sub-sheets, running electrical rules checks (ERC), updating the PCB, running SPICE simulations, and generating a bill of materials.
+
+Open the **Schematic** view to edit a project's sheets. Placing tools sit in the tool strip at the bottom of the canvas, the **Sheets** tree sits in the left sidebar, and **Checks** opens on the right for ERC. All of KiCad's schematic menus (**File**, **Edit**, **View**, **Place**, **Inspect**, **Tools**, and **Preferences**) and commands are present, and you can run any command named here from the [command palette](window.md#search-and-the-command-palette).
+
+## Place and wire
+
+Select a tool from the tool strip or press its shortcut key, then click on the sheet to place items. Press `Esc` to cancel the active tool.
+
+| Tool | Key | Notes |
+| --- | --- | --- |
+| Place Symbols | `A` | Opens the symbol chooser. Search by name or value, then click to place |
+| Place Power Symbols | `P` | Places power and ground symbols that make a net global |
+| Draw Wires | `W` | Click to start and place corners. Press `End` to finish |
+| Draw Buses | `B` | |
+| Place Wire to Bus Entries | `Z` | |
+| Unfold from Bus | `C` | Pulls a member signal off a bus |
+| Place Junctions | `J` | |
+| Place No Connect Flags | `Q` | |
+| Place Net Labels | `L` | |
+| Place Global Labels | `Ctrl+L` | |
+| Place Hierarchical Labels | `H` | |
+| Place Directive Labels | Run by name | |
+| Draw Text | `T` | **Text Box** and **Table** are in the same tool |
+| Draw Hierarchical Sheets | `S` | |
+| Draw Lines | `I` | Draws graphic lines, not electrical wires |
+| Place Design Block | `Shift+B` | Places a saved design block |
+
+While drawing a wire or bus, press `Backspace` to remove the last segment, press `/` to switch the bend direction, and press `Shift+Space` to cycle the line mode between free, 90 degrees, and 45 degrees.
+
+## Edit
+
+- **Move and orient items:** Press `M` to move the selection, or `G` to drag while keeping connections. Press `R` to rotate counterclockwise and `Shift+R` to rotate clockwise. Press `X` to mirror horizontally, `Y` to mirror vertically, and `Alt+S` to swap two symbols. Wires follow a symbol you move.
+- **Edit fields and properties:** Press `E` to open the selected item's properties dialog, or the **Properties** panel (`Alt+I`) for items that have no dialog. Press `U`, `V`, or `F` to edit the reference, value, or footprint directly, and press `O` to autoplace a symbol's fields.
+- **Bulk edits and annotation:** Open **Tools > Bulk Edit Symbol Fields...** to edit every symbol's fields in one table, and open **Tools > Annotate Schematic...** to number references.
+- **Duplicate, select, and replace:** Press `Ctrl+D` to duplicate the selection and `Insert` to repeat the last placed item. Press `Ctrl+4` to select the connection under the cursor, and press `Ctrl+Alt+F` for find and replace. Open the **Selection Filter** (`Alt+F`) to limit which item types a click selects.
+
+## Sheets
+
+The **Sheets** tree in the left sidebar lists the root sheet and its sub-sheets along with the number of items on each. Click any sheet in the tree to open it.
+
+To navigate a hierarchy from the keyboard, select a sheet symbol and press `Enter` to enter it, press `Alt+Backspace` to leave a sheet, or press `Alt+Up` to move to the parent sheet. Press `Alt+Left` and `Alt+Right` to move back and forward through sheets you opened, `Page Up` and `Page Down` to switch to the previous or next sheet, and `Alt+H` to open the hierarchy navigator.
+
+## Libraries and symbols
+
+Kelvin includes KiCad's stock symbol and footprint libraries.
+
+- To edit library symbols, open **Tools > Symbol Editor** to switch to the **Symbol** view.
+- To open the library entry for a symbol already on the sheet, select it and run **Edit Library Symbol...** (`Ctrl+Shift+E`).
+- To change which symbol libraries are loaded, open **Preferences > Manage Symbol Libraries...**.
+- To import a part by LCSC number or from a datasheet, run **Part Import** from the command palette.
+
+## Check the schematic
+
+Before moving to layout, run **Inspect > Electrical Rules Checker** or click **Run ERC** in the **Checks** panel. Use **Next Marker** and **Previous Marker** in the **Inspect** menu to step through findings. See [Checks](checks.md).
+
+## Send the schematic to the board
+
+Run **Tools > Update PCB from Schematic...** (`F8` in the schematic editor, and also available in the board editor) to transfer schematic changes to the board. Kelvin adds new footprints, replaces changed ones, and deletes footprints that have no matching symbol when that option is enabled. Existing placement and routing stay in place; new footprints arrive beside the board, unrouted.
+
+If you open the schematic and board side by side in [split view](window.md#split-view), Kelvin compares the board with the schematic after each edit and displays **Update board (N)** whenever they differ. Turn off **Check the board after each edit** to stop automatic comparisons, or click **Check now** to compare on demand.
+
+To reuse a circuit together with its PCB layout, select it in the schematic and run **Copy the selected circuit with its board layout** (`Ctrl+Alt+C`). Then run **Paste the copied circuit with its board layout** (`Ctrl+Alt+V`) inside a project that has both a schematic and a board.
+
+## Simulate
+
+Open **Inspect > Simulator** to run SPICE simulations with ngspice. Use **Probe Schematic...** (`Shift+P`) and **Add Tuned Value...** (`Shift+T`) directly on the schematic. The Windows, macOS and Linux packages include ngspice.
+
+## Bill of materials
+
+Press `Alt+B` to hide or show the bill of materials. Run **Tools > Generate Bill of Materials...** to open KiCad's BOM generator from the schematic, or run **Fabrication Outputs > Bill of Materials...** from the board editor to generate a BOM from the board. See [Fabrication output](fabrication.md).

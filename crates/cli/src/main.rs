@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod board_only_tests;
 mod delivery;
 mod help;
 mod jobs;
@@ -62,6 +64,12 @@ fn main() {
         let _ = writeln!(std::io::stdout(), "{text}");
         return;
     }
+    if argv.get(1).is_none_or(|command| command != "update")
+        && let Err(error) = kelvin_engine::update::present()
+    {
+        eprintln!("kelvin: {error}");
+        leave(1);
+    }
     if argv.get(1).is_some_and(|command| command == "do") {
         leave(once::run(&argv[2..]));
     }
@@ -119,6 +127,8 @@ fn main() {
         kelvin_ax::ibom::run(&argv[3..])
     } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "stitch") {
         kelvin_ax::stitch::run(&argv[3..])
+    } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "optimize-tracks") {
+        kelvin_ax::optimize::run(&argv[3..])
     } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "autoroute") {
         kelvin_ax::autoroute::run(&argv[3..])
     } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "models") {
@@ -139,6 +149,8 @@ fn main() {
         kelvin_ax::diff::run(kelvin_engine::vcs::diff::DocKind::Schematic, &argv[3..])
     } else if argv.get(1).is_some_and(|command| command == "pcb") && argv.get(2).is_some_and(|command| command == "update") {
         kelvin_ax::update::run(&argv[3..])
+    } else if argv.get(1).is_some_and(|command| command == "update") {
+        kelvin_ax::self_update::run(&argv[2..])
     } else {
         kelvin_ax::cli::execute(&argv)
     };

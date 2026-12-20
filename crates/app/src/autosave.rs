@@ -158,6 +158,13 @@ fn look_for_a_crash(config: HistoryConfig, directory: &Path) -> Found {
 }
 
 impl Autosave {
+    #[cfg(test)]
+    pub(crate) fn as_files_for_tests(&mut self) {
+        let mut config = HistoryConfig::load();
+        config.enabled = false;
+        self.settings = Some(Loaded { config, interval: 1 });
+    }
+
     fn finish(&mut self) {
         if let Some(writing) = self.writing.take() {
             if !writing.is_finished() {
@@ -410,6 +417,9 @@ fn rows(stale: &[(PathBuf, PathBuf)]) -> Vec<String> {
 
 impl State {
     pub fn autosave_tick(&mut self, now: f64) -> bool {
+        if self.tour.is_some() {
+            return false;
+        }
         if self.take_autosave_check() {
             return true;
         }
@@ -691,7 +701,7 @@ impl State {
             then(s, answer.reply == Reply::Cancel);
         })
         .icon(Icon::Question)
-        .buttons(&[(Reply::Yes, "Restore Auto-saved"), (Reply::No, "Keep Current"), (Reply::Ok, "Keep Both"), (Reply::Cancel, "Cancel Open")], Some(Reply::Yes))
+        .buttons(&[(Reply::Yes, "Restore Auto-saved"), (Reply::No, "Keep Current"), (Reply::Ok, "Keep Both"), (Reply::Cancel, "Cancel Open")], Some(Reply::No))
         .destructive(Reply::Yes)
         .checklist(rows)
         .cancel_means_cancel(true);

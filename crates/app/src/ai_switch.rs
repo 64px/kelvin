@@ -12,13 +12,15 @@ use crate::shell::keymap::Action;
 use crate::theme::{step, text as ty};
 
 pub fn on(s: &State) -> bool {
-    s.ui.ai
+    s.ui.ai && s.tour.is_none()
 }
 
 pub fn visible(s: &State, action: Action) -> bool {
     match action {
-        Action::TurnAiOn => !on(s),
-        Action::TurnAiOff | Action::AgentBar | Action::StopAgent | Action::ConnectAgentOutside | Action::AcceptProposal | Action::RejectProposal => on(s),
+        Action::AgentBar if s.tour_agent_intro() => true,
+        Action::AcceptProposal | Action::RejectProposal if s.reviewing_sample() => true,
+        Action::TurnAiOn => !on(s) && s.tour.is_none(),
+        Action::TurnAiOff | Action::AgentBar | Action::AgentMode | Action::StopAgent | Action::ConnectAgentOutside | Action::AcceptProposal | Action::RejectProposal => on(s),
         _ => true,
     }
 }

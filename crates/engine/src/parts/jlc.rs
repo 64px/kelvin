@@ -45,7 +45,7 @@ pub fn search(fetcher: &Fetcher, query: &str, limit: usize) -> Result<SearchResu
     let key = format!("search/{slug}-{digest}.json");
     let what = format!("the search for {query:?}");
     let (mut result, fetched) = fetcher
-        .fetch(&key, &what, Freshness::Day, Request::PostJson(SEARCH_URL, &body), |bytes| parse_search(bytes, &what))
+        .fetch(&key, &what, Freshness::Day, || Ok(Request::PostJson(SEARCH_URL, &body)), |bytes| parse_search(bytes, &what))
         .map_err(|error| error.recover(&format!("kelvin lib search {query:?} --refresh")))?;
     result.stale = fetched.stale_since.is_some();
     rank(&mut result, query);
@@ -73,7 +73,7 @@ pub fn part_data(fetcher: &Fetcher, number: &PartNumber) -> Result<Option<(PartD
     let key = format!("data/{number}.json");
     let what = format!("stock and price of {number}");
     let (result, fetched) = fetcher
-        .fetch(&key, &what, Freshness::Day, Request::PostJson(SEARCH_URL, &body), |bytes| parse_search(bytes, &what))
+        .fetch(&key, &what, Freshness::Day, || Ok(Request::PostJson(SEARCH_URL, &body)), |bytes| parse_search(bytes, &what))
         .map_err(|error| error.recover(&format!("kelvin lib import {number} --refresh")))?;
     Ok(result.parts.into_iter().find(|part| part.number == number.as_str()).map(|part| (part, fetched.stale_since.is_some())))
 }

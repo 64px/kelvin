@@ -13,7 +13,7 @@ type Field = (&'static str, &'static str, &'static str, &'static str);
 
 const HEADER: Field = ("header", "ItemHeader", "required", "Names the open board.");
 
-const MESSAGES: [(&str, &str, &[Field]); 11] = [
+const MESSAGES: [(&str, &str, &[Field]); 12] = [
     (
         "ipc.command.KelvinCommand",
         "IPC API message that runs one engine edit command. It is kiapi.board.commands.KelvinCommand and answers Empty. It applies at once as its own undo step, also while a commit is open. In the pcbnew package SaveBoard and FOOTPRINT.GetField send it.",
@@ -82,6 +82,17 @@ const MESSAGES: [(&str, &str, &[Field]); 11] = [
             ("document", "DocumentSpecifier", "required", "The open board."),
             ("expected_rules", "text", "optional", "JSON array of exact reviewed rule changes with path, before and after. A mismatch holds the save."),
             ("refill", "boolean", "optional", "Update stale filled pours in the open board before checking. This undo step remains if saving is blocked."),
+        ],
+    ),
+    (
+        "ipc.optimize_tracks.KelvinOptimizeTracks",
+        "IPC API message that straightens and shortens routed lines. It is kiapi.board.commands.KelvinOptimizeTracks and runs the engine operation `board.optimize_tracks`. It answers KelvinOptimizeTracksResponse with the lines considered, optimized and skipped and the ids changed and removed, and applies at once as its own undo step, also while a commit is open. Differential pairs, lines with arcs and locked lines stay.",
+        &[
+            HEADER,
+            ("items", "KIID[]", "optional", "Tracks or arcs whose lines to optimize. Not together with nets."),
+            ("nets", "text[]", "optional", "Optimize the tracks of these nets. Neither items nor nets means the whole board."),
+            ("effort", "text", "optional", "low, medium or full; empty means medium."),
+            ("remove_loops", "bool", "optional", "Also remove other lines of the same net between the same two joints."),
         ],
     ),
 ];

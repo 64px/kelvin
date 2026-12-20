@@ -1,0 +1,12 @@
+[
+ {"t":0.5,"type":"key","name":"k","cmd":true},
+ {"t":1.0,"type":"type","text":"tour"},
+ {"t":1.6,"type":"key","name":"Enter"},
+ {"t":4.2,"type":"key","name":"j","cmd":true},
+ {"t":5.5,"type":"key","name":"Enter"},
+ {"t":7.1,"type":"key","name":"Enter","cmd":true},
+ {"t":8.0,"type":"key","name":"k","cmd":true},
+ {"t":9.1,"type":"key","name":"Enter"},
+ {"t":10.7,"type":"key","name":"Enter","cmd":true},
+ {"t":12.1,"type":"key","name":"Enter"}
+]

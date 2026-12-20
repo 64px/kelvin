@@ -215,7 +215,7 @@ fn bounding_boxes(tally: &mut Tally, pairs: &mut Pairs, shared: &Arc<Mutex<Optio
                 arguments["arc_center"] = json!([centre.x_nm, centre.y_nm]);
             }
             let answer = pairs.query("shape.bounding_box", arguments)?;
-            Ok((id.clone(), ["x", "y", "width", "height"].map(|side| answer[side].as_i64().unwrap_or_default())))
+            Ok((id.clone(), ["x", "y", "width", "height"].map(|side| i64::from(answer[side].as_i64().unwrap_or_default() as i32))))
         })
         .collect::<Result<Boxes, String>>();
     agree(tally, board, "pair GetBoundingBox / shape.bounding_box", message, query);

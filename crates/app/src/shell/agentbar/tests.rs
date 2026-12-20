@@ -183,6 +183,19 @@ fn ask(s: &mut State, prompt: &str) {
 }
 
 #[test]
+fn the_mode_menu_names_why_it_cannot_open_while_the_agent_works_or_a_proposal_waits() {
+    let (mut s, _dir) = with_bar("mode-blocked");
+    assert_eq!(super::mode_menu_blocked(&s), None, "an idle agent lets the menu open");
+    ask(&mut s, "move U1 by 2 mm");
+    assert_eq!(super::mode_menu_blocked(&s), Some("Wait for the agent to finish its run."));
+    until(&mut s, "the proposal", |s| s.agents.pending.is_some());
+    assert!(matches!(super::mode_menu_blocked(&s), Some("Wait for the agent to finish its run." | "Finish reviewing the agent's edits first.")), "{:?}", super::mode_menu_blocked(&s));
+    s.settle_proposal(false);
+    until(&mut s, "the end of the run", |s| s.agent_bar.running.is_none());
+    assert_eq!(super::mode_menu_blocked(&s), None, "after the run the menu opens again");
+}
+
+#[test]
 fn a_stand_in_agent_proposes_through_the_bar_and_the_accepted_move_undoes_in_one_step() {
     let (mut s, dir) = with_bar("flow");
     assert_eq!(s.agent_bar.agent().map(|agent| agent.name.as_str()), Some("Claude"));

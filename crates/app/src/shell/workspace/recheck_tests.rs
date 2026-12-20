@@ -22,6 +22,11 @@ fn open_here(s: &mut State, file: &std::path::Path) {
     s.install(open::open(file, s.look(), None).unwrap());
 }
 
+fn answer(s: &mut State, index: usize) {
+    let stamp = s.workspace.tabs[index].parked.as_deref().unwrap().work_stamp();
+    s.workspace.tabs[index].resolved = Some(stamp);
+}
+
 fn toasts(s: &State) -> Vec<String> {
     s.ui.toasts.iter().map(|toast| format!("{} | {}", toast.title, toast.detail)).collect()
 }
@@ -217,6 +222,7 @@ fn a_quit_refused_because_this_tab_is_busy_says_why() {
     park_and_add(&mut s);
     open_here(&mut s, &copy_demo("video", "quitwhy"));
     s.workspace.tabs[1].asked = true;
+    s.workspace.tabs[1].resolved = Some(Resolved { project: 0, jobset: 0 });
     confirm::show(&mut s, confirm::Dialog::new("Busy", "A question", |_: &mut State, _| {}));
     ask_next(&mut s, Box::new(|_: &mut State| panic!("Kelvin quit with an unsaved tab")));
     let last = toasts(&s).last().cloned().unwrap_or_default();
@@ -249,4 +255,164 @@ fn recheck_i2_bom_of_two_projects_in_one_folder_placed_value() {
     let back: Vec<String> = s.workspace.bom.lines().iter().map(|line| format!("{line:?}")).collect();
     eprintln!("CRITIC i2 back: critic {}", back.iter().any(|l| l.contains("critic-")));
     assert!(!back.iter().any(|l| l.contains("critic-")), "back on the first tab, its own BOM again");
+}
+
+#[test]
+fn a_forced_shutdown_installs_nothing_while_a_parked_tab_has_unsaved_work_that_was_only_asked_about() {
+    let dirty_beside_a_clean_tab = |tag: &str| {
+        let mut s = State::blank();
+        open_here(&mut s, &copy_demo("pic_programmer", tag));
+        set_field(&mut s, "R1", "Value", "unsaved");
+        park_and_add(&mut s);
+        open_here(&mut s, &copy_demo("video", tag));
+        s.updates.ready = Some(crate::update_notice::ready_for_tests("99.0.0"));
+        s
+    };
+    let mut s = dirty_beside_a_clean_tab("parked-forced");
+    s.workspace.tabs[0].asked = true;
+    assert!(unresolved(&s), "a prompt that was shown and never answered does not settle the tab");
+    crate::shell::leaving::left(&mut s, &mut rune::Tx::default());
+    assert_eq!(crate::update_notice::installed(), Vec::new(), "the dirty parked tab keeps the update from installing");
+    assert!(s.updates.ready.is_none(), "the update is spent, as with any forced shutdown");
+
+    let mut s = dirty_beside_a_clean_tab("parked-answered");
+    s.workspace.tabs[0].asked = true;
+    answer(&mut s, 0);
+    assert!(!unresolved(&s));
+    crate::shell::leaving::left(&mut s, &mut rune::Tx::default());
+    assert_eq!(crate::update_notice::installed().len(), 1, "once the user answered for every tab the update installs");
+}
+
+#[test]
+fn a_cancelled_quit_forgets_what_it_asked_and_what_the_user_answered() {
+    let mut s = State::blank();
+    open_here(&mut s, &copy_demo("pic_programmer", "forget-quit"));
+    park_and_add(&mut s);
+    s.workspace.tabs[0].asked = true;
+    answer(&mut s, 0);
+    s.workspace.tabs[1].asked = true;
+    crate::shell::leaving::cancel(&mut s);
+    assert!(s.workspace.tabs.iter().all(|tab| !tab.asked && tab.resolved.is_none()), "a later quit starts again and an earlier discard does not count");
+}
+
+#[test]
+fn an_edit_made_after_a_tab_was_answered_makes_it_unresolved_again_keeps_its_recovery_files_and_asks_again_before_the_quit_goes_on() {
+    let mut s = State::blank();
+    open_here(&mut s, &copy_demo("pic_programmer", "after-answer"));
+    set_field(&mut s, "R1", "Value", "first");
+    park_and_add(&mut s);
+    open_here(&mut s, &copy_demo("video", "after-answer"));
+    s.updates.ready = Some(crate::update_notice::ready_for_tests("99.0.0"));
+    s.workspace.tabs[0].asked = true;
+    answer(&mut s, 0);
+    assert!(!unresolved(&s), "the answer covers the edits that were there when it was given");
+    let parked = s.workspace.tabs[0].parked.as_deref_mut().unwrap();
+    set_field(parked, "R2", "Value", "edited after the answer");
+    assert!(unresolved(&s), "an edit after the answer is not covered by it");
+
+    let quit = std::rc::Rc::new(std::cell::Cell::new(false));
+    let went = quit.clone();
+    s.workspace.tabs[1].asked = true;
+    ask_next(&mut s, Box::new(move |_: &mut State| went.set(true)));
+    assert!(!quit.get(), "the quit does not go on past a tab whose work changed after it was answered");
+    assert!(s.workspace.tabs[0].resolved.is_none(), "the tab is asked again");
+
+    crate::shell::leaving::left(&mut s, &mut rune::Tx::default());
+    assert_eq!(crate::update_notice::installed(), Vec::new(), "the edit that nobody answered for keeps the update from installing");
+}
+
+fn recovery_copy_appears(directory: &std::path::Path) -> bool {
+    let started = std::time::Instant::now();
+    while started.elapsed() < std::time::Duration::from_secs(10) {
+        if std::fs::read_dir(directory).unwrap().flatten().any(|entry| entry.file_name().to_string_lossy().starts_with("_autosave-")) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    false
+}
+
+#[test]
+fn a_parked_tab_that_was_edited_after_its_answer_keeps_its_recovery_copy_when_kelvin_quits() {
+    let project = copy_demo("pic_programmer", "recovery-parked");
+    let directory = project.parent().unwrap().to_path_buf();
+    let mut s = State::blank();
+    open_here(&mut s, &project);
+    s.autosave.as_files_for_tests();
+    set_field(&mut s, "R1", "Value", "first");
+    park_and_add(&mut s);
+    open_here(&mut s, &copy_demo("video", "recovery-parked"));
+    answer(&mut s, 0);
+    set_field(s.workspace.tabs[0].parked.as_deref_mut().unwrap(), "R2", "Value", "edited after the answer");
+    crate::shell::leaving::left(&mut s, &mut rune::Tx::default());
+    assert!(recovery_copy_appears(&directory), "the edit that nobody answered for is kept as a recovery copy");
+}
+
+#[test]
+fn an_edit_made_after_the_user_discarded_the_open_document_keeps_its_recovery_copy_when_kelvin_quits() {
+    let project = copy_demo("pic_programmer", "recovery-open");
+    let directory = project.parent().unwrap().to_path_buf();
+    let mut s = State::blank();
+    open_here(&mut s, &project);
+    s.autosave.as_files_for_tests();
+    set_field(&mut s, "R1", "Value", "discarded");
+    s.workspace.ensure_first();
+    let active = s.workspace.active;
+    s.workspace.tabs[active].resolved = Some(s.work_stamp());
+    set_field(&mut s, "R2", "Value", "edited after the answer");
+    crate::shell::leaving::left(&mut s, &mut rune::Tx::default());
+    assert!(recovery_copy_appears(&directory), "the edit that came after the discard is kept as a recovery copy");
+}
+
+#[test]
+fn an_edit_made_while_the_second_question_is_open_is_not_covered_by_the_answer_to_the_first_and_the_project_is_asked_again() {
+    let mut s = State::blank();
+    open_here(&mut s, &copy_demo("pic_programmer", "second-question"));
+    set_field(&mut s, "R1", "Value", "unsaved");
+    crate::project_manager::jobset::scene_unsaved(&mut s);
+    s.manager.prompt = None;
+    let quit = std::rc::Rc::new(std::cell::Cell::new(false));
+    let went = quit.clone();
+    ask_before_quit(&mut s, move |_: &mut State| went.set(true));
+    let first = confirm::shown_texts(&s).expect("the project is asked first");
+    assert!(!first.message.contains("kicad_jobset"), "{}", first.message);
+    confirm::answer(&mut s, Reply::No);
+    let second = confirm::shown_texts(&s).expect("the jobset is asked next");
+    assert!(second.message.contains("release.kicad_jobset"), "{}", second.message);
+    set_field(&mut s, "R2", "Value", "an agent edit made while the second question is open");
+    confirm::answer(&mut s, Reply::No);
+    assert!(!quit.get(), "the answer to the jobset did not cover an edit that came after the answer about the project");
+    let again = confirm::shown_texts(&s).expect("the project is asked again");
+    assert!(!again.message.contains("kicad_jobset"), "{}", again.message);
+    confirm::answer(&mut s, Reply::No);
+    confirm::answer(&mut s, Reply::No);
+    assert!(quit.get(), "once both questions are answered for what is there, the quit goes on");
+    assert!(s.answered(resolved_by_the_user(&s)));
+}
+
+#[test]
+fn a_jobset_that_changed_after_its_answer_is_not_covered_by_it() {
+    let mut s = State::blank();
+    crate::project_manager::jobset::scene_unsaved(&mut s);
+    s.manager.prompt = None;
+    let answer = s.work_stamp();
+    assert!(s.answered(Some(answer)), "the answer covers the jobset that was there");
+    s.manager.editor.as_mut().unwrap().jobset.jobs.pop();
+    assert!(!s.answered(Some(answer)), "a jobset that changed after the answer is asked about again");
+    assert!(!s.answered(None), "no answer covers nothing");
+}
+
+#[test]
+fn an_edit_made_while_the_question_is_open_is_not_covered_by_the_answer_to_it() {
+    let mut s = State::blank();
+    open_here(&mut s, &copy_demo("pic_programmer", "first-question"));
+    set_field(&mut s, "R1", "Value", "unsaved");
+    let quit = std::rc::Rc::new(std::cell::Cell::new(false));
+    let went = quit.clone();
+    ask_before_quit(&mut s, move |_: &mut State| went.set(true));
+    assert!(confirm::shown_texts(&s).is_some(), "the project is asked");
+    set_field(&mut s, "R2", "Value", "an agent edit made while the question is open");
+    confirm::answer(&mut s, Reply::No);
+    assert!(!quit.get(), "the answer was given for what the question showed, and the edit came after it");
+    assert!(confirm::shown_texts(&s).is_some(), "the project is asked again");
 }

@@ -1,4 +1,5 @@
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use kelvin_engine::ax::{Compared, changes};
 use kelvin_engine::core::{Author, Diff, Engine};
@@ -19,7 +20,11 @@ pub(in crate::shell) struct RunCard {
     pub review: Option<Result<Review, String>>,
     requested: Option<(u64, bool, bool)>,
     worker: Option<JoinHandle<Result<Review, String>>>,
+    stepped_at: Instant,
+    wake_at: Option<Instant>,
 }
+
+const QUIET: Duration = Duration::from_millis(1500);
 
 #[derive(Default)]
 pub(in crate::shell) struct Review {
@@ -75,7 +80,7 @@ fn compare(engine: Engine, dark: bool) -> Result<Review, String> {
 
 impl State {
     pub(in crate::shell) fn auto_review(&self, session: u64) -> bool {
-        self.doc.agent.mode == AgentMode::ApplyThenReview && self.agents.run_card.as_ref().is_none_or(|card| card.session == session)
+        self.doc.agent.mode.applies_at_once() && self.agents.run_card.as_ref().is_none_or(|card| card.session == session)
     }
 
     pub(in crate::shell) fn start_run_step(&mut self, session: u64) {
@@ -95,9 +100,11 @@ impl State {
         }
         let engine = self.engine.as_ref().expect("an applied change has an engine");
         let run = engine.agent_run().expect("an applied step has a run");
+        let now = Instant::now();
         let card = self.agents.run_card.get_or_insert_with(|| Box::new(RunCard {
-            run, session, author: author.to_owned(), steps: 0, person_changed: false, latest: String::new(), review: None, requested: None, worker: None,
+            run, session, author: author.to_owned(), steps: 0, person_changed: false, latest: String::new(), review: None, requested: None, worker: None, stepped_at: now, wake_at: None,
         }));
+        card.stepped_at = now;
         card.steps += 1;
         card.latest = label.chars().take(80).collect();
         self.sync_run_history();
@@ -140,6 +147,19 @@ impl State {
             return true;
         }
         card.review = None;
+        let working = self.agents.running.is_some() || !self.agents.queued.is_empty() || self.agents.proposing.is_some() || self.native.running();
+        if working || card.stepped_at.elapsed() < QUIET {
+            if !card.wake_at.is_some_and(|at| at > Instant::now()) {
+                card.wake_at = Some(Instant::now() + QUIET);
+                if let Some(wake) = self.waker.clone().or_else(|| self.agents.wake_window.clone()) {
+                    std::thread::spawn(move || {
+                        std::thread::sleep(QUIET + Duration::from_millis(100));
+                        wake();
+                    });
+                }
+            }
+            return false;
+        }
         card.requested = Some(key);
         let snapshot = engine.aside_for_changes();
         let wake = self.waker.clone().or_else(|| self.agents.wake_window.clone());

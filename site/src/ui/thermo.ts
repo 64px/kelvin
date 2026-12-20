@@ -2,6 +2,7 @@ export function watchSections(): void {
   let sections: Element[] = [];
   let links: Element[] = [];
   let queued = false;
+  let activeId = '';
   const update = () => {
     queued = false;
     if (!sections.length) {
@@ -12,10 +13,13 @@ export function watchSections(): void {
     for (const sec of sections) {
       const r = sec.getBoundingClientRect();
       if (r.top > mid || r.bottom <= mid) continue;
+      if (sec.id === activeId) break;
+      activeId = sec.id;
       for (const a of links) {
         if (a.getAttribute('href') === `#${sec.id}`) a.setAttribute('aria-current', 'true');
         else a.removeAttribute('aria-current');
       }
+      break;
     }
   };
   window.addEventListener(

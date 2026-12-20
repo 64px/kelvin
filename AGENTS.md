@@ -8,14 +8,15 @@ Read `docs/plans/2026-11-16-agent-native-eda.md` for the architecture. Read `pro
 
 | Path | Owns | May import |
 | --- | --- | --- |
-| `crates/engine` | S-expression layer, design model, geometry, fonts, project files, commands, checks | no GPU crate, no Rune |
+| `crates/engine` | S-expression layer, design model, geometry, fonts, project files, commands, checks | no GPU crate, no Rune; `kelvin-launcher` |
 | `crates/render` | wgpu scene, pipelines, camera, PNG output | `kelvin-engine`, wgpu |
 | `crates/app` | Rune shell, canvas host, panels, theme | everything |
 | `crates/ax` | the library behind the `kelvin` commands and the agent tools: AX tool surface, code mode, the job commands (`cli::execute`), exports; shared by the binary, the app, and `xtask` | `kelvin-engine`, `kelvin-render`, `kelvin-plugins`, `kelvin-api` |
 | `crates/cli` | the `kelvin` binary: `main`, MCP server and sessions | `kelvin-ax`, `kelvin-engine`, `kelvin-render` |
 | `crates/plugins` | the JavaScript plugin host: sandbox, permissions, trust list, plugin exports | `kelvin-engine`, `kelvin-render` |
+| `crates/launcher` | the install folder's launcher and its folder layout (`app-<version>`, `state/`): standard library only, never changes with a release unless it must | nothing |
 | `crates/api` | KiCad's IPC API and Python action plugins: manifests, server, the Python bridge | `kelvin-engine` |
-| `xtask` | corpus harness, KiCad oracle, agent benchmark | `kelvin-engine`, `kelvin-ax`, `kelvin-api` |
+| `xtask` | corpus harness, KiCad oracle, agent benchmark | `kelvin-engine`, `kelvin-ax`, `kelvin-api`, `kelvin-launcher` |
 
 ## This machine
 
@@ -113,6 +114,8 @@ Report a gate result with its real numbers. If a gate fails, say so and list wha
 The user set a cap of seven child agents on 2026-11-18 and raised it to eight on 2026-11-21 (the user's words: "maybe u can increase to another sonnet 5.5 subagent ... i think ill lift it from 7 to 8. so u can just work and work on it more?"), and to ten on 2026-11-23 (the user's words: "can you make sure it is working as much as possible bro. like you can raise it to about 2 more lanes. so 10 lanes. i want it done ASAP"). The user raised the cap to fifteen on 2026-11-23 19:58 (the user's words: "cap is going to be raised to 15. and use C more ykwim? ++ and feel free to use macbook + mac mini both. i need this finished up as fast as possible"). At most fifteen child agents run at one time; an agent on one of the user's Macs counts. The work is organized as lanes (`docs/briefs/lanes.md`): one agent, one branch, one worktree, and one build directory `C:/kelvin-build/target-<lane>` per lane. Never start a sixteenth agent, and start no helper agent from inside a lane. The orchestrator's own merge builds and gates are extra to the fifteen and run one at a time. A lane does not end its turn at a slice boundary and does not wait for a verdict (rule 32 of `docs/briefs/lanes.md`); the orchestrator reads the state of every lane thread at each round and each status note and starts each lane that does not run. A lane agent keeps the `docs/progress/<scope>.md` file of each of its scopes current.
 
 The user set this rule on 2026-11-19: every child agent runs on Claude Sonnet 5.5, to save usage. Start each lane with `delegate_task` and the target `{"providerInstanceId": "claudeAgent", "model": "claude-sonnet-5-5"}`, and confirm that the response reports `claude-sonnet-5-5`. Do not use Fable, Opus, Sonnet 5, or an alias such as `sonnet`. If a lane cannot start on that model, do not change the model: report it to the relay thread. The orchestrator keeps its own model. The merge condition is the one of the section "Prototype mode".
+
+Escalation, the user's of 2026-12-19 ("if the shitty sonnet isnt able to do a task pls use opus 5.5"): when a Sonnet lane cannot do its task, the orchestrator moves the task to Claude Opus 5.5 at effort high (`{"providerInstanceId": "claudeAgent", "model": "claude-opus-5-5", "options": {"effort": "high"}}`) on the same branch, starting from the lane's progress file. A lane cannot do its task when it makes no commit in 2 hours of work, when a review sends the same finding back twice, when it reports that it is stuck, or when the orchestrator had to fix its result by hand. Do not retry such a task on Sonnet.
 
 One exception, the user's of 2026-12-08, for the gardening of the codebase (cleanup, bloat, slop, the test cut; `docs/briefs/gardening-scout.md`): scouts on Claude Sonnet 5.5 write the work packages, executors on Muse Ember 1.1 (`{"providerInstanceId": "muse", "model": "muse-ember-1.1"}`) carry them out, and a reviewer on Claude Sonnet 5.5 checks each package before the merge. Since 2026-12-09 evening the orchestrator reviews the Ember lanes itself, without a Sonnet reviewer (the user's words: "just do ember does the deleting & u can review dont need sonnet reviews, just adds excess time"), by the steps of `~/kelvin-build/gardening/tasks/orchestrator-review.md`.
 

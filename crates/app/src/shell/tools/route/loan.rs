@@ -53,6 +53,7 @@ pub(super) fn deferred(s: &mut State, a: Action) -> bool {
                 | Action::RouteSelectedFromEnd
                 | Action::RouteCancelItem
                 | Action::RouteSettings
+                | Action::RouteOrthogonalPadEntry
                 | Action::RoutePairDimensions
                 | Action::RoutePlaceVia
                 | Action::RoutePlaceBlindVia

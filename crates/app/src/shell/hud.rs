@@ -23,7 +23,8 @@ const COLLAPSED_W: f32 = 104.0;
 const SWITCH_ANCHOR: &str = "view-switch";
 
 fn shown_segments(s: &State) -> impl Iterator<Item = &'static (View, &'static str, &'static str, f32, Action)> + '_ {
-    SEGMENTS.iter().enumerate().filter(move |(index, segment)| *index < PRIMARY || (!s.manager.shown && segment.0 == s.ui.view)).map(|(_, segment)| segment)
+    let touring = s.tour.is_some();
+    SEGMENTS.iter().enumerate().filter(move |(index, segment)| if touring { *index < 2 } else { *index < PRIMARY || (!s.manager.shown && segment.0 == s.ui.view) }).map(|(_, segment)| segment)
 }
 
 pub(super) fn switch_w(s: &State) -> f32 {
@@ -120,9 +121,15 @@ pub(super) fn switch(s: &State, width: f32) -> El {
                 .on_press_tx(move |s: &mut State, tx| {
                     tx.instant();
                     s.manager.shown = false;
-                    s.run(action);
+                    if s.tour.is_some() && view == View::Board && s.ui.view == View::Schematic {
+                        s.tour_show_board(tx.by_keys());
+                        tx.focus_when_shown("search", tx.by_keys());
+                    } else {
+                        s.run(action);
+                    }
                 })
                 .child(face)
+                .children(if view == View::Board { super::tour::Cue::Board.mark(s) } else { None })
                 .children(dot),
         );
     }
@@ -153,10 +160,11 @@ pub(super) fn compact() -> bool {
 
 pub fn search_trigger(s: &State) -> El {
     let c = &s.theme.c;
-    row()
-        .key("search")
-        .size(space::ROW_H, space::ROW_H)
-        .center()
+    let named = s.tour.is_some();
+    let caps = s.keymap.caps(Action::Palette);
+    let button = row().key("search").h(space::ROW_H).gap(step::S1H).items_center().justify_center();
+    let button = if named { button.px(step::S2) } else { button.w(space::ROW_H) };
+    button
         .radius(radius::CHIP)
         .role("button")
         .label("Search or run a command")
@@ -170,7 +178,10 @@ pub fn search_trigger(s: &State) -> El {
             tx.instant();
             s.run(Action::Palette);
         })
+        .children(super::tour::Cue::Search.mark(s))
         .child(icon(&glyphs::SEARCH, 16.0).color(c.ink_muted))
+        .children(named.then(|| text("Search").font(ty::BODY_MEDIUM).color(c.ink)))
+        .children(named.then(|| super::chrome::keycaps(c, &caps, c.ink_muted, c.ink.alpha(0.06))))
 }
 
 pub(super) fn field(label: &str, value: String, c: &Colors) -> El {

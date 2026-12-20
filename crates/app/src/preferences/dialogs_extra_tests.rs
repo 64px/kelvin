@@ -117,3 +117,16 @@ fn preferences_stay_open_when_a_settings_file_cannot_be_written() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn switching_updates_off_in_the_preferences_stops_the_running_download_even_when_the_setting_cannot_be_saved() {
+    let mut s = State::blank();
+    s.open_preferences();
+    s.preferences.as_mut().unwrap().updates = false;
+    let stop = crate::update_notice::automatic_download_for_tests(&mut s.updates);
+    let dir = crate::test_ref::scratch("preferences-updates-unsaved");
+    let _held = crate::kelvin_json::lock_for_tests(&dir);
+    s.preferences_ok_in(Some(&dir));
+    assert!(!dir.join("kelvin.json").exists(), "the setting could not be written while another Kelvin held the file");
+    assert!(stop.load(std::sync::atomic::Ordering::SeqCst), "the window still stops what the user switched off");
+    let _ = std::fs::remove_dir_all(&dir);
+}
