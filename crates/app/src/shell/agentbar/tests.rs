@@ -786,7 +786,7 @@ fn a_second_message_goes_to_the_same_agent_process_and_the_same_attach_session()
 }
 
 #[test]
-fn a_new_conversation_or_another_project_does_not_reuse_the_warm_agent() {
+fn a_new_conversation_does_not_reuse_the_warm_agent() {
     let (mut s, dir) = with_bar("warm-new");
     ask(&mut s, "how many parts");
     until(&mut s, "the first answer", |s| s.agent_bar.running.is_none());
