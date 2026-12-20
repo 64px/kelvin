@@ -808,6 +808,11 @@ declare namespace kelvin {
      * Example: return kelvin.layout.decouple({ic: "U1", caps: ["C1", "C2"], max_dist_mm: 2.5})
      */
     decouple(options: { ic: string; caps: string[]; max_dist_mm?: number; via_fanout?: boolean; unroute?: boolean }): { ic: string; placed: { ref: string; pin: string; from_mm: [number, number]; to_mm: [number, number]; dist_mm: number; orientation: number }[]; left?: { what: string; why: string; at: [number, number]; fix: string }[]; vias?: { cap: string; at_mm: [number, number] }[]; vias_left?: { cap: string; why: string }[]; unrouted?: number; opens?: number; unchecked?: string } | { applied: false; rolled_back: true; new_errors?: Record<string, number>; hint: string };
+    /**
+     * The board in the lines that do {dsl} writes: size, layers and open connections; every part as REF(package)@x,yr<angle> in mm and degrees, B after it on the back, * when locked; the net classes with their nets; the pours. Read a board with this, change it with the same words. Returns text.
+     * Example: return kelvin.layout.read()
+     */
+    read(): string;
   };
 
   /**

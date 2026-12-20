@@ -1083,6 +1083,7 @@
     layout: Object.freeze({
       place_group: options => layouts().place_group(options, layoutDeps()),
       decouple: options => layouts().decouple(options, layoutDeps()),
+      read: () => layouts().read(),
     }),
     converge: options => layouts().converge(options, layoutDeps()),
     panel: Object.freeze({

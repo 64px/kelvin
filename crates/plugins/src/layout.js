@@ -316,5 +316,25 @@
     return reply;
   };
 
-  return { place_group, decouple, reroute, converge };
+  const round = (n) => String(Math.round(n * 100) / 100);
+  const read = () => {
+    const outline = k.board.outline();
+    const points = (outline.polygons ?? []).flatMap((polygon) => polygon.outline ?? []);
+    const xs = points.map((p) => p[0] / 1e6);
+    const ys = points.map((p) => p[1] / 1e6);
+    const size = points.length ? `${round(Math.max(...xs) - Math.min(...xs))}x${round(Math.max(...ys) - Math.min(...ys))}mm` : "no outline";
+    const copper = k.summary().board?.copper ?? [];
+    const parts = [...k.find({ kind: "part", fields: ["ref", "footprint", "x", "y", "angle", "side", "locked"], limit: 100000 })];
+    const classes = k.rules().net_classes ?? [];
+    const rows = [...k.find({ kind: "net", fields: ["net", "class"], limit: 100000 })];
+    const members = (name) => rows.filter((row) => row.class === name).map((row) => row.net.replace(/^\//, ""));
+    const zones = pourNets();
+    const lines = [`board ${size} ${copper.length}L (${copper.join(",")}) opens=${k.board.opens({ limit: 0 }).total}`];
+    lines.push(`parts: ${parts.map((part) => `${part.ref}(${String(part.footprint).split(":").pop().split("_").slice(0, 2).join("_").slice(0, 20)})@${round(part.x)},${round(part.y)}r${round(part.angle)}${part.side === "back" ? "B" : ""}${part.locked ? "*" : ""}`).join(" ")}`);
+    lines.push(`classes: ${classes.map((cls) => `${cls.name}(w=${round(cls.track_mm)},clr=${round(cls.clearance_mm)}${cls.name === "Default" || !members(cls.name).length ? "" : ":" + members(cls.name).join(",")})`).join(" ")}`);
+    if (zones.length) lines.push(`zones: ${zones.map((zone) => `${zone.net}[${zone.layers.join(",")}]`).join(" ")}`);
+    return lines.join("\n");
+  };
+
+  return { place_group, decouple, reroute, converge, read };
 })();

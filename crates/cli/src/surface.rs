@@ -39,6 +39,7 @@ fn open_schema() -> Value {
             "focus": { "type": "string", "description": "A part, pad, net or symbol." },
             "check": { "type": "boolean" },
             "erc": { "type": "boolean" },
+            "format": { "type": "string" },
             "discard": { "type": "boolean", "description": "Lose unsaved changes; read files again." },
         }),
         &["path"],
@@ -94,7 +95,7 @@ pub(crate) fn tools() -> Vec<Tool<Session>> {
 }
 
 pub(crate) fn attached() -> Vec<Tool<Remote>> {
-    let mut attach_open = object(json!({ "focus": { "type": "string" }, "check": { "type": "boolean" }, "erc": { "type": "boolean" } }), &[]);
+    let mut attach_open = object(json!({ "focus": { "type": "string" }, "check": { "type": "boolean" }, "erc": { "type": "boolean" }, "format": { "type": "string" } }), &[]);
     kelvin_ax::ax::constrain_open(&mut attach_open);
     let mut tools = vec![
         Tool { name: "open".to_owned(), title: "Open", description: "Current design, selection and view. Use focus for a part, pad, net or symbol. Add check for violations.".to_owned(), input_schema: attach_open, hints: Hints { read_only: true, destructive: false, idempotent: true, open_world: false }, call: open_remote },
@@ -304,13 +305,18 @@ fn open_remote(remote: &mut Remote, _: &str, args: Value) -> Result<ToolOutput, 
 fn open_calls(args: &Value) -> Vec<(&'static str, Value)> {
     let focus = args["focus"].as_str().map(|focus| ("summary", json!({ "of": focus })));
     let check = (args["check"].as_bool() == Some(true)).then(|| ("check", if args["erc"].as_bool() == Some(true) { json!({ "erc": true }) } else { json!({}) }));
-    focus.into_iter().chain(check).collect()
+    let board = (args["format"] == "dsl").then(|| ("execute", json!({ "code": "return kelvin.layout.read()", "format": "json" })));
+    focus.into_iter().chain(check).chain(board).collect()
+}
+
+fn board_lines(reply: &str) -> String {
+    serde_json::from_str::<Value>(reply).ok().and_then(|reply| reply["result"].as_str().map(str::to_owned)).unwrap_or_else(|| reply.to_owned())
 }
 
 fn open_more<S>(state: &mut S, inner: Inner<S>, args: &Value, mut digest: ToolOutput) -> Result<ToolOutput, String> {
-    for (tool, args) in open_calls(args) {
-        let more = inner(state, tool, args)?;
-        digest.text = format!("{}\n{}", digest.text, more.text);
+    for (tool, call_args) in open_calls(args) {
+        let more = inner(state, tool, call_args)?;
+        digest.text = format!("{}\n{}", digest.text, if tool == "execute" { board_lines(&more.text) } else { more.text });
     }
     Ok(digest)
 }
