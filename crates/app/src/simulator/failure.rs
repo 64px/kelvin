@@ -155,7 +155,7 @@ pub(super) fn classify(message: Option<&str>, log: &[String], netlist: &[String]
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Fix {
+pub(crate) enum Fix {
     ChooseModel(String),
     ShowSymbol(String),
     AddGround,
@@ -277,5 +277,21 @@ mod tests {
     #[test]
     fn a_failure_that_names_no_model_is_not_taken_for_one() {
         assert!(classify(Some("The simulation stopped before it finished."), &["Doing analysis at TEMP = 27.000000".to_owned()], &[]).is_none());
+    }
+
+    #[test]
+    fn a_singular_matrix_in_a_netlist_without_node_zero_is_a_missing_ground_and_with_it_is_not() {
+        let log = vec!["Warning: singular matrix:  check node out".to_owned()];
+        let floating: Vec<String> = ["* kelvin", "V1 in out dc 5", "R1 in out 1k", ".op"].map(str::to_owned).to_vec();
+        assert!(classify(None, &log, &floating).unwrap().needs_ground);
+        let grounded: Vec<String> = ["* kelvin", "V1 in 0 dc 5", "R1 in out 1k", ".op"].map(str::to_owned).to_vec();
+        assert!(classify(None, &log, &grounded).is_none());
+    }
+
+    #[test]
+    fn a_missing_model_names_the_element_of_the_netlist_that_uses_it() {
+        let log = vec!["Error: unknown subckt: xu1 in out vcc gnd opamp741".to_owned()];
+        let netlist: Vec<String> = ["* kelvin", "R1 in out 1k", "XU1 in out vcc 0 OPAMP741"].map(str::to_owned).to_vec();
+        assert_eq!(classify(None, &log, &netlist).unwrap().owner, Some("XU1".to_owned()));
     }
 }

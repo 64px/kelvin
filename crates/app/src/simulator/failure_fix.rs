@@ -33,7 +33,7 @@ pub(super) fn ground_target(s: &State) -> Option<(String, [i64; 2])> {
 }
 
 impl State {
-    pub(super) fn simulator_apply_fix(&mut self, fix: &Fix) {
+    pub(crate) fn simulator_apply_fix(&mut self, fix: &Fix) {
         match fix {
             Fix::ShowSymbol(reference) => {
                 self.simulator_reveal(reference);

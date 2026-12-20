@@ -449,7 +449,32 @@ pub fn plot(c: &Colors, run: &Run, look: Look, cursors: &[Option<f64>], w: f32, 
 
 #[cfg(test)]
 mod tests {
-    use super::{Axis, Trace, value_at};
+    use super::{Align, Axis, Look, Run, Trace, drawing, envelope, panes, value_at};
+    use crate::simulator::Titles;
+    use crate::theme::Colors;
+
+    fn trace(axis: usize, x: Vec<f64>, y: Vec<f64>) -> Trace {
+        Trace { signal: format!("S{axis}"), run: String::new(), axis, x, y }
+    }
+
+    fn run_of(traces: Vec<Trace>) -> Run {
+        let titles = Titles { x: "Time (s)".into(), y: ["Voltage (V)".into(), "Current (A)".into(), "Power (W)".into()] };
+        Run { kind: "TRAN".into(), command: String::new(), analysis: String::new(), x_axis: "time".into(), titles, signals: Vec::new(), traces, log: Vec::new(), netlist: Vec::new(), points: Vec::new(), values: Vec::new(), csv: None, problems: Vec::new(), measured: Vec::new() }
+    }
+
+    #[test]
+    fn a_one_sample_spike_in_fifty_thousand_points_survives_the_decimation_and_reaches_the_plot() {
+        let mut y = vec![0.0; 50_000];
+        y[31_337] = 9.9;
+        let spike = trace(0, (0..50_000).map(|at| at as f64 * 1.0e-9).collect(), y);
+        let kept = envelope(&spike, Axis::fit(spike.x.clone(), false), 1000);
+        assert!(kept.len() <= 4000 && kept.contains(&(spike.x[31_337], 9.9)), "{} points kept", kept.len());
+        let (h, margins) = (300.0, Look::default().margins);
+        let plot = drawing(&Colors::porcelain(), &run_of(vec![spike]), Look::default(), &[], 800.0, h);
+        let top = plot.strokes.iter().filter(|stroke| stroke.width == 1.5).flat_map(|stroke| stroke.points.iter().map(|point| point[1])).fold(f32::INFINITY, f32::min);
+        let (y1, ph) = (h - margins.bottom, h - margins.top - margins.bottom);
+        assert!((top - (y1 - 0.99 * ph)).abs() < 1.0e-3, "the trace tops out at {top}");
+    }
 
     #[test]
     fn a_logarithmic_axis_ends_on_the_data_and_ticks_the_decades_inside_it() {
@@ -478,5 +503,22 @@ mod tests {
         assert_eq!(value_at(&trace, 4.0), None);
         let log = Axis::fit(vec![10.0, 1.0e4], true);
         assert!((log.at_pixel(super::Margins::default(), 500.0, 70.0 + (500.0 - 70.0 - 70.0) / 3.0) / 100.0 - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn split_panes_stack_one_unit_each_and_draw_every_cursor_in_each_pane_at_the_same_x() {
+        let x: Vec<f64> = (0..200).map(|at| f64::from(at) * 1.0e-3).collect();
+        let run = run_of(vec![trace(0, x.clone(), x.iter().map(|x| x * 5.0).collect()), trace(1, x.clone(), x.iter().map(|x| 1.0 - x).collect())]);
+        let look = Look { split: true, hide_grid: true, ..Look::default() };
+        let stacked = panes(&run, look, 500.0);
+        assert_eq!(stacked.len(), 2);
+        assert!(stacked[0].slots == [0] && stacked[1].slots == [1] && stacked[0].y1 < stacked[1].y0);
+        let plot = drawing(&Colors::porcelain(), &run, look, &[Some(0.0777)], 800.0, 500.0);
+        let at = |stroke: &super::Stroke| (stroke.points[0][0], [stroke.points[0][1], stroke.points[1][1]]);
+        let cursor = |pane: &super::Pane| plot.strokes.iter().filter(|stroke| stroke.points.len() == 2 && stroke.points[0][0] == stroke.points[1][0] && stroke.points[0][0] > 70.0 && stroke.points[0][0] < 730.0).map(at).filter(|(_, [a, b])| (*a - pane.y1).abs() < 1.0e-3 && (*b - pane.y0).abs() < 1.0e-3).collect::<Vec<_>>();
+        let (first, second) = (cursor(&stacked[0]), cursor(&stacked[1]));
+        assert!(first.len() == 1 && second.len() == 1 && first[0].0 == second[0].0, "{first:?} {second:?}");
+        assert_eq!(plot.labels.iter().filter(|label| label.text == "Time (s)").count(), 1);
+        assert!(plot.labels.iter().filter(|label| label.text == "Voltage (V)" || label.text == "Current (A)").all(|label| label.align == Align::Left && label.x == 0.0));
     }
 }
