@@ -121,8 +121,9 @@ impl State {
         }
         let Some(waker) = self.waker.clone() else {
             self.tour_entry = Some(Entry::Withdrawn);
-            if let Err(reason) = self.begin_tour() {
-                self.say(Kind::Info, "Tour", reason);
+            match self.begin_tour() {
+                Ok(()) => self.start_agent_intro(),
+                Err(reason) => self.say(Kind::Info, "Tour", reason),
             }
             return;
         };
@@ -210,8 +211,11 @@ impl State {
                 self.tour_entry = Some(Entry::Withdrawn);
                 if let Some(reason) = self.tour_entry_refusal() {
                     self.say(Kind::Info, "Tour", format!("{reason} Take the tour again afterwards."));
-                } else if let Err(reason) = self.enter_tour(scratch, opened) {
-                    self.say(Kind::Info, "Tour", reason);
+                } else {
+                    match self.enter_tour(scratch, opened) {
+                        Ok(()) => self.start_agent_intro(),
+                        Err(reason) => self.say(Kind::Info, "Tour", reason),
+                    }
                 }
                 true
             }
@@ -255,7 +259,7 @@ pub(super) fn line(s: &State, frame: &Frame) -> Option<El> {
         ),
         Entry::Invite(_) => (
             "tour-invite",
-            "Find a part across views, route from Checks or review and optimize a proposed route.",
+            "Review a proposed route, optimize its tracks and check the board.",
             vec![
                 go("tour-invite-go", "Take the tour").on_press_tx(|s: &mut State, tx| {
                     tx.instant();

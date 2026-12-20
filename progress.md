@@ -1,8 +1,16 @@
 # Progress
 
+## 2026-12-20 · Open the agent bar and review a route
+
+The current preview is ~/kelvin-build/discovery021/agent-tour/mac/Kelvin.app on try-021. Help → Take the tour opens the board. The mapped agent shortcut (⌘J on Mac), the clickable keycaps and the highlighted sparkle all open the agent bar. Return or the arrow runs a fixed local request in Review mode. No provider or listener starts. Inspect three segments and the DRC impact, accept, open Search with ⌘K, preview Optimize tracks and rerun Checks. Layout tour remains available on the first screen. AI off starts on the schematic and hides the agent bar.
+
+Headless Mac evidence under ~/kelvin-build/discovery021/agent-tour. Before, ⌘J left the tour on the schematic (before.png). The updated test failed on the old build because the shortcut was blocked (red.log). Now 159 passed, 0 failed, 1 release timing test ignored (tests.log). Replayed tools/motion/tour/agent-keys.json and agent-pointer.json from the packaged welcome screen. Both paths and the manual board replay ended with 0 errors and 0 warnings. Escape closed the sample and restored its cue. The layout switch, cross-probe and AI-off paths were checked separately.
+
+Inspected intro.png, bar.png, review.png, full.png, ask.png, edits.png, optimize.png, palette.png, optimized.png, done.png, off.png and escape.png. Grade A at 960×640 and 1440×900 in light and dark. The theme check is identical to the preceding 12 findings. Ad hoc signature verified. Used the documented Cargo fallback for the ARM and CGRect failures. Native focus, restoration, timing and release integration remain open. No installer or release published.
+
 ## 2026-12-20 · Board layout and guided palette
 
-The current preview is ~/kelvin-build/discovery021/board-tour/mac/Kelvin.app on try-021. Help → Take the tour opens the schematic without a proposal. Search for @R1 and follow the selection to Board. Search for drc, inspect the missing connection in Checks, route between the pads and compare the old and new results. Review & optimize is optional at the start. Its palette marks Optimize tracks independently of the keyboard selection. The tour uses the actual keymap and a temporary copy. Nothing was installed or published.
+The previous preview was ~/kelvin-build/discovery021/board-tour/mac/Kelvin.app on try-021. Help → Take the tour opens the schematic without a proposal. Search for @R1 and follow the selection to Board. Search for drc, inspect the missing connection in Checks, route between the pads and compare the old and new results. Review & optimize is optional at the start. Its palette marks Optimize tracks independently of the keyboard selection. The tour uses the actual keymap and a temporary copy. Nothing was installed or published.
 
 Evidence in ~/kelvin-build/discovery021/board-tour. Before images old-start.png and old-panel.png show the proposal-first path and the staggered metadata column. Replayed tools/motion/tour/board-search.json, board-pointer-small.json, choose-review.json and the review scripts with the packaged app. The pointer path selected the actual finding and used Route on the pad’s context menu. The keyboard path used the tour’s route actions. Both moved from one error to zero errors, zero warnings and five ignored. Arrow-down moved the selection to Run DRC and left the copper cue on Optimize tracks.
 

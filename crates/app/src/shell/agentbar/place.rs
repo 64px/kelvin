@@ -12,7 +12,7 @@ pub fn occupies_palette(s: &State) -> bool {
 }
 
 pub fn palette_button(s: &State) -> Option<El> {
-    if !crate::ai_switch::on(s) {
+    if !crate::ai_switch::visible(s, super::super::keymap::Action::AgentBar) {
         return None;
     }
     let c = &s.theme.c;
@@ -27,6 +27,7 @@ pub fn palette_button(s: &State) -> Option<El> {
             .help_keys(s.keymap.caps(super::super::keymap::Action::AgentBar))
             .child(mark_icon(c, bar.agent().map(|agent| agent.like), 18.0))
             .children(busy.then(|| presence_dot(c, true)))
+            .children(super::super::tour::Cue::Ask.mark(s))
             .on_press(|s: &mut State| super::toggle(s)),
     )
 }

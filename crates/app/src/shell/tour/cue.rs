@@ -6,6 +6,8 @@ use crate::theme::{motion, radius, space, step, stroke, text as ty};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::shell) enum Cue {
+    Ask,
+    Send,
     Summary,
     Segment,
     Eye,
@@ -42,6 +44,8 @@ impl Cue {
             return None;
         }
         let active = match self {
+            Self::Ask => s.tour_agent_intro() && !s.agent_bar.open,
+            Self::Send => s.tour_agent_intro() && s.agent_bar.open,
             Self::Summary | Self::Segment | Self::Eye => s.review_cue() == Some(self),
             Self::Search => s.tour_search_primary(),
             Self::Board => s.ui.view == View::Schematic && !s.tour_search_primary(),
@@ -59,11 +63,11 @@ impl Cue {
         let c = &s.theme.c;
         let edge = if matches!(self, Self::Segment | Self::Finding(_)) { 0.0 } else { -step::HALF };
         let mut ring = el().key("tour-cue").pin(Some(edge), Some(edge), Some(edge), Some(edge))
-            .radius(if matches!(self, Self::Summary | Self::Eye) { radius::FULL } else { radius::CHIP })
+            .radius(if matches!(self, Self::Ask | Self::Send | Self::Summary | Self::Eye) { radius::FULL } else { radius::CHIP })
             .border(stroke::RING, c.accent)
             .fill(c.accent.alpha(0.07))
             .transition(motion::at_once()).inert().a11y_hidden();
-        if self == Self::Summary || (self == Self::Run && s.ui.selected_violation.is_none()) {
+        if matches!(self, Self::Summary | Self::Ask | Self::Send) || (self == Self::Run && s.ui.selected_violation.is_none()) {
             let mut arrow = Shape::new();
             for (width, color) in [(6.0, c.panel), (3.0, c.accent)] {
                 for end in [[10.0, 3.0], [3.0, 12.0], [17.0, 12.0]] {
@@ -77,19 +81,20 @@ impl Cue {
     }
 }
 
-pub(super) fn shortcut(s: &State) -> El {
+pub(super) fn shortcut(s: &State, action: Action) -> El {
     let c = &s.theme.c;
-    let caps = s.keymap.caps(Action::Palette);
-    let label = if caps.is_empty() { "Open Search".to_owned() } else { format!("Open Search, {}", caps.join(" ")) };
-    let mut button = row().key("tour-search").items_center().gap(step::S1H)
+    let (id, name) = if action == Action::AgentBar { ("tour-agent", "agent bar") } else { ("tour-search", "Search") };
+    let caps = s.keymap.caps(action);
+    let label = if caps.is_empty() { format!("Open {name}") } else { format!("Open {name}, {}", caps.join(" ")) };
+    let mut button = row().key(id).items_center().gap(step::S1H)
         .label(label).role("button").focusable(true).autofocus().cursor(Cursor::Pointer)
         .radius(radius::CHIP).hover(c.hover).press(c.pressed).focus_ring(stroke::RING, step::S1, c.focus_ring)
-        .help("Open Search").help_keys(caps.clone())
-        .on_press_tx(|s: &mut State, tx| {
+        .help(format!("Open {name}")).help_keys(caps.clone())
+        .on_press_tx(move |s: &mut State, tx| {
             tx.instant();
-            s.run(Action::Palette);
+            s.run(action);
         });
-    for key in if caps.is_empty() { vec!["Search".to_owned()] } else { caps } {
+    for key in if caps.is_empty() { vec![format!("Open {name}")] } else { caps } {
         let font = if key.chars().count() == 1 { ty::TITLE } else { ty::HEADING };
         button = button.child(el().h(space::CONTROL + step::S1).min_w(space::CONTROL + step::S1)
             .px(step::S2).center().radius(radius::CHIP).fill(c.overlay)

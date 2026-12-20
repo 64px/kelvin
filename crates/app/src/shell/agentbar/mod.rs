@@ -246,6 +246,10 @@ pub(crate) fn onboarding_preview(s: &State, width: f32) -> Option<rune::El> {
 }
 
 pub fn toggle(s: &mut State) {
+    if s.tour_agent_intro() {
+        s.agent_bar.open = !s.agent_bar.open;
+        return;
+    }
     if s.tour_closed() {
         return;
     }

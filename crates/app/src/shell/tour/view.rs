@@ -12,6 +12,8 @@ use crate::theme::{motion, radius, space, step, text as ty};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Phase {
+    Agent,
+    Request,
     Drawing,
     Probe,
     Review,
@@ -32,6 +34,9 @@ pub(super) enum Phase {
 }
 
 pub(super) fn phase(s: &State) -> Phase {
+    if s.tour_agent_intro() {
+        return if s.agent_bar.open { Phase::Request } else { Phase::Agent };
+    }
     if s.tour.as_ref().is_some_and(|tour| tour.review.is_some()) {
         if s.ui.view == View::Schematic {
             return Phase::Return;
@@ -73,6 +78,8 @@ pub(super) fn phase(s: &State) -> Phase {
 
 fn lesson(s: &State, phase: Phase) -> (usize, &'static str, &'static str) {
     match phase {
+        Phase::Agent => (1, "Open the agent bar", "Click the sparkle in the bottom toolbar or use the shortcut to request a route."),
+        Phase::Request => (1, "Preview a route in Review mode", "Press Return or click the arrow. This local example shows the edits before you accept them."),
         Phase::Drawing => (1, "Find a part across views", "Open Search and type @R1. Select the symbol to follow it into the layout."),
         Phase::Probe if s.selected.is_empty() => (1, "Follow a net across views", "Return to Board to see the same net highlighted in the layout."),
         Phase::Probe => (1, "Follow the selection to the board", "Switch to Board to locate the footprint. Checks opens beside the layout."),
@@ -80,10 +87,10 @@ fn lesson(s: &State, phase: Phase) -> (usize, &'static str, &'static str) {
         Phase::Review if s.tour.as_ref().and_then(|t| t.review) == Some(Review::Optimize) => (3, "Compare the copper", ""),
         Phase::Review if s.tour.as_ref().is_some_and(|tour| tour.compared) => (2, "Decide on the batch", ""),
         Phase::Review if agentbar::edits_open(s) || s.review_cue() == Some(super::Cue::Eye) => (2, "Inspect edits in place", ""),
-        Phase::Review if s.ui.ai => (1, "Review an agent’s routing proposal", ""),
-        Phase::Review => (1, "Review a routing proposal", ""),
+        Phase::Review if s.ui.ai => (2, "Review an agent’s routing proposal", ""),
+        Phase::Review => (2, "Review a routing proposal", ""),
         Phase::Declined => (2, "The net is still open", "Replay the local proposal or route the same net from a finding in Checks."),
-        Phase::Cleanup => (3, "Open the command palette", ""),
+        Phase::Cleanup => (3, "Optimize the route", ""),
         Phase::Verify => (4, "Check the whole board", ""),
         Phase::Done if s.tour.as_ref().is_some_and(|tour| tour.review.is_some()) => (4, "No errors or warnings", ""),
         Phase::Search => (2, "Find the open connection", "Type drc in Search and run Design Rules Checker. Results appear beside the layout."),
@@ -157,7 +164,7 @@ pub(super) fn search_is_primary(s: &State) -> bool {
     matches!(phase(s), Phase::Drawing | Phase::Search | Phase::Cleanup)
 }
 
-fn review(s: &mut State, tx: &mut rune::Tx) {
+pub(in crate::shell) fn review(s: &mut State, tx: &mut rune::Tx) {
     tx.instant();
     s.review_sample(Review::Route);
     tx.focus_when_shown("agent-summary", tx.by_keys());
@@ -165,8 +172,19 @@ fn review(s: &mut State, tx: &mut rune::Tx) {
 
 fn action(s: &State, phase: Phase) -> Vec<El> {
     match (phase, s.tour_keys()) {
+        (Phase::Agent, _) => vec![
+            super::cue::shortcut(s, Action::AgentBar),
+            el().w(1.0).h(space::DIVIDER_H).mx(step::S1).fill(s.theme.c.rule).a11y_hidden(),
+            secondary(s, "tour-layout", "Layout tour").on_press_tx(|s: &mut State, tx| {
+                tx.instant();
+                s.end_agent_intro();
+                s.set_view(View::Schematic);
+                tx.focus_when_shown("tour-search", tx.by_keys());
+            }),
+        ],
+        (Phase::Request, _) => vec![secondary(s, "tour-close-agent", "Close bar").on_press(|s: &mut State| agentbar::close(s))],
         (Phase::Drawing, _) => vec![
-            super::cue::shortcut(s),
+            super::cue::shortcut(s, Action::Palette),
             el().w(1.0).h(space::DIVIDER_H).mx(step::S1).fill(s.theme.c.rule).a11y_hidden(),
             secondary(s, "tour-review", "Review & optimize").on_press_tx(review),
         ],
@@ -187,7 +205,7 @@ fn action(s: &State, phase: Phase) -> Vec<El> {
                 s.tour_show_board(tx.by_keys());
                 tx.focus_when_shown("search", tx.by_keys());
             })],
-        (Phase::Cleanup | Phase::Search, _) => vec![super::cue::shortcut(s)],
+        (Phase::Cleanup | Phase::Search, _) => vec![super::cue::shortcut(s, Action::Palette)],
         (Phase::Verify, _) => vec![undo(s)],
         (Phase::Locate, _) => vec![primary(s, "tour-route-from", "Route from R1").label("Route from R1, pad 2").autofocus().on_press_tx(|s: &mut State, tx| {
             tx.instant();
@@ -304,7 +322,7 @@ pub fn title(s: &State, room: f32) -> El {
         .max_w(room)
         .gap(8.0)
         .items_center()
-        .child(text(if compact { "Tour · Local example" } else if s.tour.as_ref().is_some_and(|t| t.review.is_some()) { "Tour · Routing review" } else { "Tour · Board layout" }).font(ty::BODY_STRONG).color(c.ink))
+        .child(text(if compact { "Tour · Local example" } else if s.tour.as_ref().is_some_and(|t| t.agent_intro || t.review.is_some()) { "Tour · Routing review" } else { "Tour · Board layout" }).font(ty::BODY_STRONG).color(c.ink))
         .children((!compact).then(|| text("Temporary copy").font(ty::BODY).color(c.ink_muted)))
         .children(edited.then(|| text("Edited").font(ty::BODY).color(c.ink_muted)))
 }

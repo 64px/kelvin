@@ -16,6 +16,27 @@ pub(super) enum Review {
 }
 
 impl State {
+    pub(super) fn start_agent_intro(&mut self) {
+        if !self.ui.ai { return; }
+        if let Some(tour) = self.tour.as_mut() {
+            tour.agent_intro = true;
+            tour.checks_shown = true;
+            self.tour_show_board(true);
+        }
+    }
+
+    pub(crate) fn tour_agent_intro(&self) -> bool {
+        self.ui.ai && self.tour.as_ref().is_some_and(|tour| tour.agent_intro)
+    }
+
+    pub(super) fn end_agent_intro(&mut self) {
+        if let Some(tour) = self.tour.as_mut().filter(|tour| tour.agent_intro) {
+            tour.agent_intro = false;
+            tour.checks_shown = false;
+            agentbar::close(self);
+        }
+    }
+
     pub(crate) fn reviewing_sample(&self) -> bool {
         self.tour.as_ref().is_some_and(|tour| tour.review.is_some()) && self.agents.pending.is_some()
     }
@@ -51,6 +72,7 @@ impl State {
             }
             Review::Optimize => vec![Call { command: "board.optimize_tracks".into(), args: json!({"nets": [NET]}) }],
         };
+        self.end_agent_intro();
         let Some(tour) = self.tour.as_mut() else { return };
         tour.review = Some(review);
         tour.compared = false;
@@ -91,7 +113,7 @@ impl State {
             Drc::Checking => "Checking the proposed copper against the current board…".into(),
             Drc::Delta { new, .. } if !new.is_empty() => format!("{} new DRC findings. Open the review bar for details before you decide.", new.len()),
             Drc::Delta { .. } => match self.review_cue() {
-                Some(super::Cue::Summary) => "Open R1 → D1 in the review bar to inspect the proposed copper and its DRC impact. This example runs locally.".into(),
+                Some(super::Cue::Summary) => "Open R1 → D1 in the review bar to inspect each segment and check for new DRC violations.".into(),
                 Some(super::Cue::Segment) => "Select the horizontal segment in the list. Kelvin highlights just that edit on the board.".into(),
                 Some(super::Cue::Eye) if self.tour.as_ref().and_then(|t| t.review) == Some(Review::Optimize) =>
                     "Red marks the tracks to remove. Click the eye in the review bar to compare the original route.".into(),
@@ -108,7 +130,7 @@ impl State {
         let (_, length) = self.tour_copper();
         let current = mm(length);
         if self.tour_pads().is_some_and(|[a, b]| length > i64::from(b.x - a.x)) {
-            return format!("Open Search to run commands or jump to parts and nets. Try Optimize tracks on this {current} mm route.");
+            return format!("Open Search and choose Optimize tracks to preview a shorter path for this {current} mm route.");
         }
         if let Some(facts) = self.tour_facts() && matches!(facts.check, Check::Fresh { errors: 0, warnings: 0 }) {
             if self.ui.ai && !self.keymap.caps(Action::AgentBar).is_empty() {

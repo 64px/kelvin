@@ -54,7 +54,9 @@ pub(super) fn line_of(f: Facts) -> Line {
 }
 
 pub(super) fn of(s: &State) -> Line {
-    if s.reviewing_sample() { Line::Review } else { line_of(facts(s)) }
+    if s.reviewing_sample() { return Line::Review; }
+    if s.tour_agent_intro() && s.agent_bar.open { return Line::Ask; }
+    line_of(facts(s))
 }
 
 pub(super) fn mode_menu_blocked(s: &State) -> Option<&'static str> {

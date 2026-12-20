@@ -22,7 +22,7 @@ use super::{State, View, dock, workspace};
 pub(crate) use entry::arm_invitation;
 pub(super) use cue::Cue;
 pub use entry::Entry;
-pub(super) use view::{leave_button, leave_over, margin, reveal_stage, title};
+pub(super) use view::{review as review_example, leave_button, leave_over, margin, reveal_stage, title};
 pub(super) use pad::trim_into;
 
 const TOP_ROOM: f64 = 96.0;
@@ -62,6 +62,7 @@ pub struct Tour {
     outcomes: Vec<&'static str>,
     slip: Option<String>,
     proving: bool,
+    agent_intro: bool,
     review: Option<review::Review>,
     pub(super) compared: bool,
 }
@@ -104,7 +105,7 @@ impl State {
         match self.tour_posed() {
             Ok((anchors, layout)) => {
                 self.apply_layout(&anchors, &layout);
-                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None, held: None, keyboard: false, found: None, revealed: false, completed: false, checks_shown: false, outcomes: Vec::new(), slip: None, proving: false, review: None, compared: false }));
+                self.tour = Some(Box::new(Tour { origin, restore, scratch, anchors, layout, sized: self.ui.window_size, reveal: None, edge: facts::Edge::default(), note: None, keys: None, held: None, keyboard: false, found: None, revealed: false, completed: false, checks_shown: false, outcomes: Vec::new(), slip: None, proving: false, agent_intro: false, review: None, compared: false }));
                 let discs = self.tour_pad_discs();
                 self.pcb.as_mut().iter_mut().for_each(|pcb| pcb.ratsnest_trim = discs.clone());
                 self.apply_board_display();
@@ -256,6 +257,11 @@ pub(super) fn poll(s: &mut State, now: f64, tx: &mut rune::Tx) -> bool {
     let entered = s.tour_entry_poll(now);
     if s.tour.is_none() {
         return entered;
+    }
+    if s.tour.as_ref().is_some_and(|tour| tour.agent_intro)
+        && (s.ui.view != View::Board || s.tools.active.is_some() || s.checks.running.is_some())
+    {
+        s.end_agent_intro();
     }
     if s.tour.as_ref().is_some_and(|tour| tour.sized != s.ui.window_size) {
         s.tour_refit();

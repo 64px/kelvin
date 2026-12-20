@@ -597,7 +597,7 @@ fn the_two_reference_designators_keep_full_emphasis_beside_the_highlighted_net()
 }
 
 #[test]
-fn the_tour_starts_without_a_proposal_and_optional_review_keeps_each_segment_identifiable_until_accept() {
+fn tour_agent_bar_never_starts_a_process_and_review_keeps_each_segment_identifiable_until_accept() {
     for with_project in [true, false] {
         let mut s = State::blank();
         s.ui.window_size = [1440.0, 900.0];
@@ -609,10 +609,14 @@ fn the_tour_starts_without_a_proposal_and_optional_review_keeps_each_segment_ide
         s.ui.palette_index = 0;
         crate::shell::palette::activate(&mut s, &mut rune::Tx::default());
         assert!(s.tour.is_some(), "with_project: {with_project}");
-        assert_eq!(s.ui.view, View::Schematic);
         assert!(!s.ui.palette_open);
         assert!(s.agents.proposing.is_none() && s.agents.pending.is_none());
-        s.review_sample(super::review::Review::Route);
+        s.run(crate::shell::keymap::Action::AgentBar);
+        assert!(s.agent_bar.open, "the normal shortcut must open the local example");
+        assert!(s.agent_bar.running.is_none() && s.agents.sessions.is_empty());
+        assert!(!crate::ai_switch::on(&s), "live agents stay disconnected");
+        super::review_example(&mut s, &mut rune::Tx::default());
+        assert!(!s.agent_bar.open && s.agent_bar.running.is_none());
         assert_eq!(s.ui.view, View::Board);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while s.agents.ghost.is_none() && std::time::Instant::now() < deadline {

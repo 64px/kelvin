@@ -54,6 +54,7 @@ impl State {
             self.tour_refit();
             return true;
         }
+        if a == Action::AgentBar && self.tour_agent_intro() { return false; }
         if self.reviewing_sample() && matches!(a, Action::AcceptProposal | Action::RejectProposal) {
             return false;
         }
@@ -94,6 +95,11 @@ impl State {
             && self.palette.menu.is_none()
             && !self.ui.feedback.history_open
             && self.tools.active.is_none();
+        if at_root && self.tour_agent_intro() && self.agent_bar.open {
+            super::super::agentbar::close(self);
+            tx.focus_when_shown("agent-ask", true);
+            return true;
+        }
         if at_root {
             self.tour_leaves(tx);
         }
