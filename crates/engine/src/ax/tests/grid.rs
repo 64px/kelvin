@@ -44,8 +44,11 @@ fn nm(mm: f64) -> i64 {
     (mm * 1_000_000.0).round() as i64
 }
 
+const WINDOW_ORIGIN_NM: i64 = -50_000;
+
 fn cell_of(grid: &Grid, column: usize, row: usize) -> [i64; 4] {
-    let (left, top, cell) = (nm(grid.box_mm[0]) + nm(grid.cell_mm) * column as i64, nm(grid.box_mm[1]) + nm(grid.cell_mm) * row as i64, nm(grid.cell_mm));
+    let cell = nm(grid.cell_mm);
+    let (left, top) = (WINDOW_ORIGIN_NM + cell * column as i64, WINDOW_ORIGIN_NM + cell * row as i64);
     [left, top, left + cell - 1, top + cell - 1]
 }
 
@@ -59,7 +62,8 @@ fn grid_cells_sit_where_the_parts_the_airwire_and_the_keepout_are_in_millimetres
     std::fs::write(&file, BOARD).unwrap();
     let engine = Engine::open(&file).unwrap();
     let grid = engine.ax().grid(&SpatialArgs::default()).unwrap();
-    assert_eq!(grid.box_mm, [-0.1, -0.1, 40.1, 20.1], "the outline's stroke widens the box by half a line");
+    assert_eq!(grid.box_mm, [-0.1, -0.1, 40.1, 20.1], "the outline's stroke widens the box by half a line (50 um, shown to a tenth)");
+    assert_eq!(nm(grid.cell_mm), 2_000_000);
     assert_eq!(grid.airwires, 1);
     let board = engine.ax().board().unwrap();
     let parts: Vec<[i64; 4]> = board.footprints.iter().map(|part| footprint_bbox(board, part, false).unwrap()).map(|b| [b.left().into(), b.top().into(), b.right().into(), b.bottom().into()]).collect();
