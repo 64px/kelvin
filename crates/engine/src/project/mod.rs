@@ -40,3 +40,5 @@ mod pcm_libraries_tests;
 mod start_wizard_tests;
 
 pub use open::{EMBED_PREFIX, LibraryScope, LoadedTable, Project, ProjectError, ResolvedLibrary, protect_user_settings, read_drawing_sheet, user_settings_dir, user_settings_protected};
+#[cfg(test)]
+mod open_tests;
