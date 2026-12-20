@@ -83,4 +83,7 @@ mod tests_zones_at;
 mod tests_build;
 
 #[cfg(test)]
+mod tests_layout;
+
+#[cfg(test)]
 mod tests_setup;
