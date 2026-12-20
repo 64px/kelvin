@@ -30,7 +30,7 @@ pub fn help(s: &State) -> Option<El> {
             .h(36.0)
             .gap(12.0)
             .items_center()
-            .child(text("Search finds commands, parts and nets.").font(ty::LABEL).color(c.ink_muted))
+            .child(text("Search for a command, a reference like R1 or a net.").font(ty::LABEL).color(c.ink_muted))
             .children(empty.then(|| try_drc(s))),
     )
 }
@@ -45,7 +45,7 @@ pub fn empty(s: &State) -> Option<El> {
 }
 
 fn try_drc(s: &State) -> El {
-    chrome::button(&s.theme.kit, "tour-try-drc", "Try \u{201c}drc\u{201d}", Weight::Secondary).h(28.0).on_press_tx(|s: &mut State, tx| {
+    chrome::button(&s.theme.kit, "tour-try-drc", "Search for “drc”", Weight::Secondary).h(28.0).on_press_tx(|s: &mut State, tx| {
         tx.instant();
         s.ui.query = TextEdit::new("drc");
         s.ui.palette_index = 0;

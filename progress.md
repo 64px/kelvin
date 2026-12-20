@@ -1,5 +1,18 @@
 # Progress
 
+## 2026-12-20 · Kelvin 0.2.1 preview
+
+The project manager no longer offers a permanent practice board. Help and Search still offer Take the tour. The invitation appears at most once and yields to the update notice. The four steps follow the highlighted net into Board, find DRC in Search, route the gap from Checks and check the result. The Board switch and the tour button now reveal the same geometry.
+
+What’s new opens with a 16-pin package. Drag the dial, use arrow keys or pick a preset without editing a design. Each available action names its destination. The same release sheet and manual changes are in the main worktree. The tour stays on try-021 pending the owner’s release decision.
+
+Evidence lives in ~/kelvin-build/discovery021. The ad hoc Mac preview is preview/Kelvin.app. codesign --verify --deep --strict passed. Blaze failed on ARM NEON and CGRect bindings. Used the documented Cargo fallback with release dependencies and an unoptimized app for the preview. The release test binary passed 88/88 across tour, leaving and whats_new with KELVIN_PCBNEW_PATH set to the preview’s Contents/Resources/python. The stand-in agent needed Unix execute permission. The manual test passed 1/1.
+
+- Inspected *-before.png, then welcome, tour-drawing, tour-board and whats-new-list at both 1440x900 and 960x640 in light and dark (scene-size-theme.png). The packaged app produced preview-release.png, preview-tour.png and preview-done.png.
+- Pointer and keyboard replays ended with 0 errors and 0 warnings in pointer.png, pointer-small.png and keyboard.png. Inspected switch.png, reveal.png, invite.png, context.png, wrong.png, exit.png and {search,locate,route,verify,done}-dark.png. The first wide replay missed R1 after the new inset moved the pad. Matching the lower inset restored the original route without changing the script. Grade A on the guided path.
+- Inspected board-news.png, interactive.png, keys.png and drag.png at 45° by preset, 32° by keyboard and 135° by drag. Grade A at full size, B at 960x640 where a partial row shows at the scroll edge. Tab scrolls focused actions clear of the fade.
+- theme-check still fails with 12 problems against 15 before. See theme-before.log and theme-final.log for the complete existing colour, spacing, control, angle and frame-thread findings. No new findings. Native window restoration, draft and split-pane focus, the prior crosshair report and frame times remain unverified. See docs/progress/021-tour.md. No release or full candidate run.
+
 ## 2026-12-17 · Mac installer
 
 The disk image now opens in Finder with Kelvin on the left and Applications on the right. The background uses the site wordmark, a copper trace and one drag instruction. Verified the 680 × 442 window with the path bar visible on macOS 27.0.1 and checked the 1× and 2× artwork. The mounted app matches the signed 0.2.0 bundle. Apple notarized the disk image. Downloaded the replacement from GitHub, verified SHA256SUMS and Gatekeeper, and compared all 16,181 files after copying the app. The release tag stayed at 4a1a8266d.

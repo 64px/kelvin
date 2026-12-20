@@ -1,5 +1,5 @@
 use kelvin_engine::geom::V2;
-use rune::{Cursor, El, Span, col, el, row, text};
+use rune::{Cursor, El, LineCap, Shape, canvas, col, el, row, text};
 
 use super::super::chrome::{self, Weight};
 use super::super::frame::Frame;
@@ -7,34 +7,7 @@ use super::super::keymap::Action;
 use super::super::{BOARD, SHEET, State, View, stage};
 use super::facts::{self, Check, Link};
 use super::reveal::{self, Reveal};
-use crate::theme::{motion, radius, space, text as ty};
-
-pub(super) const MARGIN_TOP: f32 = 24.0;
-pub(super) const MARGIN_LEFT: f32 = 24.0;
-const SENTENCE_W: f32 = 560.0;
-const WIDE: f32 = 1100.0;
-
-enum Piece {
-    Said(String),
-    Plain(&'static str),
-    Command(&'static str),
-}
-
-fn sentence(s: &State, pieces: &[Piece]) -> El {
-    let mut words = String::new();
-    let mut spans = Vec::new();
-    for piece in pieces {
-        match piece {
-            Piece::Said(said) => words.push_str(said),
-            Piece::Plain(plain) => words.push_str(plain),
-            Piece::Command(command) => {
-                spans.push(Span::new(words.len(), words.len() + command.len()).mono());
-                words.push_str(command);
-            }
-        }
-    }
-    rune::rich(words, spans).font(ty::ONBOARD_LEAD).color(s.theme.c.ink).max_w(SENTENCE_W)
-}
+use crate::theme::{motion, radius, space, step, text as ty};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Phase {
@@ -68,34 +41,45 @@ pub(super) fn phase(s: &State) -> Phase {
     }
 }
 
-fn margin_key(s: &State) -> String {
-    format!("tour-margin-{:?}", phase(s))
-}
-
-fn words_of(s: &State, phase: Phase) -> Vec<Piece> {
-    match (phase, s.tour_keys()) {
-        (Phase::Unexpected, _) if s.tour_facts().is_some_and(|facts| facts.link == Link::Open) => vec![Piece::Plain("DRC found something other than the gap. Run DRC again.")],
-        (Phase::Locate, _) if s.tour.as_ref().is_some_and(|tour| tour.keyboard) => vec![Piece::Plain("Choose Route from R1 to start at pad 2.")],
-        (Phase::Routing, Some(false)) => vec![Piece::Plain("Preview the track to D1 before you connect it.")],
-        (Phase::Routing, Some(true)) => vec![Piece::Plain("The track is still a preview.")],
-        _ => words(phase),
-    }
-}
-
-fn words(phase: Phase) -> Vec<Piece> {
+fn lesson(s: &State, phase: Phase) -> (usize, &'static str, &'static str) {
     match phase {
-        Phase::Drawing => vec![Piece::Plain("This wire connects the resistor R1 to the LED D1.")],
-        Phase::Search => vec![Piece::Plain("This line needs copper. Search for "), Piece::Command("drc"), Piece::Plain(".")],
-        Phase::Gap => vec![Piece::Plain("The gap is open. Run DRC again.")],
-        Phase::Locate => vec![Piece::Plain("Start at R1, pad 2. Right-click it and choose Route.")],
-        Phase::Armed => vec![Piece::Plain("Click pad 2 of R1 to start.")],
-        Phase::Routing => vec![Piece::Plain("Move to pad 2 of D1. Click to connect.")],
-        Phase::Prove => vec![Piece::Plain("The track is in place. Run DRC again.")],
-        Phase::Remaining => vec![Piece::Plain("Select the finding to see what remains.")],
-        Phase::Done => vec![Piece::Plain("R1 and D1 are connected.")],
-        Phase::Unexpected => vec![Piece::Plain("Kelvin did not see the gap before it closed. Undo it, then run DRC.")],
-        Phase::Unknown => vec![Piece::Plain("Kelvin could not read the connection.")],
+        Phase::Drawing => (1, "Follow a net across views", "Use the view switch above to find the highlighted net on the board."),
+        Phase::Search => (2, "Run a command from Search", "Type “drc” in Search and press Enter. Look for the missing connection in Checks."),
+        Phase::Gap => (2, "Refresh the findings", "Choose Run DRC in Checks to see what changed."),
+        Phase::Locate if s.tour.as_ref().is_some_and(|tour| tour.keyboard) => (3, "Route the missing connection", "Use Route from R1 to start at the pad flagged in Checks."),
+        Phase::Locate => (3, "Route the missing connection", "Right-click pad 2 of R1 and choose Route, or start here."),
+        Phase::Armed => (3, "Start the route", "The bottom palette shows the active tool. Click pad 2 of R1."),
+        Phase::Routing => (3, "Preview the route", match s.tour_keys() {
+            Some(false) => "Preview the track to D1 before placing it.",
+            Some(true) => "Choose Connect to D1 to place the track.",
+            None => "Move to pad 2 of D1 to preview the track. Click to place it.",
+        }),
+        Phase::Prove => (4, "Check your edit", "Choose Run DRC in Checks to verify the new track."),
+        Phase::Remaining => (4, "Inspect the remaining findings", "Select a finding in Checks to locate it on the board."),
+        Phase::Done => (4, "DRC passed", "Undo to try another route, or return to your work. This copy won’t be saved."),
+        Phase::Unexpected if s.tour_facts().is_some_and(|facts| facts.link == Link::Open) =>
+            (2, "Check the open net", "The last check missed the gap. Run DRC again."),
+        Phase::Unexpected => (3, "Restore the missing connection", "Undo the route and run DRC before placing the track."),
+        Phase::Unknown => (3, "Can’t read the net", "Try reading the connection again or leave the tour."),
     }
+}
+
+fn progress(s: &State, current: usize, done: bool) -> El {
+    let c = &s.theme.c;
+    let mut line = Shape::new();
+    for index in 1..=4 {
+        let x = 6.0 + (index - 1) as f32 * 21.0;
+        let ink = if index <= current { c.accent } else { c.ink.alpha(0.26) };
+        if index > 1 {
+            line = line.line([x - 17.0, 7.0], [x - 4.0, 7.0], 1.5, LineCap::Butt, ink);
+        }
+        let dot = |size, color, shape: Shape| shape.line([x, 7.0], [x + 0.05, 7.0], size, LineCap::Round, color);
+        line = dot(if index == current { 11.0 } else { 8.0 }, ink, line);
+        if index > current || (index == current && !done) {
+            line = dot(if index == current { 5.0 } else { 4.0 }, c.panel, line);
+        }
+    }
+    canvas(line).size(75.0, 14.0).role("img").label(format!("Step {current} of 4"))
 }
 
 fn primary(s: &State, key: &str, label: &str) -> El {
@@ -131,7 +115,7 @@ pub(super) fn search_is_primary(s: &State) -> bool {
 
 fn action(s: &State, phase: Phase) -> Vec<El> {
     match (phase, s.tour_keys()) {
-        (Phase::Drawing, _) => vec![primary(s, "tour-show-board", "Show on board").autofocus().on_press_tx(|s: &mut State, tx| {
+        (Phase::Drawing, _) => vec![primary(s, "tour-show-board", "Switch to Board").autofocus().on_press_tx(|s: &mut State, tx| {
             tx.instant();
             s.tour_show_board(tx.by_keys());
             tx.focus_when_shown("search", tx.by_keys());
@@ -186,18 +170,30 @@ pub fn margin(s: &State, frame: &Frame) -> Option<El> {
         return None;
     }
     let phase = phase(s);
-    let noted = s.tour_noted();
-    let slip = s.tour.as_ref().and_then(|tour| tour.slip.clone()).map(|said| Piece::Said(said + " "));
-    let words = noted.map_or_else(|| words_of(s, phase), |note| slip.into_iter().chain([Piece::Plain(note.words())]).collect());
+    let c = &s.theme.c;
+    let (number, heading, instruction) = lesson(s, phase);
+    let words = s.tour_noted().map_or_else(|| instruction.to_owned(), |note| {
+        match s.tour.as_ref().and_then(|tour| tour.slip.as_ref()) {
+            Some(slip) => format!("{slip} {}", note.words()),
+            None => note.words().to_owned(),
+        }
+    });
+    let width = (frame.focus_rect(s)[2] - step::S6).min(644.0);
+    let heading = row().gap(step::S3).items_center()
+        .child(progress(s, number, phase == Phase::Done))
+        .child(text(heading).font(ty::HEADING).color(c.ink).wrap());
+    let copy = col().min_w(0.0).grow(1.0).gap(step::S1)
+        .child(heading)
+        .child(text(words).font(ty::BODY).color(c.ink_muted).wrap());
     let buttons = action(s, phase);
-    let wide = s.ui.window_size[0] >= WIDE;
-    let line = if wide {
-        row().key(margin_key(s)).gap(12.0).items_center().child(sentence(s, &words)).children(buttons)
-    } else {
-        let actions = (!buttons.is_empty()).then(|| row().gap(8.0).items_center().children(buttons));
-        col().key(margin_key(s)).gap(8.0).items_start().child(text("Temporary copy").font(ty::LABEL).color(s.theme.c.ink_muted)).child(sentence(s, &words)).children(actions)
-    };
-    Some(frame.pin_in_focus(s, line.transition(motion::at_once()), Some(MARGIN_TOP), None, None, Some(MARGIN_LEFT)))
+    let actions = (!buttons.is_empty()).then(|| row().gap(step::S2).items_center().children(buttons));
+    let layout = if width < 520.0 { col().items_start() } else { row().items_center() };
+    let guide = chrome::surface(c).key(format!("tour-margin-{phase:?}"))
+        .role("group").label(format!("Kelvin tour, step {number} of 4"))
+        .w(width).px(step::S4).py(step::S3).transition(motion::at_once())
+        .child(layout.gap(step::S4).child(copy).children(actions));
+    let left = ((frame.focus_rect(s)[2] - width) * 0.5).round();
+    Some(frame.pin_in_focus(s, guide, Some(step::S3), None, None, Some(left)))
 }
 
 pub fn reveal_stage(s: &State, frame: &Frame, scale: f32) -> Option<El> {
@@ -227,7 +223,7 @@ pub fn title(s: &State, room: f32) -> El {
         .max_w(room)
         .gap(8.0)
         .items_center()
-        .child(text("Tour \u{b7} Lamp").font(ty::BODY_STRONG).color(c.ink))
+        .child(text(if compact { "Tour · Temporary copy" } else { "Tour · Lamp" }).font(ty::BODY_STRONG).color(c.ink))
         .children((!compact).then(|| text("Temporary copy").font(ty::BODY).color(c.ink_muted)))
         .children(edited.then(|| text("Edited").font(ty::BODY).color(c.ink_muted)))
 }
@@ -237,7 +233,7 @@ fn leave_el(s: &State, key: &str) -> El {
     row()
         .key(key.to_owned())
         .h(space::ROW_H)
-        .px(10.0)
+        .px(step::S2H)
         .items_center()
         .radius(radius::CHIP)
         .role("button")
@@ -265,7 +261,7 @@ pub fn leave_over(s: &State) -> Option<El> {
 }
 
 impl State {
-    pub(super) fn tour_show_board(&mut self, by_keys: bool) {
+    pub(in crate::shell) fn tour_show_board(&mut self, by_keys: bool) {
         let from = self.ui.view;
         self.set_view(View::Board);
         self.tour_highlight();

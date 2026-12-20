@@ -121,7 +121,12 @@ pub(super) fn switch(s: &State, width: f32) -> El {
                 .on_press_tx(move |s: &mut State, tx| {
                     tx.instant();
                     s.manager.shown = false;
-                    s.run(action);
+                    if s.tour.is_some() && view == View::Board && s.ui.view == View::Schematic {
+                        s.tour_show_board(tx.by_keys());
+                        tx.focus_when_shown("search", tx.by_keys());
+                    } else {
+                        s.run(action);
+                    }
                 })
                 .child(face)
                 .children(dot),

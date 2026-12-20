@@ -295,7 +295,6 @@ fn actions(s: &State, c: &Colors) -> El {
         .child(action(s, c, Action::NewProject, "New project", true))
         .child(action(s, c, Action::OpenProject, "Open\u{2026}", false))
         .child(action(s, c, Action::CloneProject, "Clone repository\u{2026}", false))
-        .child(action(s, c, Action::TakeTour, "Try a practice board", false))
 }
 
 fn want_unit(s: &State) -> Units {

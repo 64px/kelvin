@@ -22,7 +22,7 @@ pub use entry::Entry;
 pub(super) use view::{leave_button, leave_over, margin, reveal_stage, title};
 pub(super) use pad::trim_into;
 
-const TOP_ROOM: f64 = 64.0;
+const TOP_ROOM: f64 = 96.0;
 const SIDE_ROOM: f64 = 24.0;
 pub(super) const MENU_WIDTH: f32 = 136.0;
 
@@ -195,7 +195,7 @@ impl State {
     }
 
     fn tour_top(&self) -> f64 {
-        if self.ui.window_size[0] < 1100.0 { TOP_ROOM + 32.0 } else { TOP_ROOM }
+        if self.ui.window_size[0] < 880.0 { TOP_ROOM + 48.0 } else { TOP_ROOM }
     }
 
     pub(in crate::shell) fn tour_reference_pads(&self) -> Vec<kelvin_engine::kiid::Kiid> {
@@ -215,7 +215,7 @@ impl State {
         let (slot, docked) = self.tour_slots();
         let side = if self.ui.window_size[0] < 1100.0 { 16.0 } else { SIDE_ROOM };
         let top = self.tour_top();
-        let bottom = f64::from(frame::fit_margins()[3]);
+        let bottom = f64::from(frame::fit_margins()[3]) + if self.ui.window_size[0] < 1100.0 { 0.0 } else { 32.0 };
         align::fit(anchors, extent, slot, docked, align::Insets { left: side, top: top + side, right: side, bottom })
     }
 

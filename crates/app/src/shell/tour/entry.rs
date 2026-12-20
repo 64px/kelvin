@@ -15,7 +15,7 @@ use crate::ledger::{self, Event, Hint, HintCounts};
 use crate::theme::text as ty;
 
 const SHOW_AFTER: f64 = 0.1;
-const SHOWN_LIMIT: u64 = 3;
+const SHOWN_LIMIT: u64 = 1;
 pub(super) const HINT: &str = "tour";
 pub(super) const SKIPPED: &str = "tour-skipped";
 pub(super) const COMPLETED: &str = "tour-completed";
@@ -255,9 +255,9 @@ pub(super) fn line(s: &State, frame: &Frame) -> Option<El> {
         ),
         Entry::Invite(_) => (
             "tour-invite",
-            "Route one track on a temporary board. Your project stays open.",
+            "Explore Search and Checks on a temporary board.",
             vec![
-                go("tour-invite-go", "Finish a circuit").on_press_tx(|s: &mut State, tx| {
+                go("tour-invite-go", "Take the tour").on_press_tx(|s: &mut State, tx| {
                     tx.instant();
                     s.tour_start(true);
                 }),
@@ -286,11 +286,11 @@ pub(super) fn line(s: &State, frame: &Frame) -> Option<El> {
     };
     let sentence = text(lead.to_owned()).font(ty::BODY).color(c.ink).min_w(0.0).shrink().truncate().help_when_truncated(lead.to_owned());
     let strip = row().key(key).h(ROW).gap(12.0).items_center().child(sentence).children(buttons);
-    Some(strip.pin(Some(frame.sidebar + super::view::MARGIN_LEFT), Some(BAR_H), Some(frame.inspector + super::view::MARGIN_LEFT), None))
+    Some(strip.pin(Some(frame.sidebar + crate::theme::step::S6), Some(BAR_H), Some(frame.inspector + crate::theme::step::S6), None))
 }
 
 pub(crate) fn arm_invitation(s: &mut State) {
-    if s.tour.is_some() || s.tour_entry.is_some() || crate::dialogs::session_only() || !invitation_wanted(&ledger::read().hints) {
+    if !matches!(s.whats_new, crate::shell::whats_new::Notice::Idle) || s.tour.is_some() || s.tour_entry.is_some() || crate::dialogs::session_only() || !invitation_wanted(&ledger::read().hints) {
         return;
     }
     let origin = s.tour_origin();
@@ -538,11 +538,10 @@ mod tests {
     }
 
     #[test]
-    fn the_invitation_comes_back_until_the_person_enters_skips_or_finishes_and_never_more_than_three_times() {
+    fn the_invitation_never_returns_after_one_sighting_or_a_manual_tour() {
         let hints = |entries: &[(&str, HintCounts)]| entries.iter().map(|(id, counts)| ((*id).to_owned(), HintCounts { shown: counts.shown, acted: counts.acted })).collect::<BTreeMap<_, _>>();
         assert!(invitation_wanted(&hints(&[])));
-        assert!(invitation_wanted(&hints(&[("tour", counts(2, 0))])), "shown twice and never answered");
-        assert!(!invitation_wanted(&hints(&[("tour", counts(3, 0))])), "three sightings are enough");
+        assert!(!invitation_wanted(&hints(&[("tour", counts(1, 0))])), "one sighting is enough");
         assert!(!invitation_wanted(&hints(&[("tour", counts(1, 1))])), "the person entered the tour");
         assert!(!invitation_wanted(&hints(&[("tour-skipped", counts(0, 1))])), "the person said not now");
         assert!(!invitation_wanted(&hints(&[("tour-completed", counts(0, 1))])), "the person finished");
