@@ -179,9 +179,30 @@
     return [...byNet].map(([net, layers]) => ({ net, layers }));
   };
 
-  const thermals = (deps) => {
+  const wholeBoardPours = () => {
+    const points = (k.board.outline().polygons ?? []).flatMap((polygon) => polygon.outline ?? []);
+    if (!points.length) return [];
+    const box = [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))].map((n) => n / 1e6);
+    const same = (zone) => [zone.x1, zone.y1, zone.x2, zone.y2].every((n, i) => Math.abs(n - box[i]) < 0.2);
+    const zones = [...k.find({ kind: "zone", fields: ["id", "net", "layers", "keepout", "teardrop", "x1", "y1", "x2", "y2"], limit: 1000 })];
+    return zones.filter((zone) => zone.net && !zone.keepout && !zone.teardrop && same(zone));
+  };
+
+  const suspended = (deps, thermal, body) => {
+    const rebuilt = wholeBoardPours();
+    if (rebuilt.length) k.apply("item.delete", { ids: rebuilt.map((zone) => zone.id) });
+    k.apply("zone.unfill", {});
+    const value = body();
+    const layersOf = new Map();
+    for (const zone of rebuilt) layersOf.set(zone.net, [...new Set([...(layersOf.get(zone.net) ?? []), ...String(zone.layers).split(" ")])]);
+    for (const [net, layers] of layersOf) deps.pour({ net, layers, ...thermal });
+    k.apply("zone.fill", {});
+    return { value, again: [...layersOf.keys()] };
+  };
+
+  const thermals = (deps, skip = []) => {
     const fixed = [];
-    for (const { net, layers } of pourNets()) {
+    for (const { net, layers } of pourNets().filter((pour) => !skip.includes(pour.net))) {
       const done = k.attempt(() => deps.pour({ net, layers, thermal: "auto" }));
       if (done.ok && (done.value.starved_thermal === undefined)) fixed.push(net);
     }
@@ -221,14 +242,16 @@
       const ids = copperOf(picked.names);
       if (ids.length) k.apply("item.delete", { ids });
       const pours = pourNets();
-      const suspend = o.suspend_zones !== false && pours.length > 0;
-      if (suspend) k.apply("zone.unfill", {});
-      const routed = reroute_nets(picked.names, seconds, picked.box);
-      if (o.refill !== false || suspend) k.apply("zone.fill", {});
+      const thermal = o.fix_thermals === false ? {} : { thermal: "auto" };
+      const route = () => reroute_nets(picked.names, seconds, picked.box);
+      const quiet = o.suspend_zones !== false && pours.length > 0;
+      const { value: routed, again } = quiet ? suspended(deps, thermal, route) : { value: route(), again: [] };
+      if (o.refill !== false && !quiet) k.apply("zone.fill", {});
       const reply = { ripped: ids.length, routed: routed.routed, vias: routed.vias };
+      if (again.length) reply.repoured = again;
       if (routed.failed.length) reply.failed = routed.failed.slice(0, 8).map((row) => ({ net: row.net, from: row.from, to: row.to, kind: row.kind ?? "open", why: row.why }));
       if (o.fix_thermals !== false && pours.length) {
-        const fixed = thermals(deps);
+        const fixed = thermals(deps, again);
         if (fixed.length) reply.thermals = fixed;
       }
       reply.opens_before = before.opens;
@@ -275,10 +298,8 @@
         const openNets = Object.keys(now.state.nets);
         if (openNets.length) {
           keep("reroute", () => {
-            const suspend = pourNets().length > 0;
-            if (suspend) k.apply("zone.unfill", {});
-            const routed = reroute_nets(openNets, Math.min(left(), 30));
-            k.apply("zone.fill", {});
+            const route = () => reroute_nets(openNets, Math.min(left(), 30));
+            const routed = pourNets().length ? suspended(deps, { thermal: "auto" }, route).value : route();
             step.failed = routed.failed.slice(0, 6).map((row) => ({ net: row.net, from: row.from, to: row.to, kind: row.kind ?? "open" }));
           });
           for (const row of (step.failed ?? []).slice(0, 4)) {
@@ -289,9 +310,9 @@
               const opened = k.apply("board.open_channel", { from_mm: from, to_mm: to, lock }).output[0];
               if (!opened.moved.length) return false;
               report.moved.push(...opened.moved);
-              k.apply("zone.unfill", {});
-              reroute_nets([row.net], Math.min(left(), 15));
-              k.apply("zone.fill", {});
+              const route = () => reroute_nets([row.net], Math.min(left(), 15));
+              if (pourNets().length) suspended(deps, { thermal: "auto" }, route);
+              else route();
             });
           }
         }
