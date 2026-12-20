@@ -25,7 +25,7 @@ Decisions for the owner to know:
 - The ERC `power_pin_not_driven` of the motor board is a schematic repair. It stays a second call (`symbol.add_power_flag` at the spot the ERC names), as in the benchmark (C11 and C12).
 - `read` has no `drc=` count (the plan sketch has one): a DRC run per read is not free, and every `do` reply already carries the verify block.
 - No new deviation from KiCad 10 files: all outputs are ordinary footprint moves, tracks, vias and zone settings.
-- Agent text: the instructions line names `decouple`, `thermal=auto`, `converge` and `open {format:"dsl"}`; `reroute NETS|class:NAME` is left out for bytes (it is in the dsl usage errors and in `kelvin.d.ts`). After merging main (`022-agent-context` and the grid look): pin `2a00e389...`, tools/list 3,436 B (ceiling 3,450), instructions 1,225 B, always-on 4,661 B (ceiling 4,700). The merge made it 17 B too long; four `do` phrases were tightened (parity, deliver, verify, wait). `022-patch-and-lock` still has to merge: it must re-pin and fit.
+- Agent text: the instructions line names `decouple`, `thermal=auto`, `converge` and `open {format:"dsl"}`; `reroute NETS|class:NAME` is left out for bytes (it is in the dsl usage errors and in `kelvin.d.ts`). After merging main with `022-agent-context`, the grid look and `022-patch-and-lock`: pin `4d7f98b2...`, tools/list 3,447 B (ceiling 3,450), instructions 1,238 B, always-on 4,685 B (ceiling 4,700). The merge made it 5 B too long; four `do` phrases were tightened (parity, deliver, verify, the Gerber check) and `place J1 edge=W` left the example line.
 
 ## Proof bar: the 04-design layout phase, scripted replay
 
