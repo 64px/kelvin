@@ -33,6 +33,7 @@ use super::check::{Found, GLOBAL_CODES, REGION_SKIPS, canonical_order, collect, 
 use super::find::net_of;
 use crate::pcb::drc::cache::{MaxClearances, max_clearance_value, max_clearances};
 use crate::pcb::drc::engine::DrcEngine;
+use crate::pcb::drc::incremental::same_frame;
 use super::names::{Boxes, Names};
 use super::narrow::{self, Edit, Narrowed, Touch};
 use super::region::{EXACT_REACH, Members, Named, Region, RuleReach, board_reach, frame};
@@ -751,59 +752,4 @@ fn paired<'a, T>(old: &'a [T], new: &'a [T], unique: bool, uuid: impl Fn(&T) -> 
     }
     pairs.extend(old.iter().filter(|item| !after.contains_key(&uuid(item))).map(|item| (Some(item), None)));
     Some(pairs)
-}
-
-fn same_frame(a: &Board, b: &Board) -> bool {
-    let Board {
-        file_format_version_at_load,
-        generator,
-        legacy_teardrops,
-        page,
-        title_block,
-        layers,
-        enabled_layers,
-        copper_layer_count,
-        design,
-        plot_params,
-        properties,
-        variants,
-        current_variant,
-        nets,
-        footprints: _,
-        drawings: _,
-        tracks: _,
-        embedded_fonts,
-        embedded_files,
-        points,
-        zones: _,
-        groups,
-        generators,
-        markers,
-        legacy,
-        file_name,
-        project: _,
-        zone_triangulations: _,
-    } = a;
-    *file_format_version_at_load == b.file_format_version_at_load
-        && *generator == b.generator
-        && *legacy_teardrops == b.legacy_teardrops
-        && *page == b.page
-        && *title_block == b.title_block
-        && *layers == b.layers
-        && *enabled_layers == b.enabled_layers
-        && *copper_layer_count == b.copper_layer_count
-        && *design == b.design
-        && *plot_params == b.plot_params
-        && *properties == b.properties
-        && *variants == b.variants
-        && *current_variant == b.current_variant
-        && *nets == b.nets
-        && *embedded_fonts == b.embedded_fonts
-        && *embedded_files == b.embedded_files
-        && *points == b.points
-        && *groups == b.groups
-        && *generators == b.generators
-        && *markers == b.markers
-        && *legacy == b.legacy
-        && *file_name == b.file_name
 }

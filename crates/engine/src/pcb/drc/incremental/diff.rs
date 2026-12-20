@@ -1,0 +1,210 @@
+use std::collections::{HashMap, HashSet};
+
+use crate::core::pcb_item::{BoardRef, each_child_id, ids};
+use crate::geom::box2::Box2I;
+use crate::kiid::Kiid;
+
+use super::super::super::board::Board;
+use super::super::super::board_bbox::zone_bbox;
+use super::super::super::footprint::Footprint;
+use super::super::super::footprint_bbox::{BoardVisibility, footprint_bbox};
+use super::super::super::item::Drawing;
+use super::super::super::item_bbox::{drawing_bbox, track_bbox};
+use super::super::super::layer::{EDGE_CUTS, MARGIN, PcbLayerId};
+use super::super::super::track::BoardTrack;
+use super::super::super::zone::Zone;
+
+#[derive(Debug, Default)]
+pub struct Changes {
+    pub items: HashSet<Kiid>,
+    pub boxes: Vec<Box2I>,
+    pub nets: HashSet<i32>,
+    pub zones: HashSet<Kiid>,
+}
+
+impl Changes {
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    fn take(&mut self, uuids: Vec<Kiid>, bbox: Box2I, net: impl IntoIterator<Item = i32>) {
+        self.items.extend(uuids);
+        self.boxes.push(bbox);
+        self.nets.extend(net);
+    }
+}
+
+fn outline_layer(layer: PcbLayerId) -> bool {
+    layer == EDGE_CUTS || layer == MARGIN
+}
+
+fn reaches_outline(footprint: &Footprint) -> bool {
+    footprint.drawings.iter().any(|drawing| outline_layer(drawing.layer())) || footprint.zones.iter().any(|zone| zone.is_rule_area)
+}
+
+fn zone_reaches_outline(zone: &Zone) -> bool {
+    zone.is_rule_area || zone.layers.seq().into_iter().any(outline_layer)
+}
+
+pub fn track_net(track: &BoardTrack) -> i32 {
+    match track {
+        BoardTrack::Track(segment) => segment.net,
+        BoardTrack::Via(via) => via.net,
+    }
+}
+
+fn shape_net(drawing: &Drawing) -> Option<i32> {
+    match drawing {
+        Drawing::Shape(shape) => Some(shape.net),
+        _ => None,
+    }
+}
+
+type Pairs<'a, T> = Vec<(Option<&'a T>, Option<&'a T>)>;
+
+fn paired<'a, T>(old: &'a [T], new: &'a [T], uuid: impl Fn(&T) -> Kiid, same: impl Fn(&T, &T) -> bool) -> Option<Pairs<'a, T>> {
+    if old.len() == new.len() && old.iter().zip(new).all(|(was, now)| uuid(was) == uuid(now)) {
+        return Some(old.iter().zip(new).filter(|(was, now)| !same(was, now)).map(|(was, now)| (Some(was), Some(now))).collect());
+    }
+    let before: HashMap<Kiid, &T> = old.iter().map(|item| (uuid(item), item)).collect();
+    let after: HashMap<Kiid, &T> = new.iter().map(|item| (uuid(item), item)).collect();
+    if before.len() != old.len() || after.len() != new.len() {
+        return None;
+    }
+    let kept_old = old.iter().map(&uuid).filter(|id| after.contains_key(id));
+    let kept_new = new.iter().map(&uuid).filter(|id| before.contains_key(id));
+    if !kept_old.eq(kept_new) {
+        return None;
+    }
+    let mut pairs: Pairs<'a, T> = new.iter().filter_map(|item| match before.get(&uuid(item)) {
+        Some(&was) if same(was, item) => None,
+        Some(&was) => Some((Some(was), Some(item))),
+        None => Some((None, Some(item))),
+    }).collect();
+    pairs.extend(old.iter().filter(|item| !after.contains_key(&uuid(item))).map(|item| (Some(item), None)));
+    Some(pairs)
+}
+
+fn sides<'a, T>(old: &'a Board, new: &'a Board, was: Option<&'a T>, now: Option<&'a T>) -> [(&'a Board, Option<&'a T>); 2] {
+    [(old, was), (new, now)]
+}
+
+pub fn changes(old: &Board, new: &Board) -> Option<Changes> {
+    if !same_frame(old, new) {
+        return None;
+    }
+    let mut changes = Changes::default();
+    for (was, now) in paired(&old.footprints, &new.footprints, |footprint| footprint.uuid, |a, b| std::ptr::eq(&**a, &**b) || **a == **b)? {
+        for (board, footprint) in sides(old, new, was, now) {
+            let Some(footprint) = footprint else { continue };
+            if reaches_outline(footprint) {
+                return None;
+            }
+            changes.take(ids(BoardRef::Footprint(footprint)), footprint_bbox(board, &BoardVisibility::default(), footprint, true), footprint.pads.iter().map(|pad| pad.net));
+        }
+    }
+    if !std::ptr::eq(&*old.tracks, &*new.tracks) {
+        for (was, now) in paired(&old.tracks, &new.tracks, BoardTrack::uuid, |a, b| a == b)? {
+            for (board, track) in sides(old, new, was, now) {
+                let Some(track) = track else { continue };
+                changes.take(vec![track.uuid()], track_bbox(board, track), [track_net(track)]);
+            }
+        }
+    }
+    if !std::ptr::eq(&*old.zones, &*new.zones) {
+        for (was, now) in paired(&old.zones, &new.zones, |zone| zone.uuid, |a, b| a == b)? {
+            for (_, zone) in sides(old, new, was, now) {
+                let Some(zone) = zone else { continue };
+                if zone_reaches_outline(zone) {
+                    return None;
+                }
+                changes.zones.insert(zone.uuid);
+                changes.take(vec![zone.uuid], zone_bbox(zone), [zone.net]);
+            }
+        }
+    }
+    if !std::ptr::eq(&*old.drawings, &*new.drawings) {
+        for (was, now) in paired(&old.drawings, &new.drawings, Drawing::uuid, |a, b| a == b)? {
+            for (board, drawing) in sides(old, new, was, now) {
+                let Some(drawing) = drawing else { continue };
+                if outline_layer(drawing.layer()) {
+                    return None;
+                }
+                changes.take(ids(BoardRef::Drawing(drawing)), drawing_bbox(board, None, drawing)?, shape_net(drawing));
+            }
+        }
+    }
+    (!shares_a_uuid(old, &changes.items) && !shares_a_uuid(new, &changes.items)).then_some(changes)
+}
+
+fn shares_a_uuid(board: &Board, changed: &HashSet<Kiid>) -> bool {
+    let mut seen: HashSet<Kiid> = HashSet::new();
+    let mut shared = false;
+    let mut count = |id: Kiid| shared |= !seen.insert(id) && changed.contains(&id);
+    for footprint in board.footprints.iter() {
+        count(footprint.uuid);
+        each_child_id(BoardRef::Footprint(footprint), &mut count);
+    }
+    board.tracks.iter().for_each(|track| count(track.uuid()));
+    board.zones.iter().for_each(|zone| count(zone.uuid));
+    for drawing in board.drawings.iter() {
+        count(drawing.uuid());
+        each_child_id(BoardRef::Drawing(drawing), &mut count);
+    }
+    shared
+}
+
+pub fn same_frame(a: &Board, b: &Board) -> bool {
+    let Board {
+        file_format_version_at_load,
+        generator,
+        legacy_teardrops,
+        page,
+        title_block,
+        layers,
+        enabled_layers,
+        copper_layer_count,
+        design,
+        plot_params,
+        properties,
+        variants,
+        current_variant,
+        nets,
+        footprints: _,
+        drawings: _,
+        tracks: _,
+        embedded_fonts,
+        embedded_files,
+        points,
+        zones: _,
+        groups,
+        generators,
+        markers,
+        legacy,
+        file_name,
+        project: _,
+        zone_triangulations: _,
+    } = a;
+    *file_format_version_at_load == b.file_format_version_at_load
+        && *generator == b.generator
+        && *legacy_teardrops == b.legacy_teardrops
+        && *page == b.page
+        && *title_block == b.title_block
+        && *layers == b.layers
+        && *enabled_layers == b.enabled_layers
+        && *copper_layer_count == b.copper_layer_count
+        && *design == b.design
+        && *plot_params == b.plot_params
+        && *properties == b.properties
+        && *variants == b.variants
+        && *current_variant == b.current_variant
+        && *nets == b.nets
+        && *embedded_fonts == b.embedded_fonts
+        && *embedded_files == b.embedded_files
+        && *points == b.points
+        && *groups == b.groups
+        && *generators == b.generators
+        && *markers == b.markers
+        && *legacy == b.legacy
+        && *file_name == b.file_name
+}

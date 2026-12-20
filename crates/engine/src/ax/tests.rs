@@ -8,7 +8,7 @@ mod library;
 mod paging;
 mod saved;
 mod spatial;
-mod narrow;
+pub(crate) mod narrow;
 mod scoped;
 mod wires;
 mod holes;

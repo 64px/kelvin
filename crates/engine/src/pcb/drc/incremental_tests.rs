@@ -1,0 +1,222 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use serde_json::{Value, json};
+
+use crate::ax::tests::narrow::{Dice, KINDS, call, deleted, id, near, point, segments};
+use crate::core::Engine;
+use crate::core::checks::DrcInput;
+use crate::geom::V2;
+use crate::libeval::units::EdaUnits;
+use crate::pcb::board::Board;
+use crate::progress_reporter::ProgressReporter;
+
+use super::incremental::{Checked, Taken, Wanted};
+use super::marker_list::DrcMarkers;
+use super::provider::RunOptions;
+use super::report::ReportContext;
+
+const MORE_KINDS: [&str; 2] = ["move a zone corner", "re-route a track"];
+
+fn corpus(folder: &str, stem: &str) -> PathBuf {
+    let source = crate::test_ref::reference(&format!("kicad/{folder}"));
+    let dir = crate::test_ref::scratch(&format!("incremental-{stem}"));
+    for entry in std::fs::read_dir(&source).unwrap().flatten() {
+        let path = entry.path();
+        let wanted = path.file_stem().is_some_and(|name| name == stem) && path.extension().is_some_and(|ext| ["kicad_pcb", "kicad_pro", "kicad_dru", "kicad_prl"].iter().any(|wanted| ext == *wanted));
+        if wanted {
+            std::fs::copy(&path, dir.join(entry.file_name())).unwrap();
+        }
+    }
+    dir.join(format!("{stem}.kicad_pcb"))
+}
+
+fn more_call(kind: &str, board: &Board, dice: &mut Dice) -> Option<Value> {
+    match kind {
+        "move a zone corner" => {
+            let zones: Vec<_> = board.zones.iter().filter(|zone| !zone.is_rule_area && !zone.outline.is_empty()).collect();
+            let zone = dice.pick(&zones)?;
+            let corner = *zone.outline[0].points.first()?;
+            let to = near(dice, corner, 800_000);
+            Some(json!({ "command": "board_item.move_point", "args": { "id": id(zone.uuid), "point": 0, "to": [to.x, to.y] } }))
+        }
+        "re-route a track" => {
+            let tracks = segments(board);
+            let track = dice.pick(&tracks)?;
+            let middle = near(dice, V2::new(track.start.x / 2 + track.end.x / 2, track.start.y / 2 + track.end.y / 2), 700_000);
+            let layer = track.layer.standard_name();
+            Some(json!([
+                deleted(track.uuid),
+                { "command": "board.add_track", "args": { "layer": layer, "start": point(track.start), "end": point(middle) } },
+                { "command": "board.add_track", "args": { "layer": layer, "start": point(middle), "end": point(track.end) } },
+            ]))
+        }
+        _ => call(kind, board, dice),
+    }
+}
+
+type Listed = (Vec<String>, String);
+
+fn listed(context: &ReportContext, markers: &DrcMarkers) -> Listed {
+    let board = context.board_uuid.to_string();
+    let plain = |text: String| text.replace(&board, "BOARD");
+    let mut rows: Vec<String> = markers
+        .markers
+        .iter()
+        .map(|marker| plain(format!("{:?} {:?} {} {:?} {:?} {:?} {:?} {:?} {:?}", marker.page, marker.code, marker.node.key, marker.node.severity, marker.node.text, marker.node.items, marker.node.comment, marker.position, marker.path)))
+        .collect();
+    rows.sort();
+    let summary = format!("errors {} {} warnings {} {} exclusions {} ignored {:?}", markers.errors, markers.errors_overflowed, markers.warnings, markers.warnings_overflowed, markers.exclusions, markers.ignored);
+    (rows, summary)
+}
+
+fn reference(engine: &Engine, wanted: Wanted) -> Listed {
+    let mut input = DrcInput::new(engine).unwrap();
+    if wanted.refill {
+        input.refill_zones_reporting(&ProgressReporter::new(0));
+    }
+    let options = RunOptions { units: wanted.units, report_all_track_errors: wanted.report_all_track_errors, test_footprints: false };
+    input.run(options, None, |context, checker, violations, parity| listed(context, &DrcMarkers::new(context, checker, violations, parity))).unwrap()
+}
+
+fn incremental(engine: &Engine, wanted: Wanted, base: Option<&Checked>) -> (Listed, Checked, Taken) {
+    let outcome = DrcInput::new(engine).unwrap().check_after_edit(base, wanted, None, |context, checker, violations| listed(context, &DrcMarkers::new(context, checker, violations, false))).unwrap();
+    (outcome.result, outcome.checked, outcome.taken)
+}
+
+#[derive(Default, Debug)]
+struct Tally {
+    edits: usize,
+    mismatches: usize,
+    updated: usize,
+    full: BTreeMap<&'static str, usize>,
+    kinds: BTreeMap<&'static str, usize>,
+    refilled: usize,
+    markers: usize,
+    updated_seconds: Vec<f64>,
+    full_seconds: Vec<f64>,
+    reference_seconds: Vec<f64>,
+    held_bytes: usize,
+}
+
+fn apply(engine: &mut Engine, call: Value) -> Result<(), String> {
+    let calls = if call.is_array() { call } else { json!([call]) };
+    let calls: Vec<crate::core::Call> = serde_json::from_value(calls).unwrap();
+    let calls = engine.ax().resolve(&calls).map_err(|error| error.to_string())?;
+    engine.apply_batch(&calls).map(|_| ()).map_err(|error| error.to_string())
+}
+
+fn median(values: &[f64]) -> f64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    sorted.get(sorted.len() / 2).copied().unwrap_or(0.0)
+}
+
+fn walk(path: PathBuf, edits: usize, seed: u64, wanted: Wanted, tally: &mut Tally) {
+    let about = path.file_stem().unwrap().to_string_lossy().into_owned();
+    let mut engine = Engine::open(&path).unwrap();
+    let mut dice = Dice(seed);
+    let (_, first, _) = incremental(&engine, wanted, None);
+    let mut base = first;
+    let kinds: Vec<&'static str> = KINDS.iter().chain(&MORE_KINDS).copied().collect();
+    let (mut applied, mut undoable, mut tries) = (0, 0, 0);
+    while applied < edits {
+        tries += 1;
+        assert!(tries < 20 * (edits + kinds.len()), "{about}: too few edits apply: {tally:?}");
+        let kind = kinds[dice.below(kinds.len())];
+        if kind == "undo" {
+            if undoable == 0 {
+                continue;
+            }
+            engine.undo().expect("the history has an entry");
+            undoable -= 1;
+        } else {
+            let board = engine.design().board.as_ref().map(|(_, board)| board.clone()).unwrap();
+            let Some(call) = more_call(kind, &board, &mut dice) else { continue };
+            if let Err(error) = apply(&mut engine, call) {
+                eprintln!("{about}: {kind} refused: {error}");
+                continue;
+            }
+            undoable += 1;
+        }
+        applied += 1;
+        tally.edits += 1;
+        *tally.kinds.entry(kind).or_default() += 1;
+        let started = Instant::now();
+        let (got, checked, taken) = incremental(&engine, wanted, Some(&base));
+        let seconds = started.elapsed().as_secs_f64();
+        let started = Instant::now();
+        let wanted_list = reference(&engine, wanted);
+        tally.reference_seconds.push(started.elapsed().as_secs_f64());
+        match taken {
+            Taken::Full => {
+                *tally.full.entry(kind).or_default() += 1;
+                tally.full_seconds.push(seconds);
+            }
+            Taken::Updated { refilled, .. } => {
+                tally.updated += 1;
+                tally.refilled += refilled;
+                tally.updated_seconds.push(seconds);
+            }
+        }
+        tally.markers += wanted_list.0.len();
+        tally.held_bytes = tally.held_bytes.max(checked.held_bytes());
+        if got != wanted_list {
+            tally.mismatches += 1;
+            let only_got: Vec<&String> = got.0.iter().filter(|row| !wanted_list.0.contains(row)).collect();
+            let only_wanted: Vec<&String> = wanted_list.0.iter().filter(|row| !got.0.contains(row)).collect();
+            eprintln!("MISMATCH {about} seed {seed:#x} edit {applied} ({kind}, {taken:?}): only incremental {only_got:#?}; only full {only_wanted:#?}; summaries {} / {}", got.1, wanted_list.1);
+        }
+        base = checked;
+    }
+    eprintln!(
+        "{about}: {} edits, {} mismatches, {} updated, full {:?}, median update {:.3} s, median full-path {:.3} s, median reference {:.3} s, held {} bytes",
+        tally.edits,
+        tally.mismatches,
+        tally.updated,
+        tally.full,
+        median(&tally.updated_seconds),
+        median(&tally.full_seconds),
+        median(&tally.reference_seconds),
+        tally.held_bytes
+    );
+}
+
+fn env_number(name: &str, default: u64) -> u64 {
+    std::env::var(name).ok().and_then(|value| value.parse().ok()).unwrap_or(default)
+}
+
+const BOARDS: [(&str, &str, usize); 9] = [
+    ("demos/pic_programmer", "pic_programmer", 300),
+    ("demos/stickhub", "StickHub", 200),
+    ("demos/video", "video", 150),
+    ("qa/data/pcbnew", "zone_filler", 150),
+    ("qa/data/pcbnew", "intersectingzones", 150),
+    ("qa/data/pcbnew", "notched_zones", 150),
+    ("qa/data/pcbnew", "solder_mask_bridge_test", 150),
+    ("qa/data/pcbnew", "multinetclasses_drc", 150),
+    ("demos/jetson-agx-thor-baseboard", "jetson-agx-thor-baseboard", 20),
+];
+
+#[test]
+#[ignore = "release: random edits on corpus boards; every incremental check equals the full refill and DRC of the Checks panel"]
+fn incremental_checks_after_random_edits_equal_full_checks() {
+    let seed = env_number("KELVIN_EDIT_SEED", 0x2545_f491_4f6c_dd1d);
+    let only = std::env::var("KELVIN_EDIT_BOARD").ok();
+    let scale = env_number("KELVIN_EDIT_PERCENT", 100) as usize;
+    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: env_number("KELVIN_ALL_TRACK_ERRORS", 0) == 1, refill: env_number("KELVIN_REFILL", 1) == 1 };
+    let mut mismatches = 0;
+    let mut edits = 0;
+    for (folder, stem, count) in BOARDS {
+        if only.as_deref().is_some_and(|only| only != stem) {
+            continue;
+        }
+        let mut tally = Tally::default();
+        walk(corpus(folder, stem), (count * scale / 100).max(1), seed, wanted, &mut tally);
+        mismatches += tally.mismatches;
+        edits += tally.edits;
+    }
+    eprintln!("total: {edits} edits, {mismatches} mismatches");
+    assert_eq!(mismatches, 0);
+}
