@@ -504,10 +504,14 @@ mod tests {
         {"signal_layer":"B.Cu","top_reference_layer":"In2.Cu","bottom_reference_layer":"UNDEFINED","width":100000,"diff_pair_gap":150000,"delay":0}],"via_overrides":[]}]}}"#;
 
     fn render_for(board: &Board, project: Option<&ProjectFile>) -> String {
+        render_with(board, project, &[])
+    }
+
+    fn render_with(board: &Board, project: Option<&ProjectFile>, cliffs: &[Cliff]) -> String {
         let settings = NetSettings::load(project, &board.legacy);
         let name = |text: &str| text.to_string();
         let written = Written { zip: name("t-jlcpcb-gerbers.zip"), zipped: 9, bom: name("t-jlcpcb-bom.csv"), cpl: name("t-jlcpcb-cpl.csv"), order: name("t-jlcpcb-order.txt"), preflight: name("t-jlcpcb-preflight.png"), sides: [name("t-jlcpcb-top.png"), name("t-jlcpcb-bottom.png")], report: name("t-jlcpcb-report.json"), fabrication: name("t-jlcpcb-FABRICATION.md") };
-        render(&Input { house: House::Jlcpcb, board, board_name: "t.kicad_pcb", settings: &settings, project, assembly: &Assembly::default(), cliffs: &[], written })
+        render(&Input { house: House::Jlcpcb, board, board_name: "t.kicad_pcb", settings: &settings, project, assembly: &Assembly::default(), cliffs, written })
     }
 
     #[test]
@@ -541,5 +545,17 @@ mod tests {
         assert!(text.contains("| Layers and thickness | **4 layers, 1.6 mm** |"), "{text}");
         assert!(text.contains("| Copper weight | **1 oz outer, 0.5 oz inner** |"), "{text}");
         assert!(text.contains("| Surface finish | **ENIG** | 1 part with pads at 0.5 mm pitch or finer (finest U1); a flat finish keeps those pads even. The board sets HAL lead-free, which leaves them uneven |"), "{text}");
+    }
+
+    #[test]
+    fn the_price_cliffs_section_lists_each_item_with_its_reason_and_way_back_and_is_absent_without_one() {
+        let via = "(via (at 5 5) (size 0.4) (drill 0.15) (layers \"F.Cu\" \"B.Cu\") (net \"A\") (uuid \"eeeeeeee-0000-4000-8000-000000000301\"))";
+        let (_, board) = board("fabmd-cliffs", Some("jlcpcb-2"), &[via]);
+        let cliffs = crate::fab::cliffs::price_cliffs(House::Jlcpcb, &board);
+        let text = render_with(&board, None, &cliffs);
+        assert!(text.contains("## Price cliffs"), "{text}");
+        let row = text.lines().find(|line| line.starts_with("| via at (5, 5)")).unwrap_or_else(|| panic!("no via row in\n{text}"));
+        assert!(row.contains("0.15 mm drill") && row.contains("small-via price") && row.contains("a drill of 0.3 mm or more"), "{row}");
+        assert!(!render_for(&board, None).contains("Price cliffs"));
     }
 }
