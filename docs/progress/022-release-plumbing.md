@@ -32,3 +32,10 @@ Branch `022-release-plumbing`. Plan: section 11 of `docs/plans/2026-12-20-0.2.2.
 ## Evidence
 
 `~/kelvin-build/022/release-plumbing/`: `baseline.log` (main: `Kelvin-windows-x64.exe states 98.8 MB, data gives 97766580 bytes`, the stale 0.2.0 file), `after.log`.
+
+## Gate numbers (seat-eng3, 2026-12-20)
+
+- `cargo test -p xtask readme_claims`: 3 passed. Break-checks: hardcoding `0.2.0` in `release_documents` fails `release_documents_follow_the_workspace_version`; removing the download size comparison fails `package_claims_reject_an_earlier_release_hash_and_a_wrong_size`.
+- `cargo xtask readme-claims`: the size error of main (`Kelvin-windows-x64.exe states 98.8 MB, data gives 97766580 bytes`) is gone; the one error left is the README tool count (686 against 687).
+- `cargo check --workspace --all-targets` ok (3 min 16 s); `comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`: 0 problems. `021-size-check.py`: 0 over.
+- `registry.py` on the real 0.2.1 bundles: hashes equal GitHub's asset digests; with `--version 0.2.2` it exits 1 (`manifest says 0.2.1, the release is 0.2.2`).
