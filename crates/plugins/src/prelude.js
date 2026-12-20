@@ -33,12 +33,14 @@
   };
   const settings = lazy(globalThis.__loadSetup);
   const inspection = lazy(globalThis.__loadInspect);
+  const layouts = lazy(globalThis.__loadLayout);
   const patcher = lazy(globalThis.__loadPatch);
   const resultBytes = globalThis.__kelvinScriptBytes;
   delete globalThis.__kelvinScriptBytes;
   delete globalThis.__loadBuild;
   delete globalThis.__loadSetup;
   delete globalThis.__loadInspect;
+  delete globalThis.__loadLayout;
   delete globalThis.__loadPatch;
 
   class KelvinError extends Error {
@@ -660,7 +662,7 @@
     return { rules, complete, issues, nets, accepts };
   };
 
-  const relievePour = (net, ids, given, layers, bridge, note) => {
+  const relievePour = (net, ids, given, layers, bridge, note, auto = false) => {
     const zoneText = query("item", { id: ids[0] }).text;
     const current = tag => Number(zoneText.match(new RegExp(`\\(${tag} ([\\d.]+)\\)`))?.[1]);
     const gap = current("thermal_gap");
@@ -721,6 +723,11 @@
     if (added) {
       note(`kelvin.board.pour: added ${added.map(link => `a ${link.kind} at ${link.pad} ${link.layer}`).join(", ")} to clear ${base.starved} starved_thermal on ${net}; thermal settings are unchanged. DRC checked.`);
       return { bridges: added.map(({ kind, pad, layer }) => ({ kind, pad, layer })) };
+    }
+    const solid = auto && base.copper.complete ? solidPads(base, ids, measure, noWorse, refill) : null;
+    if (solid) {
+      note(`kelvin.board.pour: ${net} pads ${solid.join(", ")} connect solid, not by thermal spokes, to clear ${base.starved} starved_thermal. DRC checked.`);
+      return { solid_pads: solid };
     }
     const held = base.rows.map(row => ({ pad: row.pad, layer: zones[row.zone].layer, at_mm: [row.x, row.y], cause: String(row.detail).match(/\(layer [^;)]+; (.*)\)$/)?.[1] ?? row.detail }));
     note(`kelvin.board.pour: ${base.starved} starved_thermal remain on ${net}: ${held.slice(0, 8).map(one => `${one.pad} ${one.layer} (${one.cause})`).join(", ")}. ${bridge ? "No checked adjustment cleared them all." : "Set bridge:true to try checked tracks or vias."}${held.some(onIsland) ? " An isolated island needs a second ground connection: a via from that pour piece to another pour of the net." : ""}${held.every(onIsland) ? "" : " A short spoke count needs another open side: move that footprint or the copper beside it."}`);
@@ -787,6 +794,18 @@
     return [...tracks, ...vias];
   };
 
+  const solidPads = (base, ids, measure, noWorse, refill) => {
+    const pads = [...new Set(base.rows.flatMap(row => (row.uuids ?? []).filter(uuid => !ids.includes(uuid))))];
+    if (!pads.length) return null;
+    const done = attempt(() => {
+      apply("board.set_pad_properties", { selection: pads, zone_connection: "solid" });
+      if (!refill()) return false;
+      const after = measure();
+      return after.starved === 0 && noWorse(after);
+    });
+    return done.ok ? base.rows.map(row => row.pad) : null;
+  };
+
   const bridgePads = (net, base, zones, measure, noWorse, refill, until) => {
     const links = row => {
       const routed = [...find({ kind: "track", fields: ["net", "layer", "x1", "y1", "x2", "y2", "width"], limit: 1000000 })].filter(track => track.net === net);
@@ -820,8 +839,14 @@
     const hint = 'kelvin.board.pour({net:"GND",layers:["F.Cu","B.Cu"],clearance_mm:0.2})';
     const fail = cause => { throw bad("kelvin.board.pour", cause, hint); };
     if (!spec || typeof spec !== "object" || Array.isArray(spec)) fail("Supply a net and copper layers");
-    const {net, layers, pad_connection, bridge = false, ...sizes} = spec;
-    if (typeof bridge !== "boolean") fail("Set bridge to true to try adding a checked track or via, or false to leave tracks and vias alone");
+    const {net, layers, pad_connection: connection, bridge: asked, thermal, mode, ...sizes} = spec;
+    if (asked !== undefined && typeof asked !== "boolean") fail("Set bridge to true to try adding a checked track or via, or false to leave tracks and vias alone");
+    if (mode !== undefined && mode !== "upsert") fail('mode takes "upsert": the pour keeps the zones it finds and adds only the missing layers');
+    if (thermal !== undefined && !["auto", "relief", "solid", "none"].includes(thermal)) fail('thermal takes "auto", "relief", "solid" or "none"');
+    if (thermal !== undefined && connection !== undefined) fail("Give thermal or pad_connection, not both");
+    const pad_connection = { solid: "solid", none: "none", relief: "thermal" }[thermal] ?? connection;
+    const auto = thermal === "auto";
+    const bridge = asked ?? auto;
     if (typeof net !== "string" || !net.trim()) fail("Name a copper net");
     const copper = call("summary").board?.copper ?? [];
     if (!Array.isArray(layers) || !layers.length || new Set(layers).size !== layers.length || ![...layers].every(layer => copper.includes(layer))) {
@@ -851,12 +876,14 @@
       if (!Array.isArray(fill?.refused) || fill.refused.length) fail("Zone fill failed. " + (fill?.warnings ?? []).join(" "));
       if (fill.refill_converged !== true) fail("Zone refill did not converge. Check the pour priorities and spacing.");
       const poured = [...reused.map(z => ({layer: z.layers, id: z.id})), ...added];
-      const repair = !["full", "solid", "none"].includes(pad_connection) ? relievePour(net, poured.map(zone => zone.id), settings, layers, bridge, note) : undefined;
+      const repair = !["full", "solid", "none"].includes(pad_connection) ? relievePour(net, poured.map(zone => zone.id), settings, layers, bridge, note, auto) : undefined;
       return {net, zones: poured, added: missing, kept, refilled:fill.zones, ...repair};
     });
     if (!change.ok) throw change.error;
     return change.value;
   };
+
+  const layoutDeps = () => ({ copperState });
 
   const addedId = (applied) => applied?.diff?.added?.find((one) => one && typeof one.id === "string")?.id;
 
@@ -1051,11 +1078,18 @@
       opens,
       outline: () => call("outline"),
       pour: spec => pour(spec),
+      reroute: options => layouts().reroute(options, layoutDeps()),
       setOutline,
       zonesAt: (points) => call("zones_at", { points: (typeof points?.[0] === "number" ? [points] : [...(points ?? [])]).map(inNm) }),
       stitchPlan: (options) => call("stitch_plan", options ?? {}),
       pours: (net) => call("pours", { net }),
     }),
+    layout: Object.freeze({
+      place_group: options => layouts().place_group(options, layoutDeps()),
+      decouple: options => layouts().decouple(options, layoutDeps()),
+      read: () => layouts().read(),
+    }),
+    converge: options => layouts().converge(options, layoutDeps()),
     panel: Object.freeze({
       plan: (options) => call("panel_plan", options ?? {}),
       write: (options) => call("panel_write", options ?? {}),

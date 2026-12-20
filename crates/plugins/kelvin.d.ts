@@ -716,10 +716,17 @@ declare namespace kelvin {
     function outline(): { closed: boolean; polygons: Polygon[] };
 
     /**
-     * Add a ground plane or power pour on each selected copper layer of one closed board and refill all zones. Board cutouts apply during fill. Set thermal_gap_mm and spoke_width_mm to keep fixed relief dimensions. Otherwise the helper can try smaller dimensions for a starved pad and log the change. With bridge:true it may also add checked tracks or vias. This defaults to false for pour and true for build.finish. A layer that already has a zone of the net keeps it and takes the sizes given, so a second call is safe; the reply lists `added` and `kept` layers. A fill refusal rolls back the whole call. Inspect DRC for islands and open connections.
+     * Add a ground plane or power pour on each selected copper layer of one closed board and refill all zones. Board cutouts apply during fill. Set thermal_gap_mm and spoke_width_mm to keep fixed relief dimensions. Otherwise the helper can try smaller dimensions for a starved pad and log the change. With bridge:true it may also add checked tracks or vias. This defaults to false for pour and true for build.finish. thermal:"auto" checks every repair against DRC, in order: smaller reliefs, a checked track or via, then a solid connection of only the starved pads (reply solid_pads); "relief" keeps thermal spokes, "solid" and "none" set the whole zone. A layer that already has a zone of the net keeps it and takes the sizes given, so a second call is safe; the reply lists `added` and `kept` layers. A fill refusal rolls back the whole call. Inspect DRC for islands and open connections.
      * Example: return kelvin.board.pour({net:"GND",layers:["F.Cu","B.Cu"],clearance_mm:0.2})
      */
-    function pour(spec: {bridge?:boolean; net:string; layers:string[]; clearance_mm?:number; min_width_mm?:number; thermal_gap_mm?:number; spoke_width_mm?:number; pad_connection?:"full"|"solid"|"thermal"|"tht_thermal"|"none"}): {net:string; zones:{layer:string;id:string}[]; refilled:number; bridges?: {kind:"track"|"via";pad:string;layer:string}[]; starved_thermal?: {pad:string;layer:string;at_mm:[number,number];cause:string}[]};
+    function pour(spec: {mode?:"upsert"; thermal?:"auto"|"relief"|"solid"|"none"; bridge?:boolean; net:string; layers:string[]; clearance_mm?:number; min_width_mm?:number; thermal_gap_mm?:number; spoke_width_mm?:number; pad_connection?:"full"|"solid"|"thermal"|"tht_thermal"|"none"}): {net:string; zones:{layer:string;id:string}[]; refilled:number; bridges?: {kind:"track"|"via";pad:string;layer:string}[]; solid_pads?: string[]; starved_thermal?: {pad:string;layer:string;at_mm:[number,number];cause:string}[]};
+
+    /**
+     * Rips up the copper of chosen nets, routes them again, puts the pours back unchanged and sets starved pads to a solid connection, in one undo step. Pick the nets with nets (names or globs such as "OUT*"), classes (net class names), box ([x1, y1, x2, y2] in mm: nets with copper there) or all:true. class {name, track_mm, clearance_mm, via_mm, via_drill_mm, nets} sets that net class first, so one call widens power nets and routes them. suspend_zones (default true) takes the net pours out while routing, because the router fails to finish with a pour in place, and puts each back as the same zone with every setting unchanged, then fills them; with false the pours stay and refill (default true) fills them again; fix_thermals (default true) sets only the starved pads to a solid pour connection; max_seconds bounds the router (default 60).
+     * The result is DRC checked: a call that would add an error of any rule or leave more open connections than before is rolled back and says what it would have added (applied: false, new_errors, opens_added). On success: ripped, routed, vias, failed (the connections the router gave up, with kind and why), refilled (nets whose pours went out and came back), solid_pads (pads set to a solid connection).
+     * Example: return kelvin.board.reroute({classes: ["Power"]})
+     */
+    function reroute(options: { nets?: string[]; classes?: string[]; box?: [number, number, number, number]; all?: boolean; class?: { name: string; track_mm?: number; clearance_mm?: number; via_mm?: number; via_drill_mm?: number; nets?: string[] }; suspend_zones?: boolean; refill?: boolean; fix_thermals?: boolean; max_seconds?: number }): { ripped: number; routed: number; vias: number; failed?: { net: string; from?: string; to?: string; kind: string; why?: string }[]; refilled?: string[]; solid_pads?: string[]; opens_before: number; opens?: number } | { applied: false; rolled_back: true; new_errors?: Record<string, number>; opens_added?: number; hint: string };
 
     /**
      * Replaces the board outline (the Edge.Cuts shapes on the board) with one rectangle or polygon in mm, in one undo step:
@@ -803,6 +810,35 @@ declare namespace kelvin {
      */
     write(options: KelvinPanelOptions): { board: string; files: string[]; panel: [number, number, number, number]; size: [number, number]; boardsCount?: number; railsCount?: number; tabsCount?: number; scoresCount?: number; materialCount?: number; notes: string[]; dropped: string[]; drc?: { panel: number; inherited: number; new: number; added: { title: string; count: number; example: string }[]; lost: number; missing: { title: string; count: number; example: string }[] }; problems: { level: "error" | "warn"; text: string; at?: [number, number] }[] };
   };
+
+  /** Placement by intent: parts are named by reference and every length is in mm; the courtyards, pads, copper clearance and board edge are legalized in Rust. Each call is one undo step and DRC checked. */
+  const layout: {
+    /**
+     * Places named parts as one block: in a row along a board edge (edge: "N"|"S"|"E"|"W", also top, bottom, left, right), beside an anchor part (anchor and side), or from a point (at: [x, y] in mm). The row is ordered by where each part's other connections lie so the ratsnest stays short (order: "given" keeps the order of parts). Each part takes the nearest free spot of its slot. Parts outside the group never move and a locked part is refused. Routed copper on a moved part is removed first (unroute:false keeps it).
+     * The reply lists the parts that moved (ref, from_mm, to_mm) and in left each part that could not take its slot. A call that would add a DRC error is rolled back (applied: false, new_errors).
+     * Defaults: spacing_mm 0.5, align "center", order "ratsnest". rotate sets every part's orientation in degrees first.
+     * Example: return kelvin.layout.place_group({parts: ["J1"], edge: "W"})
+     */
+    place_group(options: { parts: string[]; edge?: "N" | "S" | "E" | "W" | "top" | "bottom" | "left" | "right"; anchor?: string; side?: "N" | "S" | "E" | "W" | "top" | "bottom" | "left" | "right"; at?: [number, number]; spacing_mm?: number; align?: "start" | "center" | "end"; rotate?: number; order?: "ratsnest" | "given"; unroute?: boolean }): { placed: { ref: string; from_mm: [number, number]; to_mm: [number, number]; orientation: number }[]; left?: { what: string; why: string; at: [number, number]; fix: string }[]; unrouted?: number; opens?: number; warning?: string; unchecked?: string } | { applied: false; rolled_back: true; new_errors?: Record<string, number>; hint: string };
+    /**
+     * Moves decoupling capacitors beside the power pins of one part. Each capacitor takes the net it shares with the part that is not ground, goes to the nearest free spot beside the nearest pin of that net that no earlier capacitor took, and turns so its pads face the part's power and ground pins. Capacitors on the back stay on the back. via_fanout:true also adds a ground via and a short track beside each capacitor's ground pad when one fits without a new DRC error.
+     * The reply lists the capacitors that moved (ref, pin, from_mm, to_mm, dist_mm) and in left each one farther than max_dist_mm (default 3) from its pin. A call that would add a DRC error is rolled back.
+     * Example: return kelvin.layout.decouple({ic: "U1", caps: ["C1", "C2"], max_dist_mm: 2.5})
+     */
+    decouple(options: { ic: string; caps: string[]; max_dist_mm?: number; via_fanout?: boolean; unroute?: boolean }): { ic: string; placed: { ref: string; pin: string; from_mm: [number, number]; to_mm: [number, number]; dist_mm: number; orientation: number }[]; left?: { what: string; why: string; at: [number, number]; fix: string }[]; vias?: { cap: string; at_mm: [number, number] }[]; vias_left?: { cap: string; why: string }[]; unrouted?: number; opens?: number; unchecked?: string } | { applied: false; rolled_back: true; new_errors?: Record<string, number>; hint: string };
+    /**
+     * The board in the lines that do {dsl} writes: size, layers and open connections; every part as REF(package)@x,yr<angle> in mm and degrees, B after it on the back, * when locked; the net classes with their nets; the pours. Read a board with this, change it with the same words. Returns text.
+     * Example: return kelvin.layout.read()
+     */
+    read(): string;
+  };
+
+  /**
+   * Repairs a board toward zero open connections and zero DRC errors in one call and one undo step. Each iteration reroutes the open nets with the pours taken out and put back unchanged, opens a channel by nudging unlocked neighbours 0.5 to 2 mm when the router is blocked in a congested spot, sets starved pads to a solid pour connection and tidies silk text; a repair stays only if opens and errors both fall. It stops at opens 0 and errors 0, at max_iters (default 8) or at budget_s seconds (default 15). Locked parts, the parts in lock and connectors, mounting holes and fiducials (J, P, H, MH, FID) never move.
+   * The reply gives converged, opens and errors as [before, after], the parts it moved (ref, from_mm, to_mm), and per iteration what it did. When it stops short, blocked names the open nets, the remaining errors by rule, their positions in mm and why it stopped, so only a real design trade-off is left to the caller. A result that would add an error of any rule is rolled back.
+   * Example: return kelvin.converge({budget_s: 15, lock: ["J1"]})
+   */
+  function converge(options?: { budget_s?: number; max_iters?: number; lock?: string[] }): { converged: boolean; iterations: number; opens: [number, number]; errors: [number, number]; moved?: { ref: string; from_mm: [number, number]; to_mm: [number, number] }[]; steps: { iter: number; did: string[]; opens: number; errors: number }[]; blocked?: { opens: { net: string; count: number }[]; errors: Record<string, number>; at_mm: { rule: string; at: [number, number]; detail: string }[]; why: string }; unchecked?: string } | { applied: false; rolled_back: true; new_errors?: Record<string, number>; hint: string };
 
   /**
    * The default house "kicad" writes plain KiCad files: Gerbers with a job file, Excellon PTH and NPTH drill files, bom.csv and cpl.csv.

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 pub const LAYOUT_EXAMPLE: &str = "autoplace; route all max=60; pour GND layers=F.Cu,B.Cu; stitch GND; check";
 
-pub const VERBS: &str = "class, width, ripup, route, pour, place, autoplace, stitch, check, track, via, zone, fill, lock, unlock";
+pub const VERBS: &str = "class, width, ripup, route, pour, place, autoplace, stitch, check, track, via, zone, fill, lock, unlock, decouple, reroute, converge, read";
 
 const HEADER: &str = r##"const out = [];
 const pick = (globs) => { const tests = globs.map(g => new RegExp("^" + g.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$")); return name => tests.some(t => t.test(name)); };
@@ -52,6 +52,21 @@ const ZONE: &str = r##"{ const pts = @POINTS@; const corners = pts.length === 2 
 const FILL: &str = r##"{ const done = kelvin.apply("zone.fill", {}).output?.[0]; out.push(done ? {filled: done.zones, refused: done.refused?.length ?? 0, converged: done.refill_converged} : "fill"); }
 "##;
 
+const GROUP: &str = r##"out.push(kelvin.layout.place_group(@ARGS@));
+"##;
+
+const DECOUPLE: &str = r##"out.push(kelvin.layout.decouple(@ARGS@));
+"##;
+
+const REROUTE: &str = r##"out.push(kelvin.board.reroute(@ARGS@));
+"##;
+
+const CONVERGE: &str = r##"out.push(kelvin.converge(@ARGS@));
+"##;
+
+const READ: &str = r##"out.push(kelvin.layout.read());
+"##;
+
 const LOCK: &str = r##"kelvin.apply("board_item.lock", {ids: parts(@REFS@).map(part => part.id), mode: @MODE@});
 out.push(@MODE@ + " " + @REFS@.join(","));
 "##;
@@ -62,8 +77,12 @@ fn usage(verb: &str) -> &'static str {
         "width" => "width NETS w=mm",
         "ripup" => "ripup NETS|all",
         "route" => "route [NETS|all] [max=seconds]",
-        "pour" => "pour NET layers=F.Cu,B.Cu [clr=mm]",
-        "place" => "place REF at=X,Y [turn=degrees]",
+        "pour" => "pour NET layers=F.Cu,B.Cu [clr=mm] [thermal=auto|relief|solid|none]",
+        "place" => "place REFS at=X,Y|edge=N|S|E|W|near=REF[.N|.S|.E|.W] [gap=mm] [align=start|center|end] [turn=deg]",
+        "decouple" => "decouple IC caps=C1,C2 [max=mm] [vias]",
+        "reroute" => "reroute NETS|all|class:NAME|box:X1,Y1,X2,Y2 [max=seconds]",
+        "converge" => "converge [max=iterations] [budget=seconds] [lock=REFS]",
+        "read" => "read",
         "autoplace" => "autoplace [REFS]: the parts named, or the parts off the outline",
         "stitch" => "stitch NET [along=edge|zone] [spacing=mm]",
         "check" => "check",
@@ -114,12 +133,31 @@ impl Statement<'_> {
         }
     }
 
+    fn refs(&self) -> Result<Vec<String>, String> {
+        match self.words.as_slice() {
+            [names] if !self.list(names).is_empty() => Ok(self.list(names)),
+            _ => Err(self.fail("name parts, comma separated")),
+        }
+    }
+
+    fn whole(&self, key: &str) -> Result<Option<u32>, String> {
+        let Some(text) = self.keys.get(key) else { return Ok(None) };
+        match text.parse::<u32>() {
+            Ok(value) if value >= 1 => Ok(Some(value)),
+            _ => Err(self.fail(format!("{key}= is a whole number, 1 or more, not {text:?}"))),
+        }
+    }
+
     fn one(&self, what: &str) -> Result<&str, String> {
         match self.words.as_slice() {
             [word] => Ok(*word),
             _ => Err(self.fail(format!("name one {what}"))),
         }
     }
+}
+
+fn is_side(word: &str) -> bool {
+    matches!(word.to_ascii_lowercase().as_str(), "n" | "s" | "e" | "w" | "north" | "south" | "east" | "west" | "top" | "bottom" | "left" | "right")
 }
 
 fn point(word: &str) -> Option<[f64; 2]> {
@@ -179,25 +217,67 @@ fn emit(statement: &Statement) -> Result<String, String> {
             Ok(fill(ROUTE, &[("ARGS", args)]))
         }
         "pour" => {
-            statement.only(&["layers", "clr"])?;
+            statement.only(&["layers", "clr", "thermal"])?;
             let net = statement.one("net")?;
             let layers = statement.keys.get("layers").map(|layers| statement.list(layers)).filter(|layers| !layers.is_empty()).ok_or_else(|| statement.fail("give layers=, such as layers=F.Cu,B.Cu"))?;
             let mut spec = json!({"net": net, "layers": layers});
             if let Some(clearance) = statement.number("clr")? {
                 spec["clearance_mm"] = json!(clearance);
             }
+            if let Some(thermal) = statement.keys.get("thermal") {
+                if !matches!(*thermal, "auto" | "relief" | "solid" | "none") {
+                    return Err(statement.fail("thermal= is auto, relief, solid or none"));
+                }
+                spec["thermal"] = json!(thermal);
+            }
             Ok(fill(POUR, &[("SPEC", spec)]))
         }
         "place" => {
-            statement.only(&["at", "turn"])?;
-            let reference = statement.one("part")?;
-            let at = statement.keys.get("at").and_then(|at| at.split_once(',')).and_then(|(x, y)| Some((x.parse::<f64>().ok()?, y.parse::<f64>().ok()?))).filter(|(x, y)| x.is_finite() && y.is_finite());
-            let Some((x, y)) = at else { return Err(statement.fail("give at=X,Y in mm")) };
+            statement.only(&["at", "turn", "edge", "near", "gap", "align"])?;
+            let refs = statement.refs()?;
+            if ["at", "edge", "near"].iter().filter(|key| statement.keys.contains_key(*key)).count() != 1 {
+                return Err(statement.fail("give one of at=, edge= and near="));
+            }
             let turn = match statement.keys.get("turn") {
-                None => 0.0,
-                Some(turn) => turn.parse::<f64>().ok().filter(|turn| turn.is_finite()).ok_or_else(|| statement.fail("turn= is degrees"))?,
+                None => None,
+                Some(turn) => Some(turn.parse::<f64>().ok().filter(|turn| turn.is_finite()).ok_or_else(|| statement.fail("turn= is degrees"))?),
             };
-            Ok(fill(PLACE, &[("REF", json!(reference)), ("X", json!(x)), ("Y", json!(y)), ("TURN", json!(turn))]))
+            let mut args = json!({"parts": refs});
+            if let Some(at) = statement.keys.get("at") {
+                let Some([x, y]) = point(at) else { return Err(statement.fail("give at=X,Y in mm")) };
+                if let [reference] = refs.as_slice() {
+                    return Ok(fill(PLACE, &[("REF", json!(reference)), ("X", json!(x)), ("Y", json!(y)), ("TURN", json!(turn.unwrap_or(0.0)))]));
+                }
+                args["at"] = json!([x, y]);
+            }
+            if let Some(edge) = statement.keys.get("edge") {
+                if !is_side(edge) {
+                    return Err(statement.fail("edge= is N, S, E or W"));
+                }
+                args["edge"] = json!(edge);
+            }
+            if let Some(near) = statement.keys.get("near") {
+                match near.rsplit_once('.') {
+                    Some((anchor, side)) if !anchor.is_empty() && is_side(side) => {
+                        args["anchor"] = json!(anchor);
+                        args["side"] = json!(side);
+                    }
+                    _ => args["anchor"] = json!(near),
+                }
+            }
+            if let Some(gap) = statement.number("gap")? {
+                args["spacing_mm"] = json!(gap);
+            }
+            if let Some(align) = statement.keys.get("align") {
+                if !matches!(*align, "start" | "center" | "end") {
+                    return Err(statement.fail("align= is start, center or end"));
+                }
+                args["align"] = json!(align);
+            }
+            if let Some(turn) = turn {
+                args["rotate"] = json!(turn);
+            }
+            Ok(fill(GROUP, &[("ARGS", args)]))
         }
         "autoplace" => {
             statement.only(&[])?;
@@ -266,6 +346,69 @@ fn emit(statement: &Statement) -> Result<String, String> {
             match statement.words.is_empty() {
                 true => Ok(FILL.to_owned()),
                 false => Err(statement.fail("fill takes nothing")),
+            }
+        }
+        "decouple" => {
+            statement.only(&["caps", "max"])?;
+            let (ic, vias) = match statement.words.as_slice() {
+                [ic] => (*ic, false),
+                [ic, "vias"] => (*ic, true),
+                _ => return Err(statement.fail("name the part, then caps=C1,C2, and vias for ground vias")),
+            };
+            let caps = statement.keys.get("caps").map(|caps| statement.list(caps)).filter(|caps| !caps.is_empty()).ok_or_else(|| statement.fail("give caps=, such as caps=C1,C2"))?;
+            let mut args = json!({"ic": ic, "caps": caps});
+            if let Some(max) = statement.number("max")?.filter(|max| *max > 0.0) {
+                args["max_dist_mm"] = json!(max);
+            } else if statement.keys.contains_key("max") {
+                return Err(statement.fail("max= is a length in mm above 0"));
+            }
+            if vias {
+                args["via_fanout"] = json!(true);
+            }
+            Ok(fill(DECOUPLE, &[("ARGS", args)]))
+        }
+        "reroute" => {
+            statement.only(&["max"])?;
+            let target = statement.one("target: nets, all, class:NAME or box:X1,Y1,X2,Y2")?;
+            let mut args = match target {
+                "all" => json!({"all": true}),
+                class if class.starts_with("class:") => json!({"classes": statement.list(&class[6..])}),
+                area if area.starts_with("box:") => {
+                    let corners: Option<Vec<f64>> = area[4..].split(',').map(|corner| corner.parse::<f64>().ok().filter(|corner| corner.is_finite())).collect();
+                    match corners.filter(|corners| corners.len() == 4) {
+                        Some(corners) => json!({"box": corners}),
+                        None => return Err(statement.fail("box: takes four numbers, X1,Y1,X2,Y2 in mm")),
+                    }
+                }
+                nets => json!({"nets": statement.list(nets)}),
+            };
+            if let Some(seconds) = statement.whole("max")? {
+                args["max_seconds"] = json!(seconds);
+            }
+            Ok(fill(REROUTE, &[("ARGS", args)]))
+        }
+        "converge" => {
+            statement.only(&["max", "budget", "lock"])?;
+            if !statement.words.is_empty() {
+                return Err(statement.fail("converge takes only max=, budget= and lock="));
+            }
+            let mut args = json!({});
+            if let Some(iterations) = statement.whole("max")? {
+                args["max_iters"] = json!(iterations);
+            }
+            if let Some(seconds) = statement.whole("budget")? {
+                args["budget_s"] = json!(seconds);
+            }
+            if let Some(lock) = statement.keys.get("lock") {
+                args["lock"] = json!(statement.list(lock));
+            }
+            Ok(fill(CONVERGE, &[("ARGS", args)]))
+        }
+        "read" => {
+            statement.only(&[])?;
+            match statement.words.is_empty() {
+                true => Ok(READ.to_owned()),
+                false => Err(statement.fail("read takes nothing")),
             }
         }
         _ => {
@@ -337,10 +480,49 @@ mod tests {
             ("autoplace U1 U2", "name parts, comma separated, or nothing"),
             ("via 1,2 size=0.3/0.6", "size= is DIAMETER/DRILL in mm, the drill smaller than the diameter"),
             ("# only a note\n", "dsl has no statement"),
+            ("decouple U1", "line 1: give caps=, such as caps=C1,C2. Use: decouple IC caps=C1,C2"),
+            ("decouple U1 caps=C1 max=0", "max= is a length in mm above 0"),
+            ("reroute", "name one target: nets, all, class:NAME or box:X1,Y1,X2,Y2"),
+            ("reroute box:1,2,3", "box: takes four numbers"),
+            ("reroute VM max=0", "max= is a whole number, 1 or more"),
+            ("converge now", "converge takes only max=, budget= and lock="),
+            ("place C1,C2", "give one of at=, edge= and near="),
+            ("place C1 at=1,2 edge=N", "give one of at=, edge= and near="),
+            ("place C1 edge=up", "edge= is N, S, E or W"),
+            ("place C1 near=U1.E align=left", "align= is start, center or end"),
+            ("pour GND layers=F.Cu thermal=hot", "thermal= is auto, relief, solid or none"),
+            ("read all", "read takes nothing"),
         ] {
             let error = compile(text).unwrap_err();
             assert!(error.contains(wanted), "{text:?}: {error}");
         }
+    }
+
+    fn calls(code: &str, name: &str) -> Vec<serde_json::Value> {
+        code.lines().filter_map(|line| line.strip_prefix(&format!("out.push({name}("))).map(|rest| serde_json::from_str(rest.trim_end().strip_suffix("));").unwrap()).unwrap()).collect()
+    }
+
+    #[test]
+    fn the_layout_verbs_compile_to_the_calls_that_hold_their_words() {
+        use serde_json::json;
+        let code = compile("place C1,C2 edge=bottom gap=1 align=start turn=90\nplace C3 near=U1.E\nplace C4,C5 at=4,5\nplace R1 at=2,3 turn=90\ndecouple U1 caps=C1,C2 max=2.5 vias\nreroute class:Power,Signal max=20\nreroute box:1,2,30,40\nreroute VM,OUT*\nreroute all\nconverge max=6 budget=9 lock=J1,H1\nread\npour GND layers=F.Cu thermal=auto").unwrap();
+        assert_eq!(
+            calls(&code, "kelvin.layout.place_group"),
+            [
+                json!({"parts": ["C1", "C2"], "edge": "bottom", "spacing_mm": 1.0, "align": "start", "rotate": 90.0}),
+                json!({"parts": ["C3"], "anchor": "U1", "side": "E"}),
+                json!({"parts": ["C4", "C5"], "at": [4.0, 5.0]}),
+            ]
+        );
+        assert!(code.contains("kelvin.apply(\"board_item.move_exact\", {ids: [part.id], dx: mm(2.0 - part.x)"), "a single part at a point keeps the move: {code}");
+        assert_eq!(calls(&code, "kelvin.layout.decouple"), [json!({"ic": "U1", "caps": ["C1", "C2"], "max_dist_mm": 2.5, "via_fanout": true})]);
+        assert_eq!(
+            calls(&code, "kelvin.board.reroute"),
+            [json!({"classes": ["Power", "Signal"], "max_seconds": 20}), json!({"box": [1.0, 2.0, 30.0, 40.0]}), json!({"nets": ["VM", "OUT*"]}), json!({"all": true})]
+        );
+        assert_eq!(calls(&code, "kelvin.converge"), [json!({"max_iters": 6, "budget_s": 9, "lock": ["J1", "H1"]})]);
+        assert!(code.contains("out.push(kelvin.layout.read());"), "{code}");
+        assert!(code.contains(r#""thermal":"auto""#), "{code}");
     }
 
     #[test]
