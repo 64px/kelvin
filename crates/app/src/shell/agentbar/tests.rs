@@ -822,6 +822,8 @@ fn an_agent_left_idle_closes_its_own_input_and_exits_but_a_busy_one_is_left_alon
     std::thread::sleep(Duration::from_millis(1800));
     assert!(matches!(process.ended(), run::Ended::Running), "a turn in progress is never closed for idling");
     wait(&mut process, &|process| process.said.recv_timeout(Duration::from_millis(20)).is_ok_and(|said| said == Said::Reply("ok".into())));
+    process.send("more\n".into()).expect("a turn that outlasted the idle limit did not close the input");
+    wait(&mut process, &|process| process.said.recv_timeout(Duration::from_millis(20)).is_ok_and(|said| said == Said::Reply("ok".into())));
     wait(&mut process, &|process| matches!(process.ended(), run::Ended::Finished { .. }));
     assert!(process.send("again\n".into()).is_err(), "a closed agent takes no more messages");
     std::fs::remove_dir_all(dir).unwrap();

@@ -123,6 +123,9 @@ mod tests {
         assert_eq!(kept["rails"], json!(["+5V", "+3V3"]));
         assert_eq!(kept["critical_nets"], json!(["SW"]));
         assert_eq!(result(go(&mut engine, "return kelvin.intent()")).unwrap(), kept);
+        let mut summary = engine.ax().summary();
+        shown(&dir, &mut summary);
+        assert_eq!(serde_json::to_value(&summary.intent).unwrap(), kept, "open and summary carry the file");
         assert_eq!(std::fs::read(dir.join("t.kicad_pcb")).unwrap(), board);
         let kept: Vec<String> = std::fs::read_dir(dir.join(".kelvin")).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
         assert_eq!(kept, ["intent.toml"]);
