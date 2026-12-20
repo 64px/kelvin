@@ -25,7 +25,7 @@ fn opened(s: &mut State, agents: Vec<Agent>) {
 }
 
 fn turn(prompt: &str, steps: &[&str], reply: &str, outcome: Outcome) -> Turn {
-    Turn { agent: "Claude".into(), prompt: prompt.into(), steps: steps.iter().map(|step| (*step).to_owned()).collect(), reply: reply.into(), outcome }
+    Turn { agent: "Claude".into(), prompt: prompt.into(), steps: steps.iter().map(|step| (*step).to_owned()).collect(), reply: reply.into(), outcome, scripts: Vec::new() }
 }
 
 pub fn empty(s: &mut State) {

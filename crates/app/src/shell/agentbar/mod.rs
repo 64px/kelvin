@@ -6,6 +6,7 @@ mod menus;
 mod place;
 mod review;
 pub mod run;
+mod save;
 pub mod scenes;
 pub mod store;
 #[cfg(test)]
@@ -95,6 +96,7 @@ pub struct Bar {
     pub conversation: Conversation,
     pub running: Option<Running>,
     pub level: Level,
+    save: save::SaveAs,
 }
 
 impl Bar {
@@ -159,6 +161,7 @@ pub(super) fn follow_project(s: &mut State) {
     bar.edit.focused = focused;
     bar.menu = None;
     bar.edit_at = 0;
+    bar.save.clear();
     bar.project = project;
     let (conversation, problem) = match (bar.file(), &bar.project) {
         (Some(file), Some(project)) => Conversation::load(&file, project),
@@ -349,6 +352,7 @@ pub fn new_conversation(s: &mut State) {
     }
     bar.conversation.turns.clear();
     bar.conversation.sessions.clear();
+    bar.save.clear();
     bar.menu = None;
     bar.save();
 }
@@ -399,7 +403,8 @@ pub fn submit(s: &mut State) {
                 bar.sent = true;
                 crate::ledger::record(crate::ledger::Event::Agent { stage: "first_message".into() });
             }
-            bar.conversation.turns.push(Turn { agent: agent.name.clone(), prompt, steps: Vec::new(), reply: String::new(), outcome: Outcome::Running });
+            bar.conversation.turns.push(Turn { agent: agent.name.clone(), prompt, steps: Vec::new(), reply: String::new(), outcome: Outcome::Running, scripts: Vec::new() });
+            bar.save.clear();
             bar.running = Some(Running { process, run, started: now, sessions: Vec::new(), reader_done: false });
             bar.edit = TextEdit::new("");
             bar.edit.focused = true;
@@ -518,9 +523,16 @@ pub fn called(s: &mut State, session: u64, tool: &str, args: &Value) {
     if !bar.running.as_ref().is_some_and(|running| running.sessions.contains(&session)) {
         return;
     }
+    bar.save.call(tool, args);
     let words = step_words(tool, args);
     if let Some(turn) = bar.turn() {
         turn.steps.push(words);
+    }
+}
+
+pub fn script_applied(s: &mut State, session: u64) {
+    if s.agent_bar.running.as_ref().is_some_and(|running| running.sessions.contains(&session)) {
+        save::applied(s);
     }
 }
 

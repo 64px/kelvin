@@ -44,6 +44,7 @@ fn turn_view(s: &State, k: usize, turn: &Turn, last: bool) -> El {
         .child(row().gap(8.0).items_start().child(text("You").font(ty::LABEL_STRONG).color(c.ink_muted).w(SPEAKER).min_w(SPEAKER).pt(crate::theme::step::HALF)).child(text(turn.prompt.clone()).font(ty::BODY_MEDIUM).color(c.ink).wrap().max_lines(4).shrink()))
         .children((!turn.steps.is_empty()).then(|| steps.pl(INDENT)))
         .children(answer.map(|answer| row().gap(8.0).items_start().child(Cut::Middle.text(turn.agent.clone()).font(ty::LABEL_STRONG).color(c.ink_muted).max_lines(1).w(SPEAKER).min_w(SPEAKER).pt(crate::theme::step::HALF)).child(answer.shrink())))
+        .children(super::save::view(s, k, turn).map(|save| save.pl(INDENT)))
 }
 
 pub(super) fn history(s: &State, width: f32, room: f32) -> El {
