@@ -11,6 +11,7 @@ use crate::project::project_file::ProjectFile;
 use super::advice::via_pad_hits;
 use super::assembly::Assembly;
 use super::checks::{millimetres, smallest};
+use super::cliffs::Cliff;
 use super::house::{ounces, Copper, House};
 use super::order_sheet::order_sheet;
 use super::stackup::{Preset, PRESETS};
@@ -40,6 +41,7 @@ pub struct Input<'a> {
     pub settings: &'a NetSettings,
     pub project: Option<&'a ProjectFile>,
     pub assembly: &'a Assembly,
+    pub cliffs: &'a [Cliff],
     pub written: Written,
 }
 
@@ -467,11 +469,23 @@ pub fn render(input: &Input) -> String {
         }
         text.push_str("\nQuery any change to these features before you approve production.\n");
     }
+    if let Some(section) = price_cliffs(input.cliffs) {
+        text.push_str("\n## Price cliffs\n\n");
+        text.push_str(&section);
+    }
     if let Some(parts) = assembly_table(input) {
         text.push_str("\n## Assembly\n\n");
         text.push_str(&parts);
     }
     text
+}
+
+fn price_cliffs(cliffs: &[Cliff]) -> Option<String> {
+    if cliffs.is_empty() {
+        return None;
+    }
+    let rows: Vec<Vec<String>> = cliffs.iter().map(|cliff| vec![cliff.item.clone(), cliff.why.clone(), cliff.back.clone()]).collect();
+    Some(format!("Each item below puts the order past the fab's standard price. Change it to drop back.\n\n{}", table(&["Item", "Why it costs more", "To drop back to the standard price"], &rows)))
 }
 
 fn same_preset(input: &Input) -> bool {
@@ -493,7 +507,7 @@ mod tests {
         let settings = NetSettings::load(project, &board.legacy);
         let name = |text: &str| text.to_string();
         let written = Written { zip: name("t-jlcpcb-gerbers.zip"), zipped: 9, bom: name("t-jlcpcb-bom.csv"), cpl: name("t-jlcpcb-cpl.csv"), order: name("t-jlcpcb-order.txt"), preflight: name("t-jlcpcb-preflight.png"), sides: [name("t-jlcpcb-top.png"), name("t-jlcpcb-bottom.png")], report: name("t-jlcpcb-report.json"), fabrication: name("t-jlcpcb-FABRICATION.md") };
-        render(&Input { house: House::Jlcpcb, board, board_name: "t.kicad_pcb", settings: &settings, project, assembly: &Assembly::default(), written })
+        render(&Input { house: House::Jlcpcb, board, board_name: "t.kicad_pcb", settings: &settings, project, assembly: &Assembly::default(), cliffs: &[], written })
     }
 
     #[test]

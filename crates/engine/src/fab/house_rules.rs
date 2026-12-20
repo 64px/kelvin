@@ -18,7 +18,7 @@ const VIA_HOLES: &str = "fab via holes";
 const PAD_HOLES: &str = "fab pad holes";
 const INNER_DRILL: &str = "fab inner drill";
 
-fn rule(name: &str, layer: Option<&str>, constraint: &str, value: i32, condition: Option<&str>) -> String {
+pub(super) fn rule(name: &str, layer: Option<&str>, constraint: &str, value: i32, condition: Option<&str>) -> String {
     let layer = layer.map(|layer| format!(" (layer {layer})")).unwrap_or_default();
     let condition = condition.map(|condition| format!(" (condition \"{condition}\")")).unwrap_or_default();
     format!("(rule \"{name}\"{layer} (constraint {constraint} (min {}mm)){condition})\n", millimetres(value))
@@ -52,7 +52,7 @@ pub(crate) fn rules_text(limits: &Limits, copper_layers: i32) -> String {
     text
 }
 
-fn without_local_clearances(board: &Board) -> Board {
+pub(super) fn without_local_clearances(board: &Board) -> Board {
     let mut plain = board.clone();
     for footprint in &mut plain.footprints {
         footprint.clearance = None;
@@ -65,7 +65,7 @@ fn without_local_clearances(board: &Board) -> Board {
     plain
 }
 
-fn actual(violation: &Violation) -> i32 {
+pub(super) fn actual(violation: &Violation) -> i32 {
     violation
         .message
         .rsplit_once("actual ")
