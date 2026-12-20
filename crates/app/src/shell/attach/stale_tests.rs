@@ -4,7 +4,7 @@ use std::sync::mpsc::Receiver;
 use kelvin_engine::core::{Author, Call, Transaction};
 use serde_json::{Value, json};
 
-use super::tests::{ask, in_mode, move_step, pic_programmer, u1_x};
+use super::tests::{ask, in_mode, move_step, pic_programmer, u1_x, wait_for_script};
 use super::*;
 use crate::shell::open;
 
@@ -72,14 +72,22 @@ fn auto_apply_is_not_guarded_without_if_revision() {
     std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
 
+fn script_step(s: &mut State) {
+    let code = "const u = kelvin.footprint('U1'); kelvin.apply('item.move', {ids:[u.id], dx:mm(1)})";
+    let answer = ask(s, "execute", json!({ "code": code }));
+    wait_for_script(s);
+    answer.recv_timeout(std::time::Duration::from_secs(5)).unwrap().unwrap();
+}
+
 #[test]
-fn an_agents_own_writes_in_a_row_are_not_stale() {
+fn an_agents_own_committed_runs_in_a_row_are_not_stale() {
     let (mut s, project) = trusted("stale-own");
     ask(&mut s, "summary", json!({})).recv().unwrap().unwrap();
     let start = u1_x(&s);
+    script_step(&mut s);
+    script_step(&mut s);
     move_step(&mut s);
-    move_step(&mut s);
-    assert_eq!(u1_x(&s), start + 2_000_000);
+    assert_eq!(u1_x(&s), start + 3_000_000);
     std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
 

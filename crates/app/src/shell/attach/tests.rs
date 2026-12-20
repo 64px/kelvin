@@ -311,7 +311,7 @@
         s.doc.agent.mode = AgentMode::Review;
     }
 
-    fn wait_for_script(s: &mut State) {
+    pub(super) fn wait_for_script(s: &mut State) {
         let started = std::time::Instant::now();
         while s.native.running() && s.agents.pending.is_none() {
             assert!(started.elapsed().as_secs() < 30);
