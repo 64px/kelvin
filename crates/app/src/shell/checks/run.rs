@@ -717,7 +717,7 @@ impl State {
             Checker::Design => {
                 for (i, m) in checks.drc.iter().flat_map(|f| f.markers.markers.iter().enumerate()).filter(|(_, m)| shown(&m.node)) {
                     let id = checks.id_at(checker, i).expect("sync lists the id of every marker");
-                    violations.push(violation(id, &m.node, m.code.title(), Place::Board { marker: m.drawn() }, m.position, Vec::new()));
+                    violations.push(violation(id, &m.node, &super::price_cliffs::rule(m.code.title(), &m.node.text), Place::Board { marker: m.drawn() }, m.position, Vec::new()));
                 }
             }
         }

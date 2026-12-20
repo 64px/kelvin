@@ -5,6 +5,53 @@ use kelvin_engine::pcb::drc::code::DrcCode;
 use kelvin_engine::pcb::marker::PcbMarker;
 
 use super::super::State;
+use super::super::model::Violation;
+use super::run::without_severity;
+
+const PREFIX: &str = "Price cliff: ";
+const SECOND_LINE: usize = 44;
+
+pub(super) fn rule(code_title: &str, text: &str) -> String {
+    let message = without_severity(text);
+    match message.strip_prefix(PREFIX).and_then(|rest| rest.split_once(": ")) {
+        Some((kind, _)) => format!("{PREFIX}{kind}"),
+        None => code_title.to_owned(),
+    }
+}
+
+fn shortened(item: &str) -> String {
+    if item.chars().count() <= SECOND_LINE {
+        return item.to_owned();
+    }
+    let (mut depth, mut cut, mut any) = (0usize, None, None);
+    for (at, letter) in item.char_indices() {
+        if at > SECOND_LINE {
+            break;
+        }
+        match letter {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            ' ' => {
+                any = Some(at);
+                if depth == 0 {
+                    cut = Some(at);
+                }
+            }
+            _ => {}
+        }
+    }
+    match cut.or(any) {
+        Some(at) => format!("{}\u{2026}", &item[..at]),
+        None => item.to_owned(),
+    }
+}
+
+pub(super) fn row_texts(violation: &Violation) -> Option<(String, String)> {
+    let message = without_severity(&violation.message);
+    let (kind, rest) = message.strip_prefix(PREFIX)?.split_once(": ")?;
+    let item = rest.split_once(". ").map_or(rest, |(item, _)| item);
+    Some((format!("{PREFIX}{kind}"), shortened(item)))
+}
 
 impl State {
     pub(in crate::shell) fn list_price_cliffs(&mut self) {
@@ -49,10 +96,32 @@ mod tests {
     use serde_json::json;
 
     use super::super::Checker;
+    use super::{row_texts, rule, shortened};
 
     fn small_via_markers(s: &crate::shell::State) -> Vec<(String, Vec<Kiid>)> {
         let drc = s.checks.drc.as_ref().map(|finished| &finished.markers.markers[..]).unwrap_or_default();
         drc.iter().filter(|marker| marker.node.text.contains("Price cliff: small holes")).map(|marker| (marker.node.text.clone(), marker.node.items.iter().map(|(id, _)| *id).collect())).collect()
+    }
+
+    #[test]
+    fn a_cliff_row_is_titled_by_its_kind_and_its_second_line_stops_at_a_word_not_inside_a_coordinate() {
+        assert_eq!(rule("Warning", "Warning: Price cliff: small holes: via at (60, 40). Why"), "Price cliff: small holes");
+        assert_eq!(rule("Warning", "Warning: Something else"), "Warning");
+        assert_eq!(shortened("via at (60, 40) with a 0.15 mm drill and 0.4 mm pad"), "via at (60, 40) with a 0.15 mm drill and 0.4\u{2026}");
+        assert_eq!(shortened("track on F.Cu from (221.756, 99.26) to (222.36, 99.26), 0.1 mm wide"), "track on F.Cu from (221.756, 99.26) to\u{2026}");
+        assert_eq!(shortened("board outline 160.02 x 99.06 mm"), "board outline 160.02 x 99.06 mm");
+        let violation = crate::shell::model::Violation {
+            id: 1,
+            severity: crate::shell::model::Severity::Warning,
+            rule: String::new(),
+            message: "Warning: Price cliff: board size: board outline 160.02 x 99.06 mm. JLCPCB charges more. To drop back".to_owned(),
+            items: Vec::new(),
+            ids: Vec::new(),
+            place: crate::shell::model::Place::Board { marker: true },
+            at: Default::default(),
+            sheets: Vec::new(),
+        };
+        assert_eq!(row_texts(&violation), Some(("Price cliff: board size".to_owned(), "board outline 160.02 x 99.06 mm".to_owned())));
     }
 
     #[test]
