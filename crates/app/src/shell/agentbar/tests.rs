@@ -158,6 +158,7 @@ fn until(s: &mut State, what: &str, done: impl Fn(&State) -> bool) {
     while !done(s) {
         assert!(started.elapsed() < Duration::from_secs(60), "timed out waiting for {what}; turns: {:?}", s.agent_bar.conversation.turns);
         s.agent_events();
+        s.plugins_poll();
         poll(s);
         std::thread::sleep(Duration::from_millis(10));
     }
