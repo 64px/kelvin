@@ -28,7 +28,7 @@ const fn value(name: &'static str, kind: ArgKind, hint: &'static str, label: &'s
     Control::new(ArgDef::new(name, kind, hint), label, "Specified Values").help(KEEP)
 }
 
-static CONTROLS: [Control; 19] = [
+static CONTROLS: [Control; 20] = [
     Control::new(ArgDef::new("action", ArgKind::Text, "").values(&["add", "specified", "remove", "remove_all"]).default("\"add\""), "", "Action")
         .choices(&["Add teardrops with default values for shape", "Add teardrops with specified values", "Remove teardrops", "Remove all teardrops"])
         .help("With existing teardrops only, the first two change existing teardrops and add none. Remove all ignores the filters. The defaults are on the Teardrops page of Board Setup."),
@@ -45,6 +45,8 @@ static CONTROLS: [Control; 19] = [
     target("smd_pads", "SMD pads"),
     Control::new(ArgDef::new("track_to_track", ArgKind::Bool, "").default("false"), "Track to track", "Scope")
         .help("Track-to-track teardrops follow the default values of Board Setup, so they take no specified values."),
+    Control::new(ArgDef::new("t_junctions", ArgKind::Bool, "").default("false"), "T-junctions", "Scope")
+        .help("Fillets in the inside corners where a track ends on another track. They follow the T-junction values of Board Setup, so they take no specified values."),
     Control::new(ArgDef::new("net", ArgKind::Text, ""), "Filter items by net", "Filter Items").help("Type to narrow the list.").picker(Picker::Net("Any net")),
     Control::new(ArgDef::new("netclass", ArgKind::Text, ""), "Filter items by net class", "Filter Items").picker(Picker::NetClass("Any net class")),
     Control::new(ArgDef::new("layer", ArgKind::Text, ""), "Filter items by layer", "Filter Items").picker(Picker::Copper("Any layer")),
@@ -76,7 +78,11 @@ pub static TEARDROPS: Dialog = Dialog {
 
 fn check(values: &Values) -> Option<(&'static str, String)> {
     let specified = values.get("action").and_then(Value::as_str) == Some("specified");
-    (specified && values.get("track_to_track") == Some(&Value::Bool(true))).then(|| ("track_to_track", "Track-to-track teardrops take no specified values.".to_owned()))
+    let on = |name: &str| values.get(name) == Some(&Value::Bool(true));
+    if specified && on("track_to_track") {
+        return Some(("track_to_track", "Track-to-track teardrops take no specified values.".to_owned()));
+    }
+    (specified && on("t_junctions")).then(|| ("t_junctions", "T-junction teardrops take no specified values.".to_owned()))
 }
 
 fn shown(values: &Values, name: &str) -> bool {
@@ -94,6 +100,7 @@ fn load(s: &State, form: &mut Form) {
     form.toggle("pth_pads", targets.pth_pads);
     form.toggle("smd_pads", targets.smd_pads);
     form.toggle("track_to_track", targets.track_to_track);
+    form.toggle("t_junctions", targets.t_junction);
     form.toggle("round_pads_only", targets.round_shapes_only);
 }
 

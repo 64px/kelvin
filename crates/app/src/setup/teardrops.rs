@@ -15,6 +15,9 @@ const LENGTH_PERCENT: (f64, f64) = (20.0, 100.0);
 const WIDTH_PERCENT: (f64, f64) = (60.0, 100.0);
 const FILTER_PERCENT: (f64, f64) = (0.0, 100.0);
 
+const T_JUNCTION_HEADING: &str = "Properties for T-Junction Teardrops";
+const T_JUNCTION_LABEL: &str = "Add teardrops in the inside corners of T-junctions";
+
 const TARGETS: [(&str, &str, &str); 3] = [
     ("Default Properties for Round Shapes", "d", "Allow teardrop to span two track segments"),
     ("Default Properties for Rectangular Shapes", "w", "Allow teardrop to span track segments"),
@@ -34,6 +37,7 @@ pub struct Target {
 
 pub struct Draft {
     pub targets: Vec<Target>,
+    t_junction: bool,
 }
 
 fn draft(s: &mut State) -> &mut Draft {
@@ -47,6 +51,7 @@ impl Draft {
     pub(super) fn labels(&self) -> Vec<&str> {
         let mut labels = vec!["Best length (L)", "Maximum length (L)", "Best width (W)", "Maximum width (W)", "Prefer zone connection", "Track width limit", "Curved edges"];
         labels.extend(TARGETS.iter().flat_map(|entry| [entry.0, entry.2]));
+        labels.extend([T_JUNCTION_HEADING, T_JUNCTION_LABEL]);
         labels
     }
 
@@ -68,7 +73,7 @@ impl Draft {
                 }
             })
             .collect();
-        Draft { targets }
+        Draft { targets, t_junction: value["t_junction"]["enabled"].as_bool().unwrap_or(false) }
     }
 
     pub fn args(&self, units: EdaUnits) -> Result<Value, (String, String)> {
@@ -89,6 +94,7 @@ impl Draft {
             }
             out.insert((*name).to_owned(), entry);
         }
+        out.insert("t_junction".to_owned(), json!({ "enabled": self.t_junction }));
         Ok(Value::Object(out))
     }
 
@@ -119,7 +125,14 @@ impl Draft {
                 .child(check(two_tracks, target.allow_two_tracks, |t| t.allow_two_tracks = !t.allow_two_tracks))
                 .child(check("Curved edges", target.curved_edges, |t| t.curved_edges = !t.curved_edges))
         });
-        col().gap(24.0).children(sections)
+        let t_junction = col()
+            .gap(8.0)
+            .child(text(T_JUNCTION_HEADING).font(ty::MICRO).color(c.ink_muted))
+            .child(Checkbox::new(self.t_junction).label(T_JUNCTION_LABEL).on_toggle(|s: &mut State| {
+                let draft = draft(s);
+                draft.t_junction = !draft.t_junction;
+            }).build(k));
+        col().gap(24.0).children(sections).child(t_junction)
     }
 }
 
