@@ -216,7 +216,8 @@
     if (o.classes !== undefined) {
       const wanted = names(target, "classes", o.classes, REROUTE_HINT);
       const rows = [...k.find({ kind: "net", fields: ["net", "class"], limit: 1000000 })];
-      return { names: rows.filter((row) => wanted.includes(row.class)).map((row) => row.net), what: "classes" };
+      const held = (row) => String(row.class).split(",").some((name) => wanted.includes(name));
+      return { names: rows.filter(held).map((row) => row.net), what: "classes" };
     }
     if (o.box !== undefined) {
       if (!Array.isArray(o.box) || o.box.length !== 4 || !o.box.every((n) => typeof n === "number")) throw refuse(target, `box is ${shown(o.box)}; expected [x1, y1, x2, y2] in mm`, REROUTE_HINT);
@@ -358,11 +359,12 @@
     const parts = [...k.find({ kind: "part", fields: ["ref", "footprint", "x", "y", "angle", "side", "locked"], limit: 100000 })];
     const classes = k.rules().classes ?? [];
     const rows = [...k.find({ kind: "net", fields: ["net", "class"], limit: 100000 })];
-    const members = (name) => rows.filter((row) => row.class === name).map((row) => row.net.replace(/^\//, ""));
+    const members = (name) => rows.filter((row) => String(row.class).split(",").includes(name)).map((row) => row.net.replace(/^\//, ""));
     const zones = pourNets();
     const lines = [`board ${size} ${copper.length}L (${copper.join(",")}) opens=${k.board.opens({ limit: 0 }).total}`];
     lines.push(`parts: ${parts.map((part) => `${part.ref}(${String(part.footprint).split(":").pop().split("_").slice(0, 2).join("_").slice(0, 20)})@${round(part.x)},${round(part.y)}r${round(part.angle)}${part.side === "back" ? "B" : ""}${part.locked ? "*" : ""}`).join(" ")}`);
-    lines.push(`classes: ${classes.map((cls) => `${cls.name}(w=${round(cls.track_mm)},clr=${round(cls.clearance_mm)}${cls.name === "Default" || !members(cls.name).length ? "" : ":" + members(cls.name).join(",")})`).join(" ")}`);
+    const sizes = (cls) => [["w", cls.track_mm], ["clr", cls.clearance_mm]].filter(([, n]) => n != null).map(([key, n]) => `${key}=${round(n)}`).join(",");
+    lines.push(`classes: ${classes.map((cls) => `${cls.name}(${sizes(cls)}${cls.name === "Default" || !members(cls.name).length ? "" : ":" + members(cls.name).join(",")})`).join(" ")}`);
     if (zones.length) lines.push(`zones: ${zones.map((zone) => `${zone.net}[${zone.layers.join(",")}]`).join(" ")}`);
     return lines.join("\n");
   };
