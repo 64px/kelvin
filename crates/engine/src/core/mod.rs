@@ -105,8 +105,6 @@ mod pcb_fillet_tracks;
 pub mod ar_autoplacer;
 mod ar_matrix;
 mod pcb_autoplace;
-mod pcb_converge;
-mod pcb_layout;
 pub use pcb_autoplace::{AutoplaceJob, AutoplaceOutcome};
 pub use pcb_route_couple::share_of;
 #[cfg(test)]
@@ -416,8 +414,6 @@ mod pcb_select_point_tests;
 mod pcb_select_unconnected_tests;
 #[cfg(test)]
 mod pcb_corner_tests;
-#[cfg(test)]
-mod pcb_layout_tests;
 #[cfg(test)]
 mod pcb_range_tests;
 #[cfg(test)]

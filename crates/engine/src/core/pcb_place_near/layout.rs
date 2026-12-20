@@ -11,15 +11,15 @@ use crate::pcb::board_bbox::board_edges_bbox;
 use crate::pcb::footprint::Footprint;
 use crate::pcb::item_bbox::footprint_bbox;
 
-use super::args::{ArgDef, ArgKind, Args};
-use super::commands::{CommandDef, set_item_property};
-use super::commit::Commit;
-use super::design::DocId;
-use super::pcb_place_near::{self, Spot, Target};
-use super::pcb_route_pair::named_footprint;
-use super::CommandError;
+use crate::core::args::{ArgDef, ArgKind, Args};
+use crate::core::commands::{CommandDef, set_item_property};
+use crate::core::commit::Commit;
+use crate::core::design::DocId;
+use crate::core::pcb_place_near::{self, Spot, Target};
+use crate::core::pcb_route_pair::named_footprint;
+use crate::core::CommandError;
 
-pub(super) const PLACE_GROUP: CommandDef = CommandDef {
+pub(in crate::core) const PLACE_GROUP: CommandDef = CommandDef {
     name: "board.place_group",
     effects: &[],
     title: "Place a group of footprints",
@@ -46,7 +46,7 @@ pub(super) const PLACE_GROUP: CommandDef = CommandDef {
     run: place_group,
 };
 
-pub(super) const DECOUPLE: CommandDef = CommandDef {
+pub(in crate::core) const DECOUPLE: CommandDef = CommandDef {
     name: "board.decouple",
     effects: &[],
     title: "Place decoupling capacitors at a part's power pins",

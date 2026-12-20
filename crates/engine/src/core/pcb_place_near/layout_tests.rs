@@ -3,8 +3,8 @@ use serde_json::{Value, json};
 use crate::geom::V2;
 use crate::pcb::footprint::Footprint;
 
-use super::pcb_tests::{board, call};
-use super::Engine;
+use crate::core::pcb_tests::{board, call};
+use crate::core::Engine;
 
 const OUTLINE: &str = "(gr_rect (start 0 0) (end 40 30) (stroke (width 0.1) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \"dddddddd-0000-4000-8000-000000000090\"))";
 

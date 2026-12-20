@@ -8,17 +8,17 @@ use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
 use crate::pcb::item_bbox::footprint_bbox;
 
-use super::args::{ArgDef, ArgKind, Args};
-use super::commands::CommandDef;
-use super::commit::Commit;
-use super::design::DocId;
-use super::pcb_place_near;
-use super::pcb_route_pair::named_footprint;
-use super::CommandError;
+use crate::core::args::{ArgDef, ArgKind, Args};
+use crate::core::commands::CommandDef;
+use crate::core::commit::Commit;
+use crate::core::design::DocId;
+use crate::core::pcb_place_near;
+use crate::core::pcb_route_pair::named_footprint;
+use crate::core::CommandError;
 
 const ANCHORS: [&str; 5] = ["J", "P", "H", "MH", "FID"];
 
-pub(super) const OPEN_CHANNEL: CommandDef = CommandDef {
+pub(in crate::core) const OPEN_CHANNEL: CommandDef = CommandDef {
     name: "board.open_channel",
     effects: &[],
     title: "Nudge parts out of a routing channel",
