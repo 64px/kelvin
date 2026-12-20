@@ -280,3 +280,16 @@ fn the_state_folder_belongs_to_the_install_and_two_copies_with_different_cache_v
     assert_eq!(found.state, fixture.work.0, "the downloads, the locks and the markers live in the state folder of the install");
     let _ = std::fs::remove_dir_all(&fixture.directory);
 }
+
+#[test]
+fn agent_registrations_name_the_launcher_that_survives_updates_not_the_versioned_program() {
+    let parent = std::env::temp_dir().join(format!("kelvin-stable-cli-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&parent);
+    let install = target::fake_install(&parent, OLD);
+    let program = target::cli_program(&install.unit);
+    let expected = if cfg!(target_os = "macos") { program.clone() } else { layout::cli_launcher(&install.root) };
+    assert_eq!(stable_cli(&program), expected);
+    let loose = parent.join("loose").join("kelvin");
+    assert_eq!(stable_cli(&loose), loose, "a program outside an install keeps its own path");
+    let _ = std::fs::remove_dir_all(&parent);
+}

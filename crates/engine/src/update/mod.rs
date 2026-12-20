@@ -42,6 +42,13 @@ impl std::fmt::Display for Failure {
     }
 }
 
+pub fn stable_cli(program: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        return program.to_path_buf();
+    }
+    target::detect(program).map_or_else(|_| program.to_path_buf(), |install| kelvin_launcher::layout::cli_launcher(&install.root))
+}
+
 pub(crate) fn release_reply(url: &str) -> Result<(u16, Vec<u8>), String> {
     fetch::api_reply(url)
 }

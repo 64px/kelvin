@@ -908,7 +908,7 @@ fn setup(argv: &[String], out: Out) -> i32 {
         }
         return 0;
     }
-    let exe = std::env::current_exe().map(|path| path.to_string_lossy().into_owned()).unwrap_or_else(|_| "kelvin".to_owned());
+    let exe = std::env::current_exe().map(|path| kelvin_engine::update::stable_cli(&path).to_string_lossy().into_owned()).unwrap_or_else(|_| "kelvin".to_owned());
     match argv {
         [flag] if flag == "--print" => {
             match out.format {

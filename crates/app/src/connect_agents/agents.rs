@@ -46,7 +46,7 @@ impl Agents {
     }
 
     pub fn of_this_computer() -> Agents {
-        let exe = agentbar::Home::of_this_computer().kelvin.map(|path| path.to_string_lossy().into_owned());
+        let exe = agentbar::Home::of_this_computer().kelvin.map(|path| kelvin_engine::update::stable_cli(&path).to_string_lossy().into_owned());
         Machine::here().map_or_else(Agents::default, |machine| Agents::of(machine, exe))
     }
 

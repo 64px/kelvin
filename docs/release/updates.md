@@ -45,6 +45,8 @@ The launcher removes `window` and `forwarded` before every watched start. Then i
 
 The command line launcher walks the same list: it takes the presence lock of the newest known-good version, and when it cannot (or cannot start that version) it tries the next one. The command line program takes its own presence lock too, so a cleanup cannot remove a version while any program of it runs, whichever way it was started. One exception: `kelvin update` takes no presence lock (on macOS its install step asks whether another copy holds the lock beside the bundle, and the `--swap` helper needs that lock exclusively). On Linux a cleanup by another copy can therefore retire the folder that a running `kelvin update` was started from, when two newer confirmed versions exist; the update finishes from memory and no user file is touched. On Windows the rename fails while the program runs, and the folder is kept.
 
+Agent registrations name the command line launcher, not the program of one version: `kelvin ax setup --install` and **Connect agents** write `kelvin-cli` (Windows: `kelvin-cli.exe`) from the install folder when they run from an installed package, so a client keeps working after a cleanup retires that version's folder. On macOS the program inside the bundle keeps its path across updates and is written as it is.
+
 The launcher itself is not replaced by an update. It changes only when it must, and then by hand (the release notes say so); its protocol (`state/` markers and two environment variables) stays compatible.
 
 ## How an update is installed on Windows and Linux
