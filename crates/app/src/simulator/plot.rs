@@ -5,7 +5,7 @@ use rune::{Color, El, LineCap, Shape, canvas, el, row, text};
 use super::{Run, Trace};
 use crate::theme::{Colors, radius, space, text as ty};
 
-const SPLIT_GAP: f32 = 26.0;
+const SPLIT_GAP: f32 = 34.0;
 pub(super) const SPLIT_RIGHT: f32 = 16.0;
 const TICKS: usize = 6;
 const DASH: [f32; 2] = [3.0, 4.0];

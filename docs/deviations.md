@@ -1521,3 +1521,18 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `a_show_to_the_window_frames_the_part_draws_its_marks_and_leaves_the_design_untouched`, `escape_and_an_empty_marks_call_clear_the_overlay_and_the_next_show_replaces_it` and `a_show_to_a_sub_sheet_switches_the_sheet_and_draws_marks_there` (`crates/app/src/shell/attach/show_tests.rs`); `a_window_show_frames_exactly_what_the_same_picture_frames_and_makes_no_picture`, `a_window_show_names_the_marks_that_fall_outside_the_framed_view` and `a_window_show_outside_an_attached_session_and_with_picture_arguments_is_refused` (`crates/ax/src/ax/picture/view_tests.rs`).
 - Outputs: no `.kicad_pcb`, `.kicad_sch` or `.kicad_pro` is written or changed; a show leaves the revision, the undo history and the unsaved list as they were.
 - Decided: owner, 2026-12-19 (the lane's brief).
+
+## Lane 022-spice-polish (0.2.2)
+
+### Simulator plot: envelope decimation, split panes and fix buttons on the failure card
+
+- Lane: 022-spice-polish
+- Reason class: Kelvin feature (the owner approved the 0.2.2 plan on 2026-12-20); the decimation also fixes a loss of data in the picture
+- KiCad source: `common/plotting/mathplot.cpp` (`mpFXYVector::Plot` draws every point on the one plot; there is no split view); `eeschema/sim/sim_plot_tab.cpp`; `eeschema/sim/simulator_frame.cpp` (a failure is text in the console).
+- KiCad does: draws all points of a trace on one plot with up to three y axes, and reports a failed run as text.
+- Kelvin does: `envelope` (`crates/app/src/simulator/plot.rs`) draws at most four vertices for each pixel column of a trace (first, minimum, maximum, last, in path order), where the earlier stride code kept every n-th point and could drop a one-sample spike; the new `Split panes` pill draws one pane for each unit (voltage, current, power) with the shared x axis, cursors and zoom; the failure card (`crates/app/src/simulator/failure.rs`, `failure_fix.rs`) offers `Choose model`, `Show symbol` and `Add ground`.
+- Why: a 1 ns switching spike has to show at any zoom level, and the three units crowd one pane.
+- Cost: none outside the picture. The PNG export uses the same envelope.
+- Test: `a_one_sample_spike_in_fifty_thousand_points_survives_the_decimation_and_reaches_the_plot`, `split_panes_stack_one_unit_each_and_draw_every_cursor_in_each_pane_at_the_same_x` (`crates/app/src/simulator/plot.rs`); `a_singular_matrix_in_a_netlist_without_node_zero_is_a_missing_ground_and_with_it_is_not`, `a_missing_model_names_the_element_of_the_netlist_that_uses_it` (`failure.rs`); `the_fix_buttons_of_a_failure_card_show_the_symbol_open_its_model_and_ground_the_circuit` (`crates/app/src/shell/simulator_tests.rs`).
+- Outputs: the traces, the CSV, the measurements and the workbook keep KiCad's values; `Add ground` is the only action that edits the schematic (one undo step); it places `power:GND` on pin 2 of the first `V` symbol.
+- Decided: owner, 2026-12-20 (the plan).
