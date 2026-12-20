@@ -124,8 +124,8 @@ pub fn parse_component(bytes: &[u8], number: &PartNumber) -> Result<Component, P
     let head = &result["dataStr"]["head"];
     let params = string_map(&head["c_para"]);
     let subparts: Vec<Sheet> =
-        result["subparts"].as_array().into_iter().flatten().filter_map(|subpart| sheet_of(&subpart["dataStr"])).filter(has_pins).collect();
-    let units = if subparts.is_empty() { sheet_of(&result["dataStr"]).filter(has_pins).into_iter().collect() } else { subparts };
+        result["subparts"].as_array().into_iter().flatten().filter_map(|subpart| symbol_sheet_of(&subpart["dataStr"])).filter(has_pins).collect();
+    let units = if subparts.is_empty() { symbol_sheet_of(&result["dataStr"]).filter(has_pins).into_iter().collect() } else { subparts };
     if units.is_empty() {
         return Err(missing("symbol with pins"));
     }
@@ -160,6 +160,25 @@ fn sheet_of(data: &Value) -> Option<Sheet> {
     let origin = V2D::new(number_of(&data["head"]["x"])?, number_of(&data["head"]["y"])?);
     let shapes = data["shape"].as_array()?.iter().filter_map(Value::as_str).map(str::to_string).collect();
     Some(Sheet { origin, shapes })
+}
+
+fn symbol_sheet_of(data: &Value) -> Option<Sheet> {
+    let sheet = sheet_of(data)?;
+    Some(Sheet { shapes: sheet.shapes.iter().map(|shape| with_displayed_pin_number(shape)).collect(), ..sheet })
+}
+
+fn with_displayed_pin_number(shape: &str) -> String {
+    let sections: Vec<&str> = shape.split("^^").collect();
+    let displayed = sections.get(4).and_then(|number| number.split('~').nth(4)).map(str::trim).filter(|number| !number.is_empty());
+    let mut main: Vec<&str> = sections[0].split('~').collect();
+    match displayed {
+        Some(displayed) if shape.starts_with("P~") && main.len() > 3 => {
+            main[3] = displayed;
+            let main = main.join("~");
+            std::iter::once(main.as_str()).chain(sections[1..].iter().copied()).collect::<Vec<_>>().join("^^")
+        }
+        _ => shape.to_string(),
+    }
 }
 
 fn string_map(value: &Value) -> BTreeMap<String, String> {
