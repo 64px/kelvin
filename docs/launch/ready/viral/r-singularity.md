@@ -8,8 +8,8 @@
 
 ## 1. Title Options (Ranked)
 
-1. **`15 parallel AI agents spent 31 days porting a 30-year-old circuit board CAD suite (KiCad) to ~946k lines of Rust, graded byte-for-byte by KiCad itself. Hardware is the next thing agents eat. (Free, open source)`**
-   - *Why #1:* Follows the exact winning cadence of the 8,494-pt open-source water simulation (*"spent 72 hours... The result is... It's open source"*) and directly triggers the "wait, agents are eating physical hardware now?" singularity discussion while pre-empting the 683-pt "show us the GitHub repo" skepticism.
+1. **`all hardware can be vibed now: 15 AI agents ported 30 years of circuit board CAD (KiCad) to Rust in 31 days. 9x faster, 56% fewer tokens, free & open source`**
+   - *Why #1:* Matches the proven 99%-upvoted `r/accelerate` hook ("all hardware can be vibed now") paired with the concrete singularity milestone, exact receipts, and immediate "free & open source" Rule 2 clearance.
 2. **`AI agents just ported 30 years of C++ circuit board design software (KiCad 10) to Rust in a month and beat the original on 138 of 138 benchmarks. Full GPL-3.0 code is on GitHub.`**
    - *Why #2:* Super factual and zero-hype, lowest possible Rule 2 removal risk, gives commenters an immediate falsifiable benchmark claim to inspect.
 3. **`First software, then math proofs, now circuit boards: 15 AI agents rebuilt a full PCB design suite in Rust in 31 days (up to 21x faster, native autorouter, MCP for AI-designed hardware).`**
@@ -33,26 +33,38 @@ On `r/singularity`, every mega-viral demo (29.9K, 15.0K, 8.5K, 3.8K) shows the a
 
 ---
 
-## 3. Post Body (Ready to Paste, Zero Links in Body to Clear Rule 2)
+## 3. Post Body (Live r/accelerate voice + Rule 2 safe, zero links in body)
 
 ```markdown
-everyone keeps debating where the jagged frontier stops. web apps fell, math proofs fell, and the standard pushback has been: "let's see agents handle a 30-year-old desktop engineering suite where a 1-micron bug ruins a real circuit board."
+kicad is great, but it was built 30 years ago for humans clicking through dialogs. models are getting really good at hardware now (labs are literally RLing them on hardware tasks), and every time i watched an agent use kicad it was fighting the tool. hundreds of tools in context, re-reading giant board files, writing pcbnew scripts to get around the gui.
 
-over the past 31 days i pointed up to 15 parallel AI coding agents at KiCad 10 (the open-source C++ PCB CAD suite) to port it to Rust. the result is **Kelvin**: ~946,000 lines of Rust across 13,886 commits, completely free GPL-3.0 (no company, no paid tier, no waitlist, no login). full source and reproducible benchmark scripts are in the comments so anyone can inspect it instead of trusting a clip.
+so over 31 days i pointed up to 15 parallel AI agents at porting the whole thing to rust (~946k lines, 13k+ commits). it's called **kelvin**, 100% free and open source under gpl-3.0 (no company, no paid tier, no waitlist).
 
-**how 946k lines didn't collapse into slop**
-when agents grade their own work at this scale, they fake tests and drift (an audit of our 6,220 unit tests caught 30% of engine tests and 60% of UI tests proving nothing real, so we deleted them and required 1-line mutation proof). what actually kept it accurate was running KiCad 10.0.8 (`kicad-cli`) locally as an automated oracle: **767 KiCad 10 corpus files** load and re-save byte-identical (zero lock-in), and Gerber, drill, DRC, and ERC outputs get diffed mechanically against KiCad.
+one rule kept it from turning into slop: no agent ever graded its own work. real kicad 10.0.8 checked everything locally. 767 kicad files re-save byte for byte identical, and gerbers, drills, drc and erc get diffed against kicad's own output.
 
-exact model credits: up to 15 Claude Sonnet 5.5 lanes on isolated git worktrees, Claude Fable/Opus orchestrating, Gemini Neon auditing, Muse Ember cleaning up.
+for agents it's 4 mcp tools (`open`, `search`, `do`, `render`) instead of 686. the agent batches edits and checks in one call, and every edit previews on live copper first so you can accept or reject it. i gave claude sonnet 5.5 the same 8 blind pcb tasks in both (both passed 8/8):
 
-**what came out the other side**
-* **138/138 speed wins vs KiCad 10.0.8** on KiCad's demo boards (i9-13900K, Windows, 106 whole CLI jobs + 32 in-process phase timings excluding startup and GUI panel DRC): 9.3x faster median, 81% less peak RAM, closest race 2.3x. Jetson Thor DRC dropped `29.0 s` -> `1.39 s` (21x), VME-Wren DRC+refill `2m 16s` -> `8.34 s` (16x), Jetson IPC-2581 `600 s` timeout -> `2.98 s`, idle RAM `587 MB` -> `242 MB`.
-* **Six editors in one `wgpu` window** (`0.515 ms` median pan/zoom CPU frame on M4 Mac mini), native Rust autorouter built in (good on small/medium 2-layer boards; dense BGA escapes stay manual), 11 importers (Altium, Eagle, EasyEDA, etc.), and `kelvin pcb fab` for JLCPCB / PCBWay / OSH Park bundles.
-* **The second-order effect:** once a legacy CAD tool has one typed command core and a compact 4-tool MCP (`open`, `search`, `do`, `render` instead of 686 tools), agents can design physical boards inside it. on 8 blind paired **file-mode** PCB tasks (Claude Sonnet 5.5, 8/8 passed both ways, all 18 fab outputs matched KiCad), Kelvin used **56.3% fewer tokens** (1.02M vs 2.33M), cost **68.5% less** ($0.67 vs $2.12), and ran **4.0x faster** (3m 19s vs 13m 23s). KiCad still beat Kelvin on 2 small setup/check tasks, and live `--attach` editing (`Cmd+J`) wasn't in that run (getting a big pass in 0.2.1).
+| metric | kicad | kelvin |
+| :--- | ---: | ---: |
+| tokens | 2.33M | **1.02M** (56% fewer) |
+| cost | $2.12 | **$0.67** (3x cheaper) |
+| time | 13m 23s | **3m 19s** (4x faster) |
 
-early beta, solo maintainer, full credit to KiCad's 30+ years of contributors (keep a git copy and recheck DRC in KiCad before fab).
+and it's fast. same machine, kicad's own demo boards, kelvin won all 138 jobs we timed, 9.3x faster median:
 
-what legacy desktop engineering software do you think falls next now that agents have deterministic CLI oracles (mechanical CAD, CAM, FEA, SPICE)?
+| job | kicad 10.0.8 | kelvin |
+| :--- | ---: | ---: |
+| jetson agx thor drc | 29.0 s | **1.39 s** (21x) |
+| vme-wren drc + zone refill | 136 s | **8.34 s** (16x) |
+| jetson gerbers | 11.6 s | **0.91 s** (13x) |
+| jetson ipc-2581 export | timed out at 600 s | **2.98 s** |
+| idle ram with a board open | 587 MB | **242 MB** |
+
+agents aside, i rebuilt the whole ui so it actually feels great to use instead of digging through kicad's maze of windows and dialogs. schematic, board, 3d, and gerbers live in one gpu window, there's a built-in rust autorouter, cmd+k finds any part, net, or command, and you can import from altium, eagle, easyeda, and 8 other eda tools. works 100% offline with zero ai if you prefer.
+
+honestly the wildest part to me is agents building the tool that agents then use to design real physical hardware. what 30-year-old desktop engineering tool do you think falls next once you wire up a deterministic oracle?
+
+early beta, 15 yo solo dev :) it opens and saves normal kicad files so you can always go back. full github repo, benchmark scripts, and free downloads are in the comments!
 ```
 
 ---

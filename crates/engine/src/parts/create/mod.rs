@@ -246,7 +246,7 @@ pub(crate) fn linked_symbol(
     match_pads(&numbers, footprint)?;
     let fields = SymbolFields {
         number: "", mpn: "", manufacturer: "", package: &footprint.fpid.item, description,
-        datasheet: "", category: "", footprint: &format!("{}:{}", footprint.fpid.library, footprint.fpid.item),
+        datasheet: "", category: "", class: "", footprint: &format!("{}:{}", footprint.fpid.library, footprint.fpid.item),
     };
     draw_symbol(library, name, reference, &format!("{name} {description}"), &pins, name.to_string(), &[], &fields)
 }
@@ -280,6 +280,7 @@ pub fn plan_part(library: &PartLibrary, spec: &PartSpec, replace: bool) -> Resul
             description: &spec.description,
             datasheet: &spec.datasheet,
             category: "",
+            class: "",
             footprint: &footprint_id,
         },
     )?;

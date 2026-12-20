@@ -27,6 +27,12 @@ mod sizing;
 
 pub(super) use guard::Guard;
 
+pub(super) fn rule_constrained_nets(design: &Design, project: Option<&crate::project::Project>, board: &Board) -> BTreeSet<i32> {
+    let inputs = RouterInputs::of(design, project, None, None);
+    let classes = NetSettings::load(inputs.project_file(), &board.legacy);
+    rules::read(board, &inputs, &classes).into_keys().collect()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Ord, PartialOrd)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum NetRole {

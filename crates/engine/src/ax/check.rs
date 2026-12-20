@@ -145,7 +145,8 @@ pub struct Report {
     pub library_checks: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unread: Option<String>,
-    pub took_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub took_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_from: Option<usize>,
     pub rules: Vec<RuleGroup>,
@@ -157,7 +158,7 @@ pub struct Report {
 
 impl Report {
     pub(super) fn of_nothing(check: Checked) -> Report {
-        Report { check, scope: String::new(), coverage: None, revision: 0, errors: 0, warnings: 0, rules_changed: Vec::new(), rule_diff: None, project: None, not_checked: None, library_checks: None, unread: None, took_ms: 0, next_from: None, rules: Vec::new(), spots: Vec::new(), next: Vec::new() }
+        Report { check, scope: String::new(), coverage: None, revision: 0, errors: 0, warnings: 0, rules_changed: Vec::new(), rule_diff: None, project: None, not_checked: None, library_checks: None, unread: None, took_ms: Some(0), next_from: None, rules: Vec::new(), spots: Vec::new(), next: Vec::new() }
     }
 }
 
@@ -521,7 +522,7 @@ impl CheckJob {
                         report.scope = scope;
                         report.revision = revision;
                         report.unread = Some(refused.to_string());
-                        report.took_ms = started.elapsed().as_millis() as u64;
+                        report.took_ms = Some(started.elapsed().as_millis() as u64);
                         return (report, None);
                     }
                 };
@@ -534,7 +535,7 @@ impl CheckJob {
                     report.scope = scope;
                     report.revision = revision;
                     report.unread = Some(refused.clone());
-                    report.took_ms = started.elapsed().as_millis() as u64;
+                    report.took_ms = Some(started.elapsed().as_millis() as u64);
                     return (report, None);
                 }
                 let found = scene.global.iter().chain(&scene.local).filter(|f| region.keeps(f.position, &f.uuids)).cloned().collect();
@@ -550,7 +551,7 @@ impl CheckJob {
             report.scope = scope;
             report.revision = revision;
             report.unread = Some("the check was stopped before it finished".to_owned());
-            report.took_ms = started.elapsed().as_millis() as u64;
+            report.took_ms = Some(started.elapsed().as_millis() as u64);
             return (report, None);
         }
         let mut report = report(check, scope, revision, found, &capped, per_rule, from.map(|from| (from, per_rule)), &names, &handles, identity.is_some(), started);
@@ -833,7 +834,7 @@ fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, c
         let span = CAPPED_SPAN_MM;
         next.push(Hint::new("check", "KiCad stops a rule at 199 (499 for clearance and unconnected items); a box check counts past the limit, here around the first capped violation").arg("box", json!([x - span, y - span, x + span, y + span])));
     }
-    Report { check, scope, coverage: None, revision, errors, warnings, rules_changed: Vec::new(), rule_diff: None, project: None, not_checked: None, library_checks: None, unread: None, took_ms: started.elapsed().as_millis() as u64, next_from, rules, spots, next }
+    Report { check, scope, coverage: None, revision, errors, warnings, rules_changed: Vec::new(), rule_diff: None, project: None, not_checked: None, library_checks: None, unread: None, took_ms: Some(started.elapsed().as_millis() as u64), next_from, rules, spots, next }
 }
 
 fn about_libraries(code: &str) -> bool {

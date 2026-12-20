@@ -9,12 +9,12 @@ use super::super::board::Board;
 use super::super::board_connected_item::ItemRef;
 use super::super::connectivity::ConnectivityData;
 use super::super::drc::cache::max_clearance_value;
-use super::super::drc::engine::DrcEngine;
+use super::super::drc::engine::{DrcEngine, RulesError};
 use super::super::drc::geometry::zone_outline_poly_set;
 use super::super::layer::{PcbLayerId, B_CU, F_CU, F_MASK};
 use super::super::track::BoardTrack;
 use super::super::zone::Zone;
-use super::super::zone_fill::{expr_board, FillRules};
+use super::super::zone_fill::{expr_board, validate_rules, FillRules};
 use super::{mask_uuid_for, rebuild};
 
 #[derive(Debug, Clone, Default)]
@@ -48,7 +48,7 @@ fn track_uuid(board: &Board, index: u32) -> Kiid {
 pub fn teardrop_anchors(board: &Board, connectivity: &ConnectivityData) -> BTreeMap<Kiid, ZoneAnchors> {
     let mut anchors = BTreeMap::new();
     for (index, zone) in board.zones.iter().enumerate() {
-        if !zone.is_teardrop_area() || !zone.is_on_copper_layer() {
+        if !zone.is_teardrop_area() || !zone.is_on_copper_layer() || zone.t_junction {
             continue;
         }
         let item = ItemRef::Zone(index as u32);
@@ -100,15 +100,27 @@ pub fn track_links(board: &Board, connectivity: &ConnectivityData) -> BTreeMap<K
     links
 }
 
-pub fn update_teardrops_after_edit(board: &mut Board, rules: &FillRules, anchors: &BTreeMap<Kiid, ZoneAnchors>, mut edit: TeardropEdit) {
+pub fn update_teardrops_after_edit(
+    board: &mut Board,
+    rules: &FillRules,
+    anchors: &BTreeMap<Kiid, ZoneAnchors>,
+    mut edit: TeardropEdit,
+    other_ids: &BTreeSet<Kiid>,
+) -> Result<(), RulesError> {
+    validate_rules(board, rules)?;
     if board.legacy_teardrops {
-        return;
+        return Ok(());
     }
-    remove_teardrops(board, rules, anchors, &mut edit);
-    if edit.pads_and_vias.is_empty() && edit.tracks.is_empty() {
-        return;
+    let t_junctions = rules.design.teardrop_t_junction.enabled;
+    board.zones.retain(|zone| !zone.t_junction);
+    if !edit.copper.is_empty() || !edit.pads_and_vias.is_empty() || !edit.tracks.is_empty() {
+        remove_teardrops(board, rules, anchors, &mut edit);
     }
-    let _ = rebuild(board, rules, Some(&edit));
+    if edit.pads_and_vias.is_empty() && edit.tracks.is_empty() && !t_junctions {
+        return Ok(());
+    }
+    let _ = rebuild(board, rules, Some(&edit), t_junctions.then_some(other_ids));
+    Ok(())
 }
 
 fn max_clearance(board: &mut Board, rules: &FillRules) -> i32 {

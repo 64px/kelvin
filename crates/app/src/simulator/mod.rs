@@ -6,7 +6,8 @@ mod analysis;
 mod complete;
 mod analysis_view;
 mod export;
-mod failure;
+pub(crate) mod failure;
+mod failure_fix;
 pub mod format;
 mod image;
 pub(crate) mod job;
@@ -71,6 +72,7 @@ pub enum Panel {
     Legend,
     Dotted,
     Dark,
+    Split,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -291,7 +293,9 @@ pub struct Simulator {
 impl Simulator {
     pub fn shown_look(&self) -> Look {
         let mut margins = self.look.margins;
-        if self.run.as_ref().is_some_and(|run| run.traces.iter().any(|trace| trace.axis == 2)) {
+        if self.run.as_ref().is_some_and(|run| plot::split_active(run, self.look)) {
+            margins.right = plot::SPLIT_RIGHT;
+        } else if self.run.as_ref().is_some_and(|run| run.traces.iter().any(|trace| trace.axis == 2)) {
             margins.right = margins.right.max(plot::THIRD_AXIS_MARGIN);
         }
         Look { legend: if self.expanded { self.look.legend } else { self.look.docked }, margins, ..self.look }
@@ -403,6 +407,7 @@ impl State {
             Panel::Legend => simulator.look.docked = !simulator.look.docked,
             Panel::Dotted => simulator.look.dotted = !simulator.look.dotted,
             Panel::Dark => simulator.look.dark = !simulator.look.dark,
+            Panel::Split => simulator.look.split = !simulator.look.split,
         }
     }
 

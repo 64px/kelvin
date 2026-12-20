@@ -15,7 +15,7 @@ use super::State;
 pub(in crate::shell) struct Run {
     pub(super) job: Arc<BackgroundJob>,
     pub(super) progress: Arc<ProgressReporter>,
-    result: Receiver<Option<(Board, Vec<Kiid>)>>,
+    result: Receiver<Result<Option<(Board, Vec<Kiid>)>, String>>,
     of: Stamp,
     started: Instant,
 }
@@ -83,10 +83,17 @@ impl State {
         let filled = match run.result.try_recv() {
             Ok(filled) => filled,
             Err(TryRecvError::Empty) => return false,
-            Err(TryRecvError::Disconnected) => None,
+            Err(TryRecvError::Disconnected) => Ok(None),
         };
         let Some(run) = self.checks.fill.take() else { return false };
         self.background_jobs.remove(&run.job);
+        let filled = match filled {
+            Ok(filled) => filled,
+            Err(error) => {
+                self.say(super::feedback::Kind::Refusal { near: None }, "Fill all zones", &error);
+                return true;
+            }
+        };
         match filled {
             Some(filled) => self.keep_filled_zones(filled, &run.of, run.started.elapsed().as_secs_f64(), true),
             None if run.progress.is_cancelled() => self.say(super::feedback::Kind::Info, "Fill all zones", "Canceled. The zones keep their fills."),

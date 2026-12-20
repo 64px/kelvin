@@ -204,7 +204,7 @@ fn drc_refill_and_background_fill_use_the_unsaved_project_settings() {
     engine.apply_batch(&[wider_clearance()]).unwrap();
     let progress = ProgressReporter::watching(|| false);
     let (checked, _) = DrcInput::new(&engine).unwrap().refill_zones(&progress).unwrap();
-    let (background, _) = engine.zone_fill_input().unwrap().run(&progress).unwrap();
+    let (background, _) = engine.zone_fill_input().unwrap().run(&progress).unwrap().unwrap();
     for board in [checked, background] {
         assert!(!board.zones[0].hit_test_filled_area(F_CU, V2 { x: mm_to_iu(112.0), y: mm_to_iu(110.0) }, 0));
     }

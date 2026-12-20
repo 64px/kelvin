@@ -515,7 +515,6 @@ pub(super) fn lock_item(commit: &mut Commit, id: Kiid, lock: bool) -> Result<(),
 }
 
 fn lock_item_with(commit: &mut Commit, id: Kiid, lock: bool, unlock_children: bool) -> Result<(), CommandError> {
-    commit.skip_teardrops();
     let design = commit.design();
     let board = design.pcb();
     let owner_id = owner(design, id)?;

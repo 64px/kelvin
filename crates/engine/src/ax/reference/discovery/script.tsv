@@ -35,6 +35,7 @@ kelvin.tryLabels	avoid overlapping silkscreen captions with pads|compare silkscr
 kelvin.tryCopper	try alternative track and via routes and keep the first that passes DRC
 kelvin.attempt	run edits and roll them back if they fail or return false|try a change and keep it only when valid
 kelvin.checkpoint	bookmark a script state for later rollback|mark a named point in the script run to compare with or undo back to
+kelvin.intent	read or update the project intent file with power rails critical nets locked parts and fab target|remember project notes for the next agent session
 kelvin.changes	what differs from the saved files or a checkpoint|unsaved items added removed and modified
 kelvin.query	run one engine query by its name with arguments
 kelvin.commands	which engine commands and queries exist matching a word|discover available operations

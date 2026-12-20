@@ -317,7 +317,7 @@ impl Page {
         if self.loaded.as_ref() == Some(&args) {
             return Ok(None);
         }
-        if let (Body::Constraints(_) | Body::MaskPaste(_) | Body::Formatting(_) | Body::Defaults(_) | Body::SchFormatting(_) | Body::SchAnnotation(_), Some(Value::Object(loaded)), Value::Object(fields)) = (&self.body, &self.loaded, &mut args) {
+        if let (Body::Teardrops(_) | Body::Constraints(_) | Body::MaskPaste(_) | Body::Formatting(_) | Body::Defaults(_) | Body::SchFormatting(_) | Body::SchAnnotation(_), Some(Value::Object(loaded)), Value::Object(fields)) = (&self.body, &self.loaded, &mut args) {
             fields.retain(|key, value| loaded.get(key) != Some(value));
         }
         Ok(Some(Call { command: self.command.to_owned(), args }))
@@ -446,10 +446,11 @@ impl State {
         match engine.apply(Transaction { label: label.clone(), author: Author::Human, calls }) {
             Ok(applied) => {
                 self.setup = None;
-                let sections = applied.diff.modified.len();
+                pages.dedup();
+                let sections = pages.len();
                 let noun = if sections == 1 { "section" } else { "sections" };
                 self.say(crate::shell::feedback::Kind::HiddenEdit { undo: true }, label, format!("{sections} settings {noun} changed."));
-                self.refresh(crate::shell::BoardChange::None);
+                self.refresh_after(&applied.diff);
                 self.refresh_net_colors();
             }
             Err(error) => {

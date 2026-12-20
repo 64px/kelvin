@@ -205,6 +205,9 @@ fn drc_rows(engine: &Engine, snapshot: &Snapshot, refill: bool) -> Result<(Value
     let reporter = engine.interrupt().unwrap_or_else(|| std::sync::Arc::new(ProgressReporter::new(0)));
     if refill {
         let report = input.refill_zones_reporting(&reporter).ok_or_else(|| "zone refill was cancelled".to_string())?;
+        if let Some(error) = &report.rules_error {
+            return Err(format!("zone refill refused, the custom rules do not compile: {error}"));
+        }
         if let Some(id) = report.refused.first() {
             return Err(format!("zone refill refused {} zone(s), starting with {id}", report.refused.len()));
         }

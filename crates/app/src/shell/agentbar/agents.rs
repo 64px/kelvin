@@ -119,6 +119,11 @@ pub struct Launch {
     pub env: Vec<(String, String)>,
     pub stdin: String,
     pub files: Vec<(PathBuf, String)>,
+    pub keep: Option<std::time::Duration>,
+}
+
+pub fn user_line(prompt: &str) -> String {
+    format!("{}\n", json!({ "type": "user", "message": { "role": "user", "content": prompt } }))
 }
 
 pub fn detect(dirs: &[PathBuf]) -> Vec<Agent> {
@@ -254,7 +259,7 @@ impl Agent {
             }
             Like::Droid => return None,
         };
-        Some(Launch { program: self.program.clone(), args, env, stdin: prompt.to_owned(), files: Vec::new() })
+        Some(Launch { program: self.program.clone(), args, env, stdin: prompt.to_owned(), files: Vec::new(), keep: None })
     }
 
     pub fn launch(&self, ask: &Ask, vars: Vec<(String, String)>) -> Launch {
@@ -275,7 +280,8 @@ impl Agent {
         let mut stdin = ask.prompt.to_owned();
         let args = match self.like {
             Like::Claude => {
-                let mut args = words(&["-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "user", "--mcp-config", &mcp_config, "--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__kelvin", "--append-system-prompt", BRIEF]);
+                stdin = user_line(ask.prompt);
+                let mut args = words(&["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--setting-sources", "user", "--mcp-config", &mcp_config, "--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__kelvin", "--append-system-prompt", BRIEF]);
                 if let Some(session) = session {
                     args.extend(words(&["--resume", session]));
                 }
@@ -311,6 +317,6 @@ impl Agent {
                 args
             }
         };
-        Launch { program: self.program.clone(), args, env, stdin, files }
+        Launch { program: self.program.clone(), args, env, stdin, files, keep: (self.like == Like::Claude).then_some(super::run::WARM_FOR) }
     }
 }

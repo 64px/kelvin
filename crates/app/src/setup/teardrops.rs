@@ -9,11 +9,13 @@ use serde_json::{Map, Value, json};
 use super::fields::{INPUT_W, Length, Number, unit_input, labelled, number, required, units_label};
 use super::{Body, Fault, body_mut};
 use crate::shell::State;
-use crate::theme::text as ty;
+use crate::theme::{step, text as ty};
 
 const LENGTH_PERCENT: (f64, f64) = (20.0, 100.0);
 const WIDTH_PERCENT: (f64, f64) = (60.0, 100.0);
 const FILTER_PERCENT: (f64, f64) = (0.0, 100.0);
+
+const T_JUNCTION_LABEL: &str = "Add teardrops at T-junctions across the board";
 
 const TARGETS: [(&str, &str, &str); 3] = [
     ("Default Properties for Round Shapes", "d", "Allow teardrop to span two track segments"),
@@ -34,6 +36,7 @@ pub struct Target {
 
 pub struct Draft {
     pub targets: Vec<Target>,
+    t_junction: bool,
 }
 
 fn draft(s: &mut State) -> &mut Draft {
@@ -47,6 +50,7 @@ impl Draft {
     pub(super) fn labels(&self) -> Vec<&str> {
         let mut labels = vec!["Best length (L)", "Maximum length (L)", "Best width (W)", "Maximum width (W)", "Prefer zone connection", "Track width limit", "Curved edges"];
         labels.extend(TARGETS.iter().flat_map(|entry| [entry.0, entry.2]));
+        labels.push(T_JUNCTION_LABEL);
         labels
     }
 
@@ -68,7 +72,7 @@ impl Draft {
                 }
             })
             .collect();
-        Draft { targets }
+        Draft { targets, t_junction: value["t_junction"]["enabled"].as_bool().unwrap_or(false) }
     }
 
     pub fn args(&self, units: EdaUnits) -> Result<Value, (String, String)> {
@@ -89,6 +93,7 @@ impl Draft {
             }
             out.insert((*name).to_owned(), entry);
         }
+        out.insert("t_junction".to_owned(), json!({ "enabled": self.t_junction }));
         Ok(Value::Object(out))
     }
 
@@ -106,7 +111,7 @@ impl Draft {
                 Checkbox::new(on).label(label).on_toggle(move |s: &mut State| flip(&mut draft(s).targets[i])).build(k)
             };
             col()
-                .gap(8.0)
+                .gap(step::S2)
                 .child(text(heading).font(ty::MICRO).color(c.ink_muted))
                 .child(labelled(c, "Best length (L):", number("length_ratio", &target.best_length.edit, "%", |t| &mut t.best_length.edit), Some(percent.as_str())))
                 .child(labelled(c, "Maximum length (L):", number("max_length", &target.max_length.edit, unit, |t| &mut t.max_length.edit), None))
@@ -119,7 +124,16 @@ impl Draft {
                 .child(check(two_tracks, target.allow_two_tracks, |t| t.allow_two_tracks = !t.allow_two_tracks))
                 .child(check("Curved edges", target.curved_edges, |t| t.curved_edges = !t.curved_edges))
         });
-        col().gap(24.0).children(sections)
+        let t_junction = Checkbox::new(self.t_junction)
+            .label(T_JUNCTION_LABEL)
+            .description("KiCad 10 removes these teardrops when it refills zones.")
+            .on_toggle(|s: &mut State| {
+                let draft = draft(s);
+                draft.t_junction = !draft.t_junction;
+            })
+            .build(k)
+            .key("setup-t-junctions");
+        col().gap(step::S6).child(t_junction).children(sections)
     }
 }
 

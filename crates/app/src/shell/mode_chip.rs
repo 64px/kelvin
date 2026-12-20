@@ -28,16 +28,26 @@ pub(super) fn chips(s: &State) -> Vec<El> {
         return Vec::new();
     }
     let c = &s.theme.c;
-    s.active_modes().iter().map(|(name, exit)| mode_chip(c, name, exit)).collect()
+    let lens = s.lens_chip();
+    s.active_modes()
+        .iter()
+        .map(|(name, exit)| {
+            let chip = mode_chip(c, name, exit);
+            if lens.as_deref() == Some(name.as_str()) { chip.role("button").help("Clear the focus lens").on_press(|s: &mut State| s.clear_lens()) } else { chip }
+        })
+        .collect()
 }
 
 impl State {
-    fn net_highlight_exit(&self) -> String {
-        let clears = match self.ui.view {
+    pub(super) fn esc_clears_net_highlight(&self) -> bool {
+        match self.ui.view {
             View::Schematic => self.ui.eeschema.input_esc_clears_net_highlight,
             _ => self.ui.pcbnew.editing_esc_clears_net_highlight,
-        };
-        if clears { "Esc clears".to_owned() } else { "Click away clears".to_owned() }
+        }
+    }
+
+    fn net_highlight_exit(&self) -> String {
+        if self.esc_clears_net_highlight() { "Esc clears".to_owned() } else { "Click away clears".to_owned() }
     }
 
     pub(super) fn active_modes(&self) -> Vec<(String, String)> {
@@ -49,6 +59,9 @@ impl State {
             let name = self.doc.nets.iter().find(|net| net.code == code).map_or_else(|| "net".to_owned(), |net| net.label());
             let more = if self.also_nets.is_empty() { String::new() } else { format!(" +{}", self.also_nets.len()) };
             modes.push((format!("Highlight {name}{more}"), self.net_highlight_exit()));
+        }
+        if self.ui.view == View::Board && let Some(chip) = self.lens_chip() {
+            modes.push((chip, "Esc clears".to_owned()));
         }
         match self.tools.active {
             Some(Active::Probe) => modes.push(("Probe".to_owned(), "Esc exits".to_owned())),

@@ -5,7 +5,8 @@ use rune::{Color, El, LineCap, Shape, canvas, el, row, text};
 use super::{Run, Trace};
 use crate::theme::{Colors, radius, space, text as ty};
 
-const MAX_POINTS: usize = 3000;
+const SPLIT_GAP: f32 = 34.0;
+pub(super) const SPLIT_RIGHT: f32 = 16.0;
 const TICKS: usize = 6;
 const DASH: [f32; 2] = [3.0, 4.0];
 pub(super) const THIRD_AXIS_MARGIN: f32 = 160.0;
@@ -32,6 +33,7 @@ pub struct Look {
     pub docked: bool,
     pub legend: bool,
     pub dotted: bool,
+    pub split: bool,
     pub hide_grid: bool,
     pub fixed: [Option<(f64, f64)>; 3],
     pub view_x: Option<(f64, f64)>,
@@ -130,9 +132,40 @@ pub fn engineering(v: f64) -> String {
     format!("{number}{}", PREFIXES[(exponent + 5) as usize])
 }
 
-fn decimated(trace: &Trace) -> impl Iterator<Item = (f64, f64)> + '_ {
-    let stride = trace.x.len().div_ceil(MAX_POINTS).max(1);
-    trace.x.iter().zip(&trace.y).step_by(stride).map(|(x, y)| (*x, *y))
+fn points(trace: &Trace) -> impl Iterator<Item = (f64, f64)> + '_ {
+    trace.x.iter().zip(&trace.y).map(|(x, y)| (*x, *y))
+}
+
+fn envelope(trace: &Trace, x_axis: Axis, columns: usize) -> Vec<(f64, f64)> {
+    let usable: Vec<(f64, f64)> = points(trace).filter(|(x, y)| x.is_finite() && y.is_finite() && (!x_axis.log || *x > 0.0)).collect();
+    if usable.len() <= 4 * columns {
+        return usable;
+    }
+    let column = |x: f64| ((x_axis.at(x) * columns as f32).floor() as i64).clamp(-1, columns as i64);
+    let mut out = Vec::with_capacity(4 * columns + 8);
+    let mut start = 0;
+    while start < usable.len() {
+        let here = column(usable[start].0);
+        let (mut low, mut high, mut end) = (start, start, start + 1);
+        while end < usable.len() && column(usable[end].0) == here {
+            if usable[end].1 < usable[low].1 {
+                low = end;
+            }
+            if usable[end].1 > usable[high].1 {
+                high = end;
+            }
+            end += 1;
+        }
+        let mut keep = [start, low, high, end - 1];
+        keep.sort_unstable();
+        for (at, index) in keep.into_iter().enumerate() {
+            if at == 0 || keep[at - 1] != index {
+                out.push(usable[index]);
+            }
+        }
+        start = end;
+    }
+    out
 }
 
 pub(super) fn dashed(points: &[[f32; 2]]) -> Vec<Vec<[f32; 2]>> {
@@ -208,12 +241,12 @@ fn clipped(points: &[[f32; 2]]) -> Vec<Vec<[f32; 2]>> {
 
 pub fn x_axis_of(run: &Run, look: Look) -> Axis {
     let log = run.x_axis.to_lowercase().contains("freq");
-    look.view_x.map_or_else(|| Axis::fit(run.traces.iter().flat_map(decimated).map(|(x, _)| x).collect(), log), |(lo, hi)| Axis { lo, hi, log })
+    look.view_x.map_or_else(|| Axis::fit(run.traces.iter().flat_map(points).map(|(x, _)| x).collect(), log), |(lo, hi)| Axis { lo, hi, log })
 }
 
 pub fn axes(run: &Run, look: Look) -> (Axis, [Option<Axis>; 3]) {
     let y_axes = [0, 1, 2].map(|slot| {
-        let values: Vec<f64> = run.traces.iter().filter(|t| t.axis == slot).flat_map(decimated).map(|(_, y)| y).collect();
+        let values: Vec<f64> = run.traces.iter().filter(|t| t.axis == slot).flat_map(points).map(|(_, y)| y).collect();
         (!values.is_empty()).then(|| look.fixed[slot].or(look.view_y[slot]).map_or_else(|| Axis::fit(values, false), |(lo, hi)| Axis { lo, hi, log: false }))
     });
     (x_axis_of(run, look), y_axes)
@@ -275,85 +308,128 @@ pub struct Label {
 }
 
 pub struct Drawing {
-    pub well: Option<[f32; 4]>,
+    pub wells: Vec<[f32; 4]>,
     pub strokes: Vec<Stroke>,
     pub labels: Vec<Label>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pane {
+    pub slots: Vec<usize>,
+    pub y0: f32,
+    pub y1: f32,
+}
+
+pub fn split_active(run: &Run, look: Look) -> bool {
+    look.split && (0..3).filter(|slot| run.traces.iter().any(|t| t.axis == *slot)).count() > 1
+}
+
+pub fn panes(run: &Run, look: Look, h: f32) -> Vec<Pane> {
+    let Margins { top, bottom, .. } = look.margins;
+    let used: Vec<usize> = (0..3).filter(|slot| run.traces.iter().any(|t| t.axis == *slot)).collect();
+    if !split_active(run, look) {
+        return vec![Pane { slots: used, y0: top, y1: h - bottom }];
+    }
+    let count = used.len() as f32;
+    let each = ((h - top - bottom - SPLIT_GAP * (count - 1.0)) / count).max(1.0);
+    used.into_iter().enumerate().map(|(at, slot)| {
+        let y0 = top + at as f32 * (each + SPLIT_GAP);
+        Pane { slots: vec![slot], y0, y1: y0 + each }
+    }).collect()
+}
+
 pub fn drawing(c: &Colors, run: &Run, look: Look, cursors: &[Option<f64>], w: f32, h: f32) -> Drawing {
-    let Margins { top, mut right, bottom, left } = look.margins;
+    let Margins { mut right, left, .. } = look.margins;
     let (x_axis, y_axes) = axes(run, look);
-    if y_axes[2].is_some() {
+    let split = split_active(run, look);
+    if y_axes[2].is_some() && !split {
         right = right.max(THIRD_AXIS_MARGIN);
     }
-    let (x0, y0, x1, y1) = (left, top, w - right, h - bottom);
-    let (pw, ph) = (x1 - x0, y1 - y0);
-    let log_x = run.x_axis.to_lowercase().contains("freq");
+    let (x0, x1) = (left, w - right);
+    let pw = x1 - x0;
+    let columns = pw.round().max(1.0) as usize;
+    let panes = panes(run, look, h);
+    let last = panes.len().saturating_sub(1);
     let (grid, frame) = if look.dark { (crate::theme::plot::dark_grid(), crate::theme::plot::dark_frame()) } else { (c.rule, c.edge) };
-    let corner = |u: f32, v: f32| [x0 + u * pw, y1 - v * ph];
     let line = |from: [f32; 2], to: [f32; 2], color: Color| Stroke { points: vec![from, to], closed: false, width: 1.0, cap: LineCap::Butt, color };
     let mut strokes = Vec::new();
-    if let Some(axis) = y_axes[0].or(y_axes[1]).filter(|_| !look.hide_grid) {
-        for tick in axis.ticks() {
-            let v = axis.at(tick);
-            strokes.push(line(corner(0.0, v), corner(1.0, v), grid));
-        }
-    }
-    for tick in x_axis.ticks().into_iter().filter(|_| !look.hide_grid) {
-        let u = x_axis.at(tick);
-        strokes.push(line(corner(u, 0.0), corner(u, 1.0), grid));
-    }
-    strokes.push(Stroke { points: vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]], closed: true, width: 1.0, cap: LineCap::Butt, color: frame });
+    let mut wells = Vec::new();
     let mut labels: Vec<Label> = Vec::new();
     let mut label = |text: String, x: f32, y: f32, w: f32, align: Align| labels.push(Label { text, x, y, w, align });
-    for (slot, axis) in y_axes.iter().enumerate() {
-        let Some(axis) = axis else { continue };
-        for tick in axis.ticks() {
-            let y = y1 - axis.at(tick) * ph;
-            let text = engineering(tick);
-            match slot {
-                0 => label(text, 0.0, y - 8.0, left - 6.0, Align::Right),
-                1 => label(text, x1 + 6.0, y - 8.0, right - 6.0, Align::Left),
-                _ => label(text, x1 + THIRD_AXIS_OFFSET + 6.0, y - 8.0, right - THIRD_AXIS_OFFSET - 6.0, Align::Left),
+    for (at, pane) in panes.iter().enumerate() {
+        let (y0, y1) = (pane.y0, pane.y1);
+        let ph = y1 - y0;
+        let corner = |u: f32, v: f32| [x0 + u * pw, y1 - v * ph];
+        let grid_axis = if split { pane.slots.first().and_then(|slot| y_axes[*slot]) } else { y_axes[0].or(y_axes[1]) };
+        if let Some(axis) = grid_axis.filter(|_| !look.hide_grid) {
+            for tick in axis.ticks() {
+                let v = axis.at(tick);
+                strokes.push(line(corner(0.0, v), corner(1.0, v), grid));
             }
         }
-        let title = run.titles.y[slot].clone();
-        match slot {
-            0 => label(title, 0.0, 0.0, left + 120.0, Align::Left),
-            1 if y_axes[2].is_some() => label(title, x1 - 120.0, 0.0, 120.0 + THIRD_AXIS_OFFSET, Align::Right),
-            1 => label(title, x1 - 120.0, 0.0, 120.0 + right, Align::Right),
-            _ => label(title, x1 + THIRD_AXIS_OFFSET, 0.0, right - THIRD_AXIS_OFFSET, Align::Right),
+        for tick in x_axis.ticks().into_iter().filter(|_| !look.hide_grid) {
+            let u = x_axis.at(tick);
+            strokes.push(line(corner(u, 0.0), corner(u, 1.0), grid));
         }
-    }
-    for tick in x_axis.ticks() {
-        let x = x0 + x_axis.at(tick) * pw;
-        label(engineering(tick), x - 30.0, y1 + 6.0, 60.0, Align::Center);
-    }
-    label(run.titles.x.clone(), x0, y1 + 24.0, pw, Align::Center);
-    for (index, trace) in run.traces.iter().enumerate() {
-        let Some(y_axis) = y_axes[trace.axis.min(2)] else { continue };
-        let unit: Vec<[f32; 2]> = decimated(trace).filter(|(x, y)| x.is_finite() && y.is_finite() && (!log_x || *x > 0.0)).map(|(x, y)| [x_axis.at(x), y_axis.at(y)]).collect();
-        let color = trace_color(index);
-        for piece in clipped(&unit) {
-            let points: Vec<[f32; 2]> = piece.into_iter().map(|[u, v]| corner(u, v)).collect();
-            let pieces = if look.dotted && trace.axis == 1 { dashed(&points) } else { vec![points] };
-            for points in pieces {
-                strokes.push(Stroke { points, closed: false, width: 1.5, cap: LineCap::Round, color });
+        strokes.push(Stroke { points: vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]], closed: true, width: 1.0, cap: LineCap::Butt, color: frame });
+        for &slot in &pane.slots {
+            let Some(axis) = y_axes[slot] else { continue };
+            let side = if split { 0 } else { slot };
+            for tick in axis.ticks() {
+                let y = y1 - axis.at(tick) * ph;
+                let text = engineering(tick);
+                match side {
+                    0 => label(text, 0.0, y - 8.0, left - 6.0, Align::Right),
+                    1 => label(text, x1 + 6.0, y - 8.0, right - 6.0, Align::Left),
+                    _ => label(text, x1 + THIRD_AXIS_OFFSET + 6.0, y - 8.0, right - THIRD_AXIS_OFFSET - 6.0, Align::Left),
+                }
+            }
+            let title = run.titles.y[slot].clone();
+            let title_y = if at == 0 { 0.0 } else { y0 - 20.0 };
+            match side {
+                0 => label(title, 0.0, title_y, left + 120.0, Align::Left),
+                1 if y_axes[2].is_some() => label(title, x1 - 120.0, title_y, 120.0 + THIRD_AXIS_OFFSET, Align::Right),
+                1 => label(title, x1 - 120.0, title_y, 120.0 + right, Align::Right),
+                _ => label(title, x1 + THIRD_AXIS_OFFSET, title_y, right - THIRD_AXIS_OFFSET, Align::Right),
             }
         }
-    }
-    for (number, at) in cursors.iter().enumerate().filter_map(|(number, at)| Some((number, (*at)?))) {
-        let u = x_axis.at(at);
-        if (0.0..=1.0).contains(&u) {
-            strokes.push(line(corner(u, 0.0), corner(u, 1.0), frame));
-            label((number + 1).to_string(), x0 + u * pw + 3.0, y0 + 2.0, 12.0, Align::Left);
+        if at == last {
+            for tick in x_axis.ticks() {
+                let x = x0 + x_axis.at(tick) * pw;
+                label(engineering(tick), x - 30.0, y1 + 6.0, 60.0, Align::Center);
+            }
+            label(run.titles.x.clone(), x0, y1 + 24.0, pw, Align::Center);
+        }
+        for (index, trace) in run.traces.iter().enumerate().filter(|(_, trace)| pane.slots.contains(&trace.axis.min(2))) {
+            let Some(y_axis) = y_axes[trace.axis.min(2)] else { continue };
+            let unit: Vec<[f32; 2]> = envelope(trace, x_axis, columns).into_iter().map(|(x, y)| [x_axis.at(x), y_axis.at(y)]).collect();
+            let color = trace_color(index);
+            for piece in clipped(&unit) {
+                let points: Vec<[f32; 2]> = piece.into_iter().map(|[u, v]| corner(u, v)).collect();
+                let pieces = if look.dotted && trace.axis == 1 { dashed(&points) } else { vec![points] };
+                for points in pieces {
+                    strokes.push(Stroke { points, closed: false, width: 1.5, cap: LineCap::Round, color });
+                }
+            }
+        }
+        for (number, cursor) in cursors.iter().enumerate().filter_map(|(number, cursor)| Some((number, (*cursor)?))) {
+            let u = x_axis.at(cursor);
+            if (0.0..=1.0).contains(&u) {
+                strokes.push(line(corner(u, 0.0), corner(u, 1.0), frame));
+                if at == 0 {
+                    label((number + 1).to_string(), x0 + u * pw + 3.0, y0 + 2.0, 12.0, Align::Left);
+                }
+            }
+        }
+        if look.dark {
+            wells.push([x0, y0, x1, y1]);
         }
     }
-    Drawing { well: look.dark.then_some([x0, y0, x1, y1]), strokes, labels }
+    Drawing { wells, strokes, labels }
 }
 
 pub fn plot(c: &Colors, run: &Run, look: Look, cursors: &[Option<f64>], w: f32, h: f32) -> El {
-    let Drawing { well, strokes, labels } = drawing(c, run, look, cursors, w, h);
+    let Drawing { wells, strokes, labels } = drawing(c, run, look, cursors, w, h);
     let mut shape = Shape::new().view_box(w, h);
     for stroke in strokes {
         shape = shape.stroke_with(stroke.points, stroke.closed, stroke.width, stroke.cap, stroke.color);
@@ -367,13 +443,38 @@ pub fn plot(c: &Colors, run: &Run, look: Look, cursors: &[Option<f64>], w: f32, 
             Align::Center => holder.child(face).justify_center(),
         }
     });
-    let well = well.map(|[x0, y0, x1, y1]| el().pin(Some(x0), Some(y0), Some(w - x1), Some(h - y1)).fill(crate::theme::plot::well()));
-    el().w(w).h(h).children(well).child(canvas(shape).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))).children(labels)
+    let wells = wells.into_iter().map(|[x0, y0, x1, y1]| el().pin(Some(x0), Some(y0), Some(w - x1), Some(h - y1)).fill(crate::theme::plot::well()));
+    el().w(w).h(h).children(wells).child(canvas(shape).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))).children(labels)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Axis, Trace, value_at};
+    use super::{Align, Axis, Look, Run, Trace, drawing, envelope, panes, value_at};
+    use crate::simulator::Titles;
+    use crate::theme::Colors;
+
+    fn trace(axis: usize, x: Vec<f64>, y: Vec<f64>) -> Trace {
+        Trace { signal: format!("S{axis}"), run: String::new(), axis, x, y }
+    }
+
+    fn run_of(traces: Vec<Trace>) -> Run {
+        let titles = Titles { x: "Time (s)".into(), y: ["Voltage (V)".into(), "Current (A)".into(), "Power (W)".into()] };
+        Run { kind: "TRAN".into(), command: String::new(), analysis: String::new(), x_axis: "time".into(), titles, signals: Vec::new(), traces, log: Vec::new(), netlist: Vec::new(), points: Vec::new(), values: Vec::new(), csv: None, problems: Vec::new(), measured: Vec::new() }
+    }
+
+    #[test]
+    fn a_one_sample_spike_in_fifty_thousand_points_survives_the_decimation_and_reaches_the_plot() {
+        let mut y = vec![0.0; 50_000];
+        y[31_337] = 9.9;
+        let spike = trace(0, (0..50_000).map(|at| at as f64 * 1.0e-9).collect(), y);
+        let kept = envelope(&spike, Axis::fit(spike.x.clone(), false), 1000);
+        assert!(kept.len() <= 4000 && kept.contains(&(spike.x[31_337], 9.9)), "{} points kept", kept.len());
+        let (h, margins) = (300.0, Look::default().margins);
+        let plot = drawing(&Colors::porcelain(), &run_of(vec![spike]), Look::default(), &[], 800.0, h);
+        let top = plot.strokes.iter().filter(|stroke| stroke.width == 1.5).flat_map(|stroke| stroke.points.iter().map(|point| point[1])).fold(f32::INFINITY, f32::min);
+        let (y1, ph) = (h - margins.bottom, h - margins.top - margins.bottom);
+        assert!((top - (y1 - 0.99 * ph)).abs() < 1.0e-3, "the trace tops out at {top}");
+    }
 
     #[test]
     fn a_logarithmic_axis_ends_on_the_data_and_ticks_the_decades_inside_it() {
@@ -402,5 +503,22 @@ mod tests {
         assert_eq!(value_at(&trace, 4.0), None);
         let log = Axis::fit(vec![10.0, 1.0e4], true);
         assert!((log.at_pixel(super::Margins::default(), 500.0, 70.0 + (500.0 - 70.0 - 70.0) / 3.0) / 100.0 - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn split_panes_stack_one_unit_each_and_draw_every_cursor_in_each_pane_at_the_same_x() {
+        let x: Vec<f64> = (0..200).map(|at| f64::from(at) * 1.0e-3).collect();
+        let run = run_of(vec![trace(0, x.clone(), x.iter().map(|x| x * 5.0).collect()), trace(1, x.clone(), x.iter().map(|x| 1.0 - x).collect())]);
+        let look = Look { split: true, hide_grid: true, ..Look::default() };
+        let stacked = panes(&run, look, 500.0);
+        assert_eq!(stacked.len(), 2);
+        assert!(stacked[0].slots == [0] && stacked[1].slots == [1] && stacked[0].y1 < stacked[1].y0);
+        let plot = drawing(&Colors::porcelain(), &run, look, &[Some(0.0777)], 800.0, 500.0);
+        let at = |stroke: &super::Stroke| (stroke.points[0][0], [stroke.points[0][1], stroke.points[1][1]]);
+        let cursor = |pane: &super::Pane| plot.strokes.iter().filter(|stroke| stroke.points.len() == 2 && stroke.points[0][0] == stroke.points[1][0] && stroke.points[0][0] > 70.0 && stroke.points[0][0] < 730.0).map(at).filter(|(_, [a, b])| (*a - pane.y1).abs() < 1.0e-3 && (*b - pane.y0).abs() < 1.0e-3).collect::<Vec<_>>();
+        let (first, second) = (cursor(&stacked[0]), cursor(&stacked[1]));
+        assert!(first.len() == 1 && second.len() == 1 && first[0].0 == second[0].0, "{first:?} {second:?}");
+        assert_eq!(plot.labels.iter().filter(|label| label.text == "Time (s)").count(), 1);
+        assert!(plot.labels.iter().filter(|label| label.text == "Voltage (V)" || label.text == "Current (A)").all(|label| label.align == Align::Left && label.x == 0.0));
     }
 }

@@ -57,33 +57,40 @@ fn reference_text(board: &Board) -> Option<Check> {
     Some(Check::new(Level::Warn, "Reference text", detail))
 }
 
-pub(super) fn via_pad_hits(board: &Board) -> (usize, Vec<String>) {
+pub(super) struct ViaInPad {
+    pub via: crate::kiid::Kiid,
+    pub pad: crate::kiid::Kiid,
+    pub at: crate::geom::V2,
+    pub label: String,
+}
+
+pub(super) fn vias_inside_pads(board: &Board) -> Vec<ViaInPad> {
     let pads: Vec<_> = board
         .footprints
         .iter()
         .flat_map(|footprint| footprint.pads.iter().map(move |pad| (footprint, pad, pad_bbox(pad, board.design.max_error))))
         .collect();
     let layers = copper_layers(board);
-    let mut count = 0usize;
-    let mut named: Vec<String> = Vec::new();
+    let mut found = Vec::new();
     for item in board.tracks.iter() {
         let BoardTrack::Via(via) = item else {
             continue;
         };
-        let found = pads.iter().find(|(footprint, pad, bbox)| {
+        let hit = pads.iter().find(|(_, pad, bbox)| {
             bbox.contains(via.pos)
                 && layers.iter().any(|&layer| via.is_on_layer(layer, board) && pad.is_on_layer(layer))
                 && pad.hit_test(via.pos, 0, board.design.max_error)
         });
-        let Some((footprint, pad, _)) = found else {
-            continue;
-        };
-        count += 1;
-        if named.len() < 6 {
-            named.push(format!("{} pad {}", footprint.reference(), pad.number));
+        if let Some((footprint, pad, _)) = hit {
+            found.push(ViaInPad { via: via.uuid, pad: pad.uuid, at: via.pos, label: format!("{} pad {}", footprint.reference(), pad.number) });
         }
     }
-    (count, named)
+    found
+}
+
+pub(super) fn via_pad_hits(board: &Board) -> (usize, Vec<String>) {
+    let found = vias_inside_pads(board);
+    (found.len(), found.into_iter().take(6).map(|hit| hit.label).collect())
 }
 
 fn vias_in_pads(board: &Board) -> Option<Check> {

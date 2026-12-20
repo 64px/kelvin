@@ -11,8 +11,8 @@
 
 ## 1. Title Options (Ranked)
 
-1. **`I used 15 AI coding agents for a month to port a 30-year-old circuit board design app to Rust, and now you can vibe-code real physical electronics (free & open source)`**
-   - *Why #1:* Instant plain-English comprehension for 11.8M mainstream readers, mirrors the 6,089-pt *"recreate the entire world in minecraft"* and 3,661-pt *"ran Blender on my MacBook"* wow-factor titles, zero EE jargon, explicitly signals "free & open source" so nobody flags it as a scam.
+1. **`Vibe hardware is real: I had 15 AI agents port a 30-year-old circuit board design app (KiCad) to Rust so AI agents can design real PCBs (free & open source)`**
+   - *Why #1:* Instant plain-English comprehension + "Vibe hardware is real" hook for 11.8M mainstream readers, zero other-LLM name, explicitly signals "free & open source".
 2. **`We can vibe-code websites and apps already. Now AI agents rebuilt 30 years of circuit board software in Rust (up to 21x faster) so you can vibe-code real hardware too.`**
    - *Why #2:* Super punchy two-sentence contrast, immediately accessible, strong hook on "real hardware."
 3. **`15 AI agents spent 31 days porting a 30-year-old circuit board CAD app to Rust (~946k lines). It checks an NVIDIA board in 1.4 seconds instead of 29, and hooks straight into coding agents.`**
@@ -34,16 +34,40 @@ On `r/ChatGPT`, the video does 90% of the work (the body is just 5 casual senten
 
 ---
 
-## 3. Post Body (Ready to Paste, Short, Human, Stylome-Safe, Zero Links in Body)
+## 3. Post Body (r/accelerate-style structure, Rule-3 safe, zero links in body)
 
 ```markdown
-people keep joking that AI can only vibe-code todo apps and landing pages, so i spent the last month seeing if parallel coding agents could handle real physical hardware instead.
+kicad is great, but it was built 30 years ago for humans clicking through dialogs. AI models are getting really good at hardware now, and every time i watched a coding agent use kicad it was fighting the tool. hundreds of tools in context, re-reading giant board files, writing python scripts just to get around the gui.
 
-i ran up to 15 parallel AI coding agents to port KiCad (the 30-year-old open-source app engineers use to design circuit boards) into Rust. it came out to ~946k lines across 13,886 commits, and the only reason it didn't fall apart is we wired KiCad itself in locally as an automated grader so 767 real project files open and save back byte for byte.
+so i decided to build kicad for agents. i had up to 15 AI agents running in parallel port the whole thing to rust in 31 days, ~946k lines and 13,886 commits. it's called **kelvin**, completely free and open source (gpl-3.0).
 
-it's called Kelvin, completely free and open source (GPL-3.0). checking NVIDIA's Jetson demo board dropped from 29 seconds to 1.39 seconds, it has a built-in autorouter, and it exports the exact manufacturing zips you upload to JLCPCB or PCBWay to get real boards mailed to your house.
+one rule the whole way through: no agent grades its own work. real kicad checked everything. 767 kicad files have to re-save byte for byte identical, and gerbers, drill files, drc and erc get diffed against kicad's own output.
 
-you can also hook coding agents like Codex straight into the live board (Cmd+J) so edits preview on copper before you accept or undo. still early beta and solo maintained, so test on a copy. free download and GitHub link are in the comments.
+for agents (codex, cursor, or any mcp client) it's 4 mcp tools (`open`, `search`, `do`, `render`) instead of 686. the agent batches edits and checks in one call, and every edit shows up right on the copper first so you can accept or reject it (cmd+j). across 8 blind pcb tasks against kicad (both passed 8/8):
+
+| metric | kicad | kelvin |
+| :--- | ---: | ---: |
+| tokens | 2.33M | **1.02M** (56% fewer) |
+| cost | $2.12 | **$0.67** (3x cheaper) |
+| time | 13m 23s | **3m 19s** (4x faster) |
+
+(that's agents working on project files, live editing is getting a big pass in 0.2.1)
+
+it ended up way faster for humans too. same machine, kicad's own demo boards, kelvin won all 138 jobs we timed, 9.3x faster median:
+
+| job | kicad 10.0.8 | kelvin |
+| :--- | ---: | ---: |
+| jetson agx thor drc | 29.0 s | **1.39 s** (21x) |
+| vme-wren drc + zone refill | 136 s | **8.34 s** (16x) |
+| jetson gerbers | 11.6 s | **0.91 s** (13x) |
+| jetson ipc-2581 export | timed out at 600 s | **2.98 s** |
+| idle ram with a board open | 587 MB | **242 MB** |
+
+and you don't need ai to use it at all. it's one GPU window where schematic, board, 3d and gerbers are tabs you can split side by side, click a part in the schematic and it's selected on the board, cmd+k finds any part, net or command. you get live length and impedance next to the trace while you route, an autorouter that runs in the background and lets you keep only the nets you like, and an assembly view that highlights each part as you solder it. it also imports altium, eagle, easyeda and 8 more, and packs fab zips for jlcpcb, pcbway and oshpark in one click so you can actually get real boards mailed to your house.
+
+honestly the crazy part to me is agents building the tool that agents then use to build real physical hardware. dense bga / multilayer boards still need a human for now, idk how long that lasts lol
+
+early beta, solo dev. it opens and saves normal kicad files so you can always go back. free download & full github source in the comments, lmk how it goes :)
 ```
 
 ---

@@ -228,7 +228,14 @@ pub fn compare(rest: &[&str]) -> ExitCode {
             }
         };
         let started = Instant::now();
-        let report = gate_fill(&mut ours, &path);
+        let report = match gate_fill(&mut ours, &path) {
+            Ok(report) => report,
+            Err(message) => {
+                boards_different += 1;
+                println!("{shown}: {message}");
+                continue;
+            }
+        };
         let seconds = started.elapsed().as_secs_f64();
         let kicad: f64 = time.trim().parse().unwrap_or(0.0);
         ours_seconds += seconds;
@@ -438,19 +445,35 @@ pub fn gate_memo() -> Option<Memo> {
     on.then(|| Memo::new(kelvin_engine::geom::memo::DEFAULT_BUDGET_BYTES, min))
 }
 
-fn gate_fill(board: &mut Board, path: &Path) -> FillReport {
+fn fill_checked(board: &mut Board, path: &Path) -> Result<FillReport, String> {
+    let report = fill_board_zones(board, path);
+    match report.rules_refusal("the zones were not refilled") {
+        Some(message) => Err(format!("{}: {message}", path.display())),
+        None => Ok(report),
+    }
+}
+
+fn fill_subset_checked(board: &mut Board, path: &Path, zones: &[u32]) -> Result<FillReport, String> {
+    let report = fill_board_zones_subset(board, path, zones);
+    match report.rules_refusal("the zones were not refilled") {
+        Some(message) => Err(format!("{}: {message}", path.display())),
+        None => Ok(report),
+    }
+}
+
+fn gate_fill(board: &mut Board, path: &Path) -> Result<FillReport, String> {
     if !kelvin_engine::pcb::zone_fill::fill_memo_policy() || env::var_os("KELVIN_FILL_MEMO_WARM").is_none() {
-        return fill_board_zones(board, path);
+        return fill_checked(board, path);
     }
     let mut cold = board.clone();
-    fill_board_zones(&mut cold, path);
-    let report = fill_board_zones(board, path);
+    fill_checked(&mut cold, path)?;
+    let report = fill_checked(board, path)?;
     assert!(
         kelvin_engine::pcb::write_board(&cold) == kelvin_engine::pcb::write_board(board),
         "{}: the fill with a warm memo differs from the fill with a cold memo",
         path.display()
     );
-    report
+    Ok(report)
 }
 
 pub fn digest(rest: &[&str]) -> ExitCode {
@@ -468,7 +491,11 @@ pub fn digest(rest: &[&str]) -> ExitCode {
             }
         };
         let started = Instant::now();
-        gate_fill(&mut board, &path);
+        if let Err(message) = gate_fill(&mut board, &path) {
+            println!("{shown}: {message}");
+            failed = true;
+            continue;
+        }
         let seconds = started.elapsed().as_secs_f64();
         let written = without_new_uuids(&source, &kelvin_engine::pcb::write_board(&board));
         println!("{:016x} {seconds:9.3} s {shown}", fnv1a(written.as_bytes()));
@@ -479,11 +506,11 @@ pub fn digest(rest: &[&str]) -> ExitCode {
     if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
-fn filled_digest(board: &mut Board, path: &Path, source: &str) -> (u64, f64) {
+fn filled_digest(board: &mut Board, path: &Path, source: &str) -> Result<(u64, f64), String> {
     let started = Instant::now();
-    fill_board_zones(board, path);
+    fill_checked(board, path)?;
     let seconds = started.elapsed().as_secs_f64();
-    (fnv1a(without_new_uuids(source, &kelvin_engine::pcb::write_board(board)).as_bytes()), seconds)
+    Ok((fnv1a(without_new_uuids(source, &kelvin_engine::pcb::write_board(board)).as_bytes()), seconds))
 }
 
 fn move_track(board: &mut Board, index: usize) -> bool {
@@ -517,9 +544,12 @@ pub fn incremental(rest: &[&str]) -> ExitCode {
         let source = fs::read_to_string(&path).unwrap_or_default();
         let Ok(base) = read_board(&path) else { continue };
         let mut cold = base.clone();
-        let (cold_digest, cold_seconds) = filled_digest(&mut cold, &path, &source);
         let mut warm = base.clone();
-        let (warm_digest, warm_seconds) = filled_digest(&mut warm, &path, &source);
+        let (Ok((cold_digest, cold_seconds)), Ok((warm_digest, warm_seconds))) = (filled_digest(&mut cold, &path, &source), filled_digest(&mut warm, &path, &source)) else {
+            println!("{shown}: the zones were not refilled, the custom rules do not compile");
+            failed = true;
+            continue;
+        };
         println!("{shown}: cold {cold_seconds:.3} s {cold_digest:016x}, same board again {warm_seconds:.3} s {}", if warm_digest == cold_digest { "equal" } else { "DIFFERENT" });
         failed |= warm_digest != cold_digest;
         for edit in 0..3 {
@@ -527,36 +557,56 @@ pub fn incremental(rest: &[&str]) -> ExitCode {
             if !move_track(&mut edited, edit + 1) {
                 break;
             }
-            let (incremental_digest, incremental_seconds) = filled_digest(&mut edited.clone(), &path, &source);
+            let incremental = filled_digest(&mut edited.clone(), &path, &source);
             kelvin_engine::pcb::zone_fill::set_fill_memo_enabled(false);
-            let (whole_digest, whole_seconds) = filled_digest(&mut edited.clone(), &path, &source);
+            let whole = filled_digest(&mut edited.clone(), &path, &source);
             kelvin_engine::pcb::zone_fill::set_fill_memo_enabled(true);
+            let (Ok((incremental_digest, incremental_seconds)), Ok((whole_digest, whole_seconds))) = (incremental, whole) else {
+                println!("{shown}: the zones were not refilled, the custom rules do not compile");
+                failed = true;
+                break;
+            };
             let equal = incremental_digest == whole_digest;
             failed |= !equal;
             println!("  edit {edit}: after the edit {incremental_seconds:.3} s, whole refill {whole_seconds:.3} s, {}", if equal { "equal" } else { "DIFFERENT" });
-            let mut seed = base.clone();
-            fill_board_zones(&mut seed, &path);
+            if let Err(message) = fill_checked(&mut base.clone(), &path) {
+                println!("{shown}: {message}");
+                failed = true;
+                break;
+            }
         }
         let mut filled = base.clone();
-        fill_board_zones(&mut filled, &path);
+        if let Err(message) = fill_checked(&mut filled, &path) {
+            println!("{shown}: {message}");
+            failed = true;
+            continue;
+        }
         for edit in 0..3 {
             let mut edited = filled.clone();
             if !move_track(&mut edited, edit + 1) {
                 break;
             }
             let dirty: Vec<u32> = (0..edited.zones.len() as u32).filter(|&at| !edited.zones[at as usize].is_rule_area && !edited.zones[at as usize].is_teardrop_area() && edited.zones[at as usize].layers.contains(moved_layer(&edited, edit + 1))).collect();
-            let mut seed = base.clone();
-            fill_board_zones(&mut seed, &path);
+            if let Err(message) = fill_checked(&mut base.clone(), &path) {
+                println!("{shown}: {message}");
+                failed = true;
+                break;
+            }
             let started = Instant::now();
             let mut warm = edited.clone();
-            fill_board_zones_subset(&mut warm, &path, &dirty);
+            let warm_filled = fill_subset_checked(&mut warm, &path, &dirty);
             let warm_seconds = started.elapsed().as_secs_f64();
             kelvin_engine::pcb::zone_fill::set_fill_memo_enabled(false);
             let started = Instant::now();
             let mut cold = edited.clone();
-            fill_board_zones_subset(&mut cold, &path, &dirty);
+            let cold_filled = fill_subset_checked(&mut cold, &path, &dirty);
             let cold_seconds = started.elapsed().as_secs_f64();
             kelvin_engine::pcb::zone_fill::set_fill_memo_enabled(true);
+            if let Some(message) = warm_filled.err().or(cold_filled.err()) {
+                println!("{shown}: {message}");
+                failed = true;
+                break;
+            }
             let equal = kelvin_engine::pcb::write_board(&warm) == kelvin_engine::pcb::write_board(&cold);
             failed |= !equal;
             println!("  dirty-zone refill {edit}: {} zones, memo warm {warm_seconds:.3} s, memo off {cold_seconds:.3} s, {}", dirty.len(), if equal { "equal" } else { "DIFFERENT" });
@@ -581,7 +631,11 @@ pub fn kernel_diff(rest: &[&str]) -> ExitCode {
             }
         };
         let before = diff::report();
-        gate_fill(&mut board, &path);
+        if let Err(message) = gate_fill(&mut board, &path) {
+            println!("{shown}: {message}");
+            failed = true;
+            continue;
+        }
         let after = diff::report();
         boards += 1;
         println!(

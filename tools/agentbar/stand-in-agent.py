@@ -64,18 +64,15 @@ class Direct:
         return True, value.get("text", json.dumps(value)) if isinstance(value, dict) else str(value)
 
 
-def main():
-    prompt = sys.stdin.read()
-    session = argument("--resume") or "stand-in-%d" % os.getpid()
-    with open("stand-in-record.json", "w") as record:
-        json.dump({"cwd": os.getcwd(), "argv": sys.argv[1:], "env": sorted(os.environ), "prompt": prompt}, record)
-    server = json.loads(argument("--mcp-config"))["mcpServers"]["kelvin"]
-    emit({"type": "system", "subtype": "init", "session_id": session, "tools": []})
-    kelvin = Mcp(server) if os.path.exists(server["command"]) else Direct(server)
+def turn(kelvin, server, prompt, session, turns):
     calls = [("summary", {})]
     move = re.search(r"move (\S+) by (-?[0-9.]+) ?mm", prompt)
     if "review" in prompt:
         calls.append(("check", {"review": True}))
+    script = re.search(r"script: step (\d+)", prompt)
+    if script:
+        code = "const step = %s;\nconst picked = kelvin.selection();\nconst targets = picked.length ? picked : ['U1'];\nfor (const ref of targets) {\n  const part = kelvin.footprint(ref);\n  kelvin.apply('item.move', { ids: [part.id], dx: mm(step) });\n}\nreturn targets;" % script.group(1)
+        calls.append(("execute", {"code": code}))
     if move:
         calls.append(("find", {"kind": "part", "ref": move.group(1)}))
         calls.append(("edit", {"calls": [{"command": "item.move", "args": {"ids": [move.group(1)], "dx": move.group(2) + "mm"}}]}))
@@ -88,13 +85,44 @@ def main():
         said.append((tool, ok, text))
     resumed = " (resumed %s)" % session if argument("--resume") else ""
     last_tool, last_ok, last_text = said[-1]
-    if last_tool == "edit":
+    if last_tool == "execute":
+        answer = "Ran the script; you accepted it." if last_ok else "You rejected the script: %s" % last_text.splitlines()[0]
+    elif last_tool == "edit":
         answer = "Moved %s by %s mm; you accepted it." % (move.group(1), move.group(2)) if last_ok else "You rejected the move: %s" % last_text.splitlines()[0]
     elif last_tool == "check":
         answer = "The review is done: " + " ".join(line.strip() for line in last_text.splitlines()[:2])
     else:
         answer = "The design has " + next((line.split(": ")[1] for line in last_text.splitlines() if line.strip().startswith("parts:")), "some") + " parts."
+    if turns:
+        answer += " [process %d, turn %d]" % (os.getpid(), turns)
     emit({"type": "result", "subtype": "success", "is_error": False, "result": answer + resumed, "session_id": session})
+
+
+def main():
+    streaming = argument("--input-format") == "stream-json"
+    session = argument("--resume") or "stand-in-%d" % os.getpid()
+    server = json.loads(argument("--mcp-config"))["mcpServers"]["kelvin"]
+    prompts = []
+    if streaming:
+        for line in sys.stdin:
+            if line.strip():
+                prompts.append(json.loads(line)["message"]["content"])
+                break
+    else:
+        prompts.append(sys.stdin.read())
+    with open("stand-in-record.json", "w") as record:
+        json.dump({"cwd": os.getcwd(), "argv": sys.argv[1:], "env": sorted(os.environ), "prompt": prompts[0]}, record)
+    emit({"type": "system", "subtype": "init", "session_id": session, "tools": []})
+    kelvin = Mcp(server) if os.path.exists(server["command"]) else Direct(server)
+    turns = 0
+    while prompts:
+        turns += 1
+        turn(kelvin, server, prompts.pop(0), session, turns if streaming else 0)
+        if streaming:
+            for line in sys.stdin:
+                if line.strip():
+                    prompts.append(json.loads(line)["message"]["content"])
+                    break
 
 
 if __name__ == "__main__":

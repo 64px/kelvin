@@ -23,6 +23,9 @@ use super::pcb_item::{BoardItem, BoardRef};
 use crate::pcb::item::Drawing;
 use super::{CommandError, Diff, ItemChange};
 
+mod teardrops;
+pub(super) use teardrops::TeardropBase;
+
 #[derive(Debug)]
 pub(super) enum Picker {
     New { doc: DocId, slot: Slot, id: Kiid, kind: &'static str },
@@ -181,9 +184,9 @@ pub struct Commit<'a> {
     outputs: Vec<serde_json::Value>,
     files: Vec<FileOp>,
     typed: Option<super::typed_items::Typed>,
-    teardrop_anchors: Option<std::collections::BTreeMap<Kiid, crate::pcb::teardrop::ZoneAnchors>>,
-    track_links: std::collections::BTreeMap<Kiid, std::collections::BTreeSet<Kiid>>,
+    teardrop_base: Option<TeardropBase>,
     skip_teardrops: bool,
+    teardrop_settings_changed: bool,
     records_changes_only: bool,
     autoplace_hooks: super::ar_autoplacer::AutoplaceHooks,
     current_track_width: Option<i32>,
@@ -208,7 +211,7 @@ pub(super) struct Finished {
 impl<'a> Commit<'a> {
     pub(super) fn new(design: &'a mut Design, project: Option<&'a Project>) -> Commit<'a> {
         let skip_teardrops = design.keep_nets_on_commit;
-        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_anchors: None, track_links: Default::default(), skip_teardrops, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_stamp: None, resume_at: None, route_resumes: Default::default(), route_tool: None, run_job: Arc::new(Job::default()), current_call: 0 }
+        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_base: None, skip_teardrops, teardrop_settings_changed: false, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_stamp: None, resume_at: None, route_resumes: Default::default(), route_tool: None, run_job: Arc::new(Job::default()), current_call: 0 }
     }
 
     pub(super) fn with_autoplace_hooks(mut self, hooks: super::ar_autoplacer::AutoplaceHooks) -> Commit<'a> {
@@ -278,37 +281,12 @@ impl<'a> Commit<'a> {
         self
     }
 
-    pub(super) fn skip_teardrops(&mut self) {
-        self.skip_teardrops = true;
-    }
-
     pub(super) fn record_changes_only(&mut self) {
         self.records_changes_only = true;
     }
 
     pub(super) fn skips_teardrops(&self) -> bool {
         self.skip_teardrops
-    }
-
-    pub(super) fn track_links(&self, track: &Kiid) -> impl Iterator<Item = &Kiid> {
-        self.track_links.get(track).into_iter().flatten()
-    }
-
-    pub(super) fn teardrop_anchors(&self) -> Option<&std::collections::BTreeMap<Kiid, crate::pcb::teardrop::ZoneAnchors>> {
-        self.teardrop_anchors.as_ref()
-    }
-
-    fn watch_board(&mut self, doc: DocId) {
-        if doc != DocId::Board || self.teardrop_anchors.is_some() {
-            return;
-        }
-        let Some((_, board)) = &self.design.board else { return };
-        let (anchors, links) = match self.design.connectivity() {
-            Some(connectivity) => (crate::pcb::teardrop::teardrop_anchors(board, connectivity), crate::pcb::teardrop::track_links(board, connectivity)),
-            None => Default::default(),
-        };
-        self.teardrop_anchors = Some(anchors);
-        self.track_links = links;
     }
 
     pub(super) fn typed(&self) -> Option<&super::typed_items::Typed> {
@@ -329,6 +307,7 @@ impl<'a> Commit<'a> {
         change(&mut edited)?;
         if edited != *current {
             self.edited = Some(edited);
+            self.teardrop_settings_changed = true;
             self.route_tool = None;
         }
         Ok(())

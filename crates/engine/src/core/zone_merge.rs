@@ -36,6 +36,9 @@ pub(super) fn fill_zones(commit: &mut Commit, progress: crate::progress_reporter
                 .map_or_else(|| zone.to_string(), |existing| if existing.name.is_empty() { zone.to_string() } else { existing.name.clone() })
         })
         .collect();
+    if let Some(error) = &report.rules_error {
+        return Err(CommandError::Refused(format!("the zones were not filled, the custom rules do not compile: {error}")));
+    }
     if progress.is_cancelled() {
         return Err(CommandError::Refused("the zone fill was stopped: no zone changed".to_string()));
     }
@@ -77,7 +80,6 @@ fn filled_alike(old: &crate::pcb::footprint::Footprint, new: &crate::pcb::footpr
 }
 
 pub(super) fn merge_filled(commit: &mut Commit, filled: &crate::pcb::board::Board) -> Result<(), CommandError> {
-    commit.skip_teardrops();
     let Some((_, board)) = &commit.design().board else {
         return Err(CommandError::Refused("the project has no board".to_string()));
     };
@@ -121,5 +123,6 @@ pub(super) fn merge_filled(commit: &mut Commit, filled: &crate::pcb::board::Boar
     for item in new_teardrops {
         commit.append(DocId::Board, Item::Board(item))?;
     }
+    commit.teardrops_are_current();
     Ok(())
 }

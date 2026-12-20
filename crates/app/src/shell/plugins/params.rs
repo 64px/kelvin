@@ -140,7 +140,7 @@ pub struct Panel {
 }
 
 impl Panel {
-    pub(super) fn of(native: &Native, id: &str, old: Option<&Panel>) -> Panel {
+    pub(in crate::shell) fn of(native: &Native, id: &str, old: Option<&Panel>) -> Panel {
         let broken = native.broken.iter().find(|broken| broken.id == id).map(|broken| Said::failed(broken.failure.clone()));
         let params = native.plugin(id).map(|plugin| plugin.manifest.params.as_slice()).unwrap_or_default();
         let consent = native.plugin(id).and_then(Consent::of);

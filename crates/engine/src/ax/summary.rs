@@ -35,8 +35,29 @@ pub struct Summary {
     pub load_errors: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub created: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intent: Option<Intent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intent_problem: Option<String>,
     #[serde(skip)]
     pub next: Vec<Hint>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Intent {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub fab: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rails: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub critical_nets: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub high_speed_nets: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub locked_parts: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub notes: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -222,6 +243,8 @@ pub fn summary(engine: &Engine, names: &Names) -> Summary {
         schematic,
         load_errors: engine.load_errors(),
         created: Vec::new(),
+        intent: None,
+        intent_problem: None,
         next,
     }
 }

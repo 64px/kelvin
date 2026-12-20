@@ -376,7 +376,11 @@ impl DrcEngine {
     }
 
     pub fn eval_thin_edge_rules(&self, board: &ExprBoard, ty: DrcConstraintType, edge: ItemId, item: ItemId, shape: Arc<Shape>) -> Constraint {
-        self.eval(board, ty, Some(edge), Some(item), UNDEFINED_LAYER, Some(Proxy::ThinEdge(edge, shape)), None)
+        self.eval_replaced_shape_rules(board, ty, edge, item, vec![(edge, shape)])
+    }
+
+    pub fn eval_replaced_shape_rules(&self, board: &ExprBoard, ty: DrcConstraintType, a: ItemId, b: ItemId, replaced: Vec<(ItemId, Arc<Shape>)>) -> Constraint {
+        self.eval(board, ty, Some(a), Some(b), UNDEFINED_LAYER, Some(Proxy::ThinEdge(replaced)), None)
     }
 
     fn eval(
