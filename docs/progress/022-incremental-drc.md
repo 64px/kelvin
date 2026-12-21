@@ -299,7 +299,7 @@ Every input that a check reads from outside the `Board` and the `Source` (path, 
 - 072ddda103 batch 1 (`Scope::Items`, radius 0, kept by item, ordered by KiCad's geometry iteration rank; hole_size ranks pads before vias): track_width, via_diameter, hole_size, annular_width, track_segment_length, text_dims, text_mirroring.
 - 6e5fb115f8 batch 2A: disallow joins Items and checks only changed items through `examine_local_items` (core/checks does not set it); edge_clearance (`Scope::Edge`) keeps a finding whose item (the last of [edge source, item]) lies outside the near region on the new board; its radius stays the reach (NPTH edge sources, castellated holes).
 - 143d4d27de batch 2B: copper_clearance re-examines the dirty region inflated by reach plus the bboxes of the track and pad items of old non-pair findings (a kept finding is not exact: R-tree visit order decides the first collision and the order inside a unit). All non-pair copper findings are replaced.
-- db06726712 flashing narrowing: an update keeps the flashing overrides of vias and pads that equal the checked board's (apart from overrides) and that no changed zone reaches; reach is the item's bbox or the square of its flashing reach around its position (drc-formal's box-or-square fix). Any rule area among the changed zones, or a frame change, re-evaluates everything.
+- db06726712 flashing narrowing, reverted in d1bc866626: no test pins it. The refill recomputes flashing for every item, so a wrong keep never shows in the output; drc-formal killed 0 of 6 mutants. The parallel flashing of c613d153bd stays.
 - ff45bc1e18 speed, not narrowing: misc skips text-variable expansion for texts that cannot hold a variable (no `$`, `%`, `{` or escaped dollar); disallow and edge_clearance drop units outside the examined set before their parallel loop; connection_width tests the examined net first.
 - d451166411 batch 3A misc: Items scope. Disabled-layer, text-variable and assertion loops see only changed items. InvalidOutline is always replaced and taken (its board marker sits at the centre of the board's bbox). Drawing-sheet and tuning-profile findings (no item) are kept and never taken. Order: misc phase (outline 0, disabled 1, text items 2, sheet 3, assertions 4, tuning 5), then geometry rank.
 - bb621fabc4 batch 3C courtyard_clearance: Items scope. Definitions only for changed footprints, pairs only when one footprint changed (a pad uuid is in `changed` exactly when its footprint is). Order: (0, footprint index) for definitions, (1, min, max uuid rank) for pairs.
@@ -340,6 +340,17 @@ Every input that a check reads from outside the `Board` and the `Source` (path, 
 | undo | 7.10 s | 3.37 s | 3.07 s | updated, 3 zones |
 
 - Medians of the 14 updated edits: 2.72 s at the head, 2.77 s at 610d5e7cb2, against 7.59 s for the full run (median of 20). An update costs 36 % of a full run. Commit 6 does not move the wall time beyond the noise of the loaded PC (single edits move by up to 0.7 s either way): the DRC wall of an update is set by the providers that still run whole in parallel (solder_mask 0.88 s and sliver_checker 0.67 s in sequence) and by the preparation (propagation, refill, connectivity load). Commit 6 cuts the sequential provider work, so it frees cores, but the floor is in the later list. Fallback edits cost a full run plus 0 to 1.4 s of preparation.
+
+### Before the merge (orchestrator, 2026-12-21 evening)
+
+- drc-formal's final pass: 39/39 scenarios at its head e5c99cd253. Mutants killed: batch 1 3/4, 2A 2/3, 2B 2/4, 3A 2/2, 3B 3/3, 3C 2/2, flashing 0/6 (the 2A and 2B survivors are equivalent or masked).
+- d1bc866626 reverts the flashing narrowing. Cost on jetson, the same 20 edits on seat-eng3: the median of the 14 updated edits is 2.37 s after the revert against 2.72 s before it. Every edit kind got faster, including edits that flashing does not touch, so the PC was less loaded and the cost is below the noise. By the phase trace, the parallel flashing takes about 30 ms per refilling update, which bounds what the narrowing could save.
+- 26b646cc5f merges main (no conflicts).
+- dd35dcb044: file size. Connectivity's `ItemMap` moves to `connectivity/algo/item_map.rs` (algo.rs 1,053 -> 944 lines; its allow-list entry is removed). The fill's `BoardIndex` moves to `zone_fill/board_index.rs` (mod.rs 1,003 -> 970).
+- 2499848efa lowers `core/sch_create.rs`'s allow-list entry from 1,094 to its 1,093 lines. Main's stale entry fails `cargo xtask file-size`.
+- Gate, debug:
+  - Head dd35dcb044 (seat-app5): `cargo check --workspace --all-targets` exit 0; `cargo xtask comments` 0 forbidden; differential at 10 %, 0 mismatches on all 9 boards in all three settings; drc-compare 301 equal, 0 different, 6 no oracle.
+  - Head 2499848efa (seat-eng3): `cargo xtask file-size` 0 problems; `cargo te -- pcb::drc zone_fill` 97 + 1 passed, 0 failed. `size-check` 0 over.
 
 ### drc-formal's conditions, recorded for the steps that need them
 
