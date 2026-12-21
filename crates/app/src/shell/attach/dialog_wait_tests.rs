@@ -57,7 +57,6 @@ fn a_call_made_while_the_recovery_dialog_is_open_is_held_and_names_the_dialog() 
     let answer = call(&mut s, "summary");
     assert!(answer.try_recv().is_err(), "the call waits for the person");
     assert_eq!(listening.token.held_for(1).as_deref(), Some(ASKED));
-    std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
 
 fn answer_every_dialog(s: &mut State) {
@@ -81,7 +80,6 @@ fn a_held_call_gets_its_usual_answer_and_no_note_once_the_person_has_answered() 
     s.agent_events();
     assert_eq!(answer.try_recv().expect("the held call is answered"), Err("the app has no project open".to_owned()));
     assert_eq!(listening.token.held_for(1), None);
-    std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
 
 #[test]
@@ -95,7 +93,6 @@ fn a_call_made_after_the_dialog_closed_runs() {
     let answer = call(&mut s, "summary");
     assert!(answer.try_recv().expect("answered at once").unwrap()["text"].as_str().unwrap().contains("parts: 63"));
     assert_eq!(listening.token.held_for(1), None);
-    std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
 
 #[test]
@@ -108,5 +105,4 @@ fn a_dialog_does_not_hold_a_call_that_has_a_design_to_run_on() {
     let answer = call(&mut s, "summary");
     assert!(answer.try_recv().expect("answered at once").unwrap()["text"].as_str().unwrap().contains("parts: 63"));
     assert_eq!(listening.token.held_for(1), None);
-    std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
