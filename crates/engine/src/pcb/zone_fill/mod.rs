@@ -137,14 +137,17 @@ pub fn fill_board_zones_subset_keeping_nets(board: &mut Board, path: &Path, proj
     })
 }
 
-pub fn set_conditional_flashing_for_fills(board: &mut Board, path: &Path, project: Option<&ProjectFile>) {
+pub fn set_conditional_flashing_for_fills(board: &mut Board, path: &Path, project: Option<&ProjectFile>, reference: &Board) {
     let max_error = BoardDesignSettings::load(project, board).max_error;
     let board_cu = Lset::all_cu_mask(board.copper_layer_count);
+    let keeping = super::drc::phase::phase("flashing: keep clean items");
+    let dirty = flashing::keep_flashing_of_clean_items(board, reference, max_error);
+    drop(keeping);
     let setting = super::drc::phase::phase("flashing: set");
-    flashing::set_conditional_flashing(board, board_cu, max_error);
+    flashing::set_conditional_flashing(board, board_cu, max_error, &dirty);
     drop(setting);
     let _reevaluating = super::drc::phase::phase("flashing: reevaluate");
-    flashing::reevaluate_flashing(board, board_cu, memo::for_board(path).as_deref());
+    flashing::reevaluate_flashing(board, board_cu, memo::for_board(path).as_deref(), &dirty);
 }
 
 pub fn fill_zones_with_project(board: &mut Board, path: &Path, project: &ProjectFile) -> FillReport {
@@ -602,7 +605,7 @@ fn fill_traced(board: &mut Board, rules: &FillRules, zones: &[u32], connectivity
     let mut connectivity = connectivity.unwrap_or_else(|| ConnectivityData::build(board));
     let board_cu = Lset::all_cu_mask(board.copper_layer_count);
     stages.next("conditional_flashing");
-    flashing::set_conditional_flashing(board, board_cu, rules.design.max_error);
+    flashing::set_conditional_flashing(board, board_cu, rules.design.max_error, &flashing::Dirty::All);
     stages.next("setup");
 
     let mut to_fill: Vec<FillKey> = Vec::new();
@@ -735,7 +738,7 @@ fn fill_traced(board: &mut Board, rules: &FillRules, zones: &[u32], connectivity
         }
     }
     stages.next("reevaluate_flashing");
-    flashing::reevaluate_flashing(board, board_cu, rules.memo);
+    flashing::reevaluate_flashing(board, board_cu, rules.memo, &flashing::Dirty::All);
     refill_converged
 }
 

@@ -301,7 +301,7 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
         same_zones = fills::carry(&mut board, &base.checked, &base.live, live);
         board.zone_triangulations = base.checked.zone_triangulations.clone();
         let flashing = phase("incremental: flashing");
-        set_conditional_flashing_for_fills(&mut board, source.path, source.project);
+        set_conditional_flashing_for_fills(&mut board, source.path, source.project, &base.checked);
         drop(flashing);
         let diffing = phase("incremental: refill diff");
         let Some(edit) = changes(&base.checked, &board, &same_zones, &base.duplicated) else { return Ok(Err(Fallback::BoardWide)) };
