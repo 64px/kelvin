@@ -183,6 +183,23 @@ fn gap_edits(path: &Path, wanted: Wanted, about: &str, anchors: usize, until: In
     }
 }
 
+fn merged_edits(path: &Path, wanted: Wanted, about: &str, cap: usize, until: Instant, tally: &mut Tally) {
+    let mut engine = Engine::open(path).unwrap();
+    if !board_of(&engine).zones.iter().any(|zone| !zone.is_rule_area) {
+        return;
+    }
+    let stamp = engine.stamp();
+    let outcome = DrcInput::new(&engine).unwrap().check_after_edit(None, wanted, None, |context, checker, violations| listed(context, &DrcMarkers::new(context, checker, violations, false))).unwrap();
+    let (Some((filled, _)), Some(mut base)) = (outcome.filled, outcome.checked) else { return };
+    if !engine.hand_over_filled_board(filled, &stamp) || apply(&mut engine, json!({ "command": "zone.merge_filled", "args": {} })).is_err() {
+        return;
+    }
+    base.rebase(board_of(&engine));
+    let full = reference(&engine, wanted);
+    record(tally, about, "merge same findings", Taken::Full, &outcome.result, &full);
+    single_edits(&mut engine, wanted, &base, &format!("{about} after merge"), cap, until, tally);
+}
+
 fn corpus_boards(max_bytes: u64) -> Vec<(String, String)> {
     fn walk(dir: &Path, relative: &str, max_bytes: u64, out: &mut Vec<(String, String)>) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
@@ -238,6 +255,9 @@ fn every_corpus_board_gives_the_same_findings_after_single_edits_and_boundary_pr
         let (_, base, _) = incremental(&engine, wanted, None);
         single_edits(&mut engine, wanted, &base, &about, cap, until, &mut tally);
         gap_edits(&path, wanted, &about, anchors, until, &mut tally);
+        if wanted.refill {
+            merged_edits(&path, wanted, &about, cap, until, &mut tally);
+        }
         eprintln!("board {index} {about}: {} edits, {} mismatches, {} updated, full {:?}, {:.1} s", tally.edits, tally.mismatches.len(), tally.updated, tally.full, started.elapsed().as_secs_f64());
         total.edits += tally.edits;
         total.updated += tally.updated;
