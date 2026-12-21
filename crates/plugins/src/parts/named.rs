@@ -2,7 +2,7 @@ use kelvin_engine::core::Engine;
 use kelvin_engine::parts::{NamedSpec, PartError, plan_named, write_all};
 use serde_json::Value;
 
-use super::{CreateArgs, confined, paired, refused, relative};
+use super::{CreateArgs, confined, paired, refused, relative, unseen_in_preview};
 use crate::error::Failure;
 use crate::outputs::{self, Outputs, Reach};
 
@@ -25,6 +25,7 @@ pub(super) fn create(engine: &mut Engine, reach: &Reach, written: &mut Outputs, 
         written.asked_to_show = true;
     }
     if reach.dry {
+        planned.report.notes.push(unseen_in_preview(&planned.report.symbol_id));
         return Ok(serde_json::to_value(&planned.report).expect("a part report serializes"));
     }
     for write in &planned.writes {

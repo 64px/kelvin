@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::check::{Verification, verify};
-use super::create::{PinSpec, explicit_land, linked_symbol, package_land};
+use super::create::{PinSpec, explicit_land, linked_symbol, number_pads_by_pins, package_land};
 use super::{FileWrite, LIBRARY_NICKNAME, NAME_BYTES, PartError, PartLibrary, cleaned};
 use crate::core::Design;
 use crate::libeval::drc_rule::Severity;
@@ -167,6 +167,10 @@ pub fn plan_named(design: &Design, spec: &NamedSpec) -> Result<PlannedNamed, Par
         (None, Some(pads)) => explicit_land(footprint_name, pads, &spec.description, spec.pin1_mark_mm.as_ref())?,
         (None, None) => return Err(bad("give pads, each placed in mm, or a package of datasheet sizes")),
     };
+    if spec.package.is_some() {
+        let pin_numbers: Vec<String> = spec.pins.iter().map(|pin| pin.number.clone()).collect();
+        number_pads_by_pins(&mut footprint, &pin_numbers)?;
+    }
     footprint.fpid = LibId { library: library.to_string(), item: footprint_name.to_string() };
     let errors = footprint_errors(design, &footprint);
     if !errors.is_empty() {
