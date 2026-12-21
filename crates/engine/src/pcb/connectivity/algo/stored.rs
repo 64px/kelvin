@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use rayon::prelude::*;
 
-use super::{same_outlines, ZoneLayers};
+use super::triangulations::{same_outlines, ZoneLayers};
 use crate::cache::{ktri, Cache, Key};
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::V2;

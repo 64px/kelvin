@@ -149,6 +149,7 @@ impl TriangulatedPolygon {
         (0..self.triangles.len()).map(|index| self.triangles.get(index))
     }
 
+    #[cfg(test)]
     pub fn set_triangles(&mut self, triangles: &[Tri]) {
         self.triangles = Triangles::of(triangles);
     }
