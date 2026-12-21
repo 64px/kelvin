@@ -2,7 +2,7 @@
 # Usage: mutation-sweep.sh <scratch worktree> <lane name of that worktree> [mutation ...]
 # For each mutation (default: all, after a control without one): apply it in the scratch worktree, run the corpus sweep on the PC,
 # revert. A mutation is caught when the sweep prints MISMATCH or a test fails. Output: $OUT/mutation-<name>.log and $OUT/mutation-summary.txt.
-# SWEEP=0 runs the scenario tests only (about 1 minute for each mutation); the default adds the corpus sweep on four boards (about 3 minutes).
+# SWEEP=0 runs the scenario tests, the incremental_tests and the merge tests only (about 2 minutes for each mutation); the default adds the corpus sweep on four boards (about 3 minutes).
 tree=$1; lane=$2; shift 2
 here=$(cd "$(dirname "$0")" && pwd)
 out=${OUT:-$HOME/kelvin-build/022/drc-formal}
@@ -13,7 +13,7 @@ run() {
   name=$1
   sweep="KELVIN_SWEEP_ONLY=$boards KELVIN_SWEEP_CAP=${CAP:-6} KELVIN_SWEEP_ANCHORS=2 KELVIN_SWEEP_SECONDS=${SECONDS_PER:-40} cargo te every_corpus_board_gives_the_same_findings_after_single_edits_and_boundary_probes -- --ignored --nocapture"
   [ "${SWEEP:-1}" = 0 ] && sweep="true"
-  (cd "$tree" && PC_SEAT=${PC_SEAT:-seat-eng2} "$HOME/kelvin-build/pc-sh" "$lane" "cargo te incremental_formal_tests -- --ignored --nocapture --test-threads=1; $sweep") > "$out/mutation-$name.log" 2>&1
+  (cd "$tree" && PC_SEAT=${PC_SEAT:-seat-eng2} "$HOME/kelvin-build/pc-sh" "$lane" "cargo te incremental_formal_tests -- --ignored --nocapture --test-threads=1; cargo te incremental_tests -- --test-threads=4; cargo te merge::tests -- --test-threads=4; $sweep") > "$out/mutation-$name.log" 2>&1
   status=$?
   mismatches=$(grep -c '^MISMATCH' "$out/mutation-$name.log")
   failed=$(awk '/^failures:$/{getline next_line; if (next_line ~ /^    /) print next_line} /^    pcb::drc::/{print}' "$out/mutation-$name.log" | sort -u | sed 's/^ *pcb::drc:://' | tr '\n' ' ')
