@@ -294,12 +294,19 @@ Every input that a check reads from outside the `Board` and the `Source` (path, 
 - Flashing on jetson (per incremental call, 79 ms): `set` 9 ms, query lists 26 ms, index lookups on memo hits about 20 ms, reach tests 30 ms. The query lists and reach tests now run in parallel (order kept by rayon's collect): queries 26 -> 3.6 ms, reaches 30 -> 2.3 ms on jetson (seat-eng3, while the milestone suite ran on seat-app5). Engine tests 52 + 1 passed; differential 10 % 0 mismatches on all 9 boards.
 - Milestone at c613d153bd (seat-app5): `cargo check --workspace --all-targets` 0 errors; drc-compare 301 equal, 0 different, 6 no oracle; differential 10 % 0 mismatches on all 9 boards with refill on (seat-eng3), refill off and every track error.
 
-### Commit 6 (narrowing), batches sent to drc-formal, code uncommitted until their scenarios pass
+### Commit 6 (narrowing): committed, each behind its own commit, merge waits for drc-formal's pass
 
-- Batch 1 (`Scope::Items`, radius 0, kept by item, ordered by KiCad's geometry iteration rank; hole_size ranks pads before vias): track_width, via_diameter, hole_size, annular_width, track_segment_length, text_dims, text_mirroring, disallow. disallow checks only changed items through `examine_local_items` (core/checks does not set it).
-- Batch 2A: edge_clearance (`Scope::Edge`): a finding is kept when its item (the last of [edge source, item]) is outside the near region on the new board; radius stays the reach (NPTH edge sources, castellated holes).
-- Batch 2B: copper_clearance no longer re-examines everything within reach of each old finding's position; it re-examines the dirty region inflated by reach plus the bboxes of the track and pad items of old non-pair findings (a kept finding is not exact: R-tree visit order decides the first collision and the order inside a unit). All non-pair copper findings are still replaced.
-- Status: differential 10 % 0 mismatches on all 9 boards for batch 1 + 2A and for + 2B (seat-eng3).
+- 072ddda103 batch 1 (`Scope::Items`, radius 0, kept by item, ordered by KiCad's geometry iteration rank; hole_size ranks pads before vias): track_width, via_diameter, hole_size, annular_width, track_segment_length, text_dims, text_mirroring.
+- 6e5fb115f8 batch 2A: disallow joins Items and checks only changed items through `examine_local_items` (core/checks does not set it); edge_clearance (`Scope::Edge`) keeps a finding whose item (the last of [edge source, item]) lies outside the near region on the new board; its radius stays the reach (NPTH edge sources, castellated holes).
+- 143d4d27de batch 2B: copper_clearance re-examines the dirty region inflated by reach plus the bboxes of the track and pad items of old non-pair findings (a kept finding is not exact: R-tree visit order decides the first collision and the order inside a unit). All non-pair copper findings are replaced.
+- db06726712 flashing narrowing: an update keeps the flashing overrides of vias and pads that equal the checked board's (apart from overrides) and that no changed zone reaches; reach is the item's bbox or the square of its flashing reach around its position (drc-formal's box-or-square fix). Any rule area among the changed zones, or a frame change, re-evaluates everything.
+- ff45bc1e18 speed, not narrowing: misc skips text-variable expansion for texts that cannot hold a variable (no `$`, `%`, `{` or escaped dollar); disallow and edge_clearance drop units outside the examined set before their parallel loop; connection_width tests the examined net first.
+- d451166411 batch 3A misc: Items scope. Disabled-layer, text-variable and assertion loops see only changed items. InvalidOutline is always replaced and taken (its board marker sits at the centre of the board's bbox). Drawing-sheet and tuning-profile findings (no item) are kept and never taken. Order: misc phase (outline 0, disabled 1, text items 2, sheet 3, assertions 4, tuning 5), then geometry rank.
+- bb621fabc4 batch 3C courtyard_clearance: Items scope. Definitions only for changed footprints, pairs only when one footprint changed (a pad uuid is in `changed` exactly when its footprint is). Order: (0, footprint index) for definitions, (1, min, max uuid rank) for pairs.
+- 30456ad0d8 batch 3B diff_pair_coupling (`Scope::Pairs`): the unit is the net pair (net_p, net_n) with all its keys (two keys can share a pair, and key_less is not a total order). A pair runs again when either net is examined or the near region meets the bbox union of every copper track of both nets (`diff_pair_boxes`, the same traversal in the provider and the merge). Order: (net_p, net_n), each pair whole.
+- The NET_NAME proposal (a renetted pad adds its footprint's children) was dropped: pads never renet (`renetted()` covers tracks and copper shapes), and a footprint edit already adds every child.
+- A parallel `copper_item_tree` build was tried and reverted: rayon inside the `OnceLock` init deadlocks with concurrent callers (tests_clearance's item-layers test hung for 120 s; it passes in 0.28 s at the committed state).
+- Measured cost per update on jetson before batch 3 (providers in sequence, debug, s23): solder_mask 0.88 s, edge_clearance 0.70, connection_width 0.69, misc 0.68, sliver_checker 0.67, diff_pair_coupling 0.57, disallow 0.46, silk_clearance 0.26, courtyard_clearance 0.25, copper_clearance 0.18, every other provider 0.05 or less.
 
 ### drc-formal's conditions, recorded for the steps that need them
 
@@ -309,9 +316,12 @@ Every input that a check reads from outside the `Board` and the `Source` (path, 
 
 ## Remaining (written down with the reason)
 
-1. Neon's speed plan replaces the open speed items (connectivity reuse, diff_pair_coupling, disallow and edge item loops, the 35 % target on every kind). Stopped by the orchestrator's change of plan of 2026-12-21.
-2. Back-to-back timing of the build with `decide` and the refill-all rule on jetson, pic_programmer and two mid-size boards: not run in round 2 (the change of plan came first); the table above is the build before.
-3. The every-track-errors and refill-off variants of the differential were not rerun in round 2.
-4. The 45 ms first-drag frame is not attributed.
-5. The deviation entry waits for the orchestrator's decision.
-6. Release-build timings and a clean machine: not measured (debug only, per the orchestrator's correction).
+Later (the owner closed 0.2.2's scope on 2026-12-21; the orchestrator's list):
+1. solder_mask narrowing and its triangle R-tree (speed-plan commit 8): the largest remaining provider on an update (0.88 s in sequence on jetson).
+2. sliver_checker component decomposition (commit 7): 0.67 s.
+3. silk_clearance: wire the existing `SilkCarry` (used by ax/scene and core/checks) into `Checked`.
+4. footprint_checks and library_parity: narrow to changed footprints (library_parity replays per-footprint results with the error limit).
+5. Approved to stay Whole: hole_to_hole, physical_clearance, track_angle, matched_length, creepage (each 0.05 s or less).
+6. Commits 9 and 10 of the speed plan (full-run parallelism, `RuleMemo`), memory steps M3b, M3e and M6.1's u32 ids.
+7. The 4-zone refill limit stays (lifting it was slower, see step 6).
+8. The 45 ms first-drag frame is not attributed. Release-build timings on a clean machine are not measured (debug only).
