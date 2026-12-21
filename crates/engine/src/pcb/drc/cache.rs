@@ -72,44 +72,51 @@ pub enum CopperRef<'a> {
     Fill(Option<Arc<ShapePolySet>>),
 }
 
-enum Copper {
-    Pad(Shared<Footprint>, usize),
-    Track(BoardTrack),
-    Fill(Option<Arc<ShapePolySet>>),
+struct DigestWriter(blake3::Hasher);
+
+impl std::fmt::Write for DigestWriter {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        self.0.update(text.as_bytes());
+        Ok(())
+    }
 }
 
-impl Copper {
-    fn of(item: &CopperRef) -> Copper {
+fn digest_write(writer: &mut DigestWriter, args: std::fmt::Arguments) {
+    std::fmt::Write::write_fmt(writer, args).expect("a digest takes every write");
+}
+
+fn copper_digest(items: &[CopperRef], max_error: i32, widths: &[i32], epsilon: i32) -> blake3::Hash {
+    let mut writer = DigestWriter(blake3::Hasher::new());
+    digest_write(&mut writer, format_args!("{max_error} {epsilon} {widths:?} {};", items.len()));
+    for item in items {
         match item {
-            CopperRef::Pad(footprint, pad) => Copper::Pad((*footprint).clone(), *pad),
-            CopperRef::Track(track) => Copper::Track((*track).clone()),
-            CopperRef::Fill(fill) => Copper::Fill(fill.clone()),
+            CopperRef::Pad(footprint, pad) => digest_write(&mut writer, format_args!("P{:?};", footprint.pads[*pad])),
+            CopperRef::Track(track) => digest_write(&mut writer, format_args!("T{track:?};")),
+            CopperRef::Fill(None) => digest_write(&mut writer, format_args!("N;")),
+            CopperRef::Fill(Some(poly)) => {
+                digest_write(&mut writer, format_args!("F{};", poly.outline_count()));
+                for polygon in poly.cpolygons() {
+                    digest_write(&mut writer, format_args!("{};", polygon.len()));
+                    for chain in polygon {
+                        if chain.arc_count() > 0 {
+                            digest_write(&mut writer, format_args!("A{chain:?};"));
+                            continue;
+                        }
+                        digest_write(&mut writer, format_args!("{} {} {};", chain.cpoints().len(), chain.is_closed(), chain.width()));
+                        for point in chain.cpoints() {
+                            writer.0.update(&point.x.to_le_bytes());
+                            writer.0.update(&point.y.to_le_bytes());
+                        }
+                    }
+                }
+            }
         }
     }
-
-    fn is_current(&self, item: &CopperRef) -> bool {
-        match (self, item) {
-            (Copper::Pad(a, a_pad), CopperRef::Pad(b, b_pad)) => std::ptr::eq::<Footprint>(&**a, &***b) && a_pad == b_pad,
-            _ => true,
-        }
-    }
-
-    fn is(&self, item: &CopperRef) -> bool {
-        match (self, item) {
-            (Copper::Pad(a, a_pad), CopperRef::Pad(b, b_pad)) => self.is_current(item) || a.pads[*a_pad] == b.pads[*b_pad],
-            (Copper::Track(a), CopperRef::Track(b)) => a == *b,
-            (Copper::Fill(Some(a)), CopperRef::Fill(Some(b))) => Arc::ptr_eq(a, b),
-            (Copper::Fill(None), CopperRef::Fill(None)) => true,
-            _ => false,
-        }
-    }
+    writer.0.finalize()
 }
 
 struct NarrowSpots {
-    items: Vec<Copper>,
-    max_error: i32,
-    widths: Vec<i32>,
-    epsilon: i32,
+    digest: blake3::Hash,
     spots: Arc<Vec<Spots>>,
     used: AtomicU64,
 }
@@ -157,30 +164,16 @@ impl RunCaches {
     }
 
     fn narrow_spots(&self, key: (i32, PcbLayerId), items: &[CopperRef], max_error: i32, widths: &[i32], epsilon: i32, find: impl FnOnce() -> Vec<Spots>) -> Arc<Vec<Spots>> {
+        let digest = copper_digest(items, max_error, widths, epsilon);
         let cached = self.narrow_spots.lock().unwrap_or_else(PoisonError::into_inner).get(&key).cloned();
-        if let Some(cached) = cached
-            && cached.max_error == max_error
-            && cached.widths == widths
-            && cached.epsilon == epsilon
-            && cached.items.len() == items.len()
-            && cached.items.iter().zip(items).all(|(a, b)| a.is(b))
-        {
-            if cached.items.iter().zip(items).all(|(a, b)| a.is_current(b)) {
-                cached.used.store(self.generation.load(Ordering::Relaxed), Ordering::Relaxed);
-            } else {
-                self.store_narrow_spots(key, items, max_error, widths, epsilon, cached.spots.clone());
-            }
+        if let Some(cached) = cached.filter(|cached| cached.digest == digest) {
+            cached.used.store(self.generation.load(Ordering::Relaxed), Ordering::Relaxed);
             return cached.spots.clone();
         }
         let spots = Arc::new(find());
-        self.store_narrow_spots(key, items, max_error, widths, epsilon, spots.clone());
-        spots
-    }
-
-    fn store_narrow_spots(&self, key: (i32, PcbLayerId), items: &[CopperRef], max_error: i32, widths: &[i32], epsilon: i32, spots: Arc<Vec<Spots>>) {
         let used = AtomicU64::new(self.generation.load(Ordering::Relaxed));
-        let entry = NarrowSpots { items: items.iter().map(Copper::of).collect(), max_error, widths: widths.to_vec(), epsilon, spots, used };
-        self.narrow_spots.lock().unwrap_or_else(PoisonError::into_inner).insert(key, Arc::new(entry));
+        self.narrow_spots.lock().unwrap_or_else(PoisonError::into_inner).insert(key, Arc::new(NarrowSpots { digest, spots: spots.clone(), used }));
+        spots
     }
 
     #[cfg(test)]
@@ -206,7 +199,7 @@ impl RunCaches {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .values()
-            .map(|entry| entry.items.capacity() * std::mem::size_of::<Copper>() + entry.widths.capacity() * 4 + entry.spots.iter().map(|spots| spots.capacity() * std::mem::size_of::<(V2, V2)>()).sum::<usize>())
+            .map(|entry| std::mem::size_of::<NarrowSpots>() + entry.spots.capacity() * std::mem::size_of::<Spots>() + entry.spots.iter().map(|spots| spots.capacity() * std::mem::size_of::<(V2, V2)>()).sum::<usize>())
             .sum();
         let texts: usize = self.text_shapes.read().unwrap_or_else(PoisonError::into_inner).values().map(|entry| std::mem::size_of::<TextShape>() + entry.shown.capacity() + shape_bytes(&entry.shape)).sum();
         trees + segments + spots + texts
@@ -216,6 +209,13 @@ impl RunCaches {
         self.zone_trees.lock().unwrap_or_else(PoisonError::into_inner).clear();
         self.narrow_spots.lock().unwrap_or_else(PoisonError::into_inner).clear();
         self.text_shapes.write().unwrap_or_else(PoisonError::into_inner).clear();
+        self.zone_segments.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
+    pub fn between_checks(&self, board: &Board, keep_narrow_spots: bool) {
+        self.evict(board, false, keep_narrow_spots);
+        self.text_shapes.write().unwrap_or_else(PoisonError::into_inner).clear();
+        self.zone_trees.lock().unwrap_or_else(PoisonError::into_inner).clear();
         self.zone_segments.lock().unwrap_or_else(PoisonError::into_inner).clear();
     }
 
@@ -516,5 +516,32 @@ impl DrcCaches {
                 None => Arc::new(build()),
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pcb::layer::F_CU;
+    use crate::pcb::track::Track;
+
+    #[test]
+    fn narrow_spots_are_found_again_when_any_copper_input_changes_and_reused_when_none_does() {
+        let caches = RunCaches::default();
+        let track = |width: i32, end_x: i32| BoardTrack::Track(Track { start: V2::new(0, 0), mid: None, end: V2::new(end_x, 0), width, layer: F_CU, has_solder_mask: false, local_solder_mask_margin: None, net: 1, locked: false, uuid: Kiid::NIL });
+        let mut finds = 0;
+        let mut spots = |track: &BoardTrack, widths: &[i32]| {
+            caches.narrow_spots((1, F_CU), &[CopperRef::Track(track)], 5_000, widths, 10, || {
+                finds += 1;
+                vec![vec![(V2::new(finds, 0), V2::new(finds, 1))]]
+            });
+        };
+        let (first, wider, longer) = (track(200_000, 1_000_000), track(250_000, 1_000_000), track(200_000, 2_000_000));
+        spots(&first, &[100_000]);
+        spots(&first.clone(), &[100_000]);
+        spots(&wider, &[100_000]);
+        spots(&longer, &[100_000]);
+        spots(&longer, &[120_000]);
+        assert_eq!(finds, 4, "an equal input reuses the spots; a changed width, end or minimum width finds them again");
     }
 }

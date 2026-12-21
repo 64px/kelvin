@@ -109,7 +109,8 @@ impl Checked {
         let violations: usize = self.noted.iter().map(|noted| std::mem::size_of::<Noted>() + noted.violation.message.len() + noted.violation.items.len() * std::mem::size_of::<Kiid>() + noted.nets.len() * 4).sum();
         let triangulated = |held: &ZoneTriangulations| {
             let live: std::collections::HashMap<(usize, i32), Arc<crate::geom::shape_poly_set::ShapePolySet>> = self.live.zone_triangulations.entries().into_iter().map(|(key, _, poly)| (key, poly)).collect();
-            held.entries().into_iter().filter(|(key, _, poly)| live.get(key).is_none_or(|shared| !Arc::ptr_eq(shared, poly))).map(|(_, source, poly)| poly.heap_bytes() + source.iter().map(|(points, _)| points.capacity() * std::mem::size_of::<crate::geom::V2>()).sum::<usize>()).sum::<usize>()
+            let layers: std::collections::HashMap<(usize, i32), usize> = held.zone_layer_bytes().into_iter().collect();
+            held.entries().into_iter().filter(|(key, _, poly)| live.get(key).is_none_or(|shared| !Arc::ptr_eq(shared, poly))).map(|(key, source, poly)| poly.heap_bytes() + layers.get(&key).copied().unwrap_or(0) + source.iter().map(|(points, _)| points.capacity() * std::mem::size_of::<crate::geom::V2>()).sum::<usize>()).sum::<usize>()
         };
         fills + violations + self.renetted.len() * std::mem::size_of::<Renet>() + self.caches.held_bytes() + triangulated(&self.checked.zone_triangulations) + triangulated(&self.live_triangulations)
     }
@@ -379,7 +380,7 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     if narrowing.is_some() && progress.is_some_and(ProgressReporter::is_cancelled) {
         return Err(Refused::Cancelled);
     }
-    caches.clear();
+    caches.between_checks(&drc.board, narrowing.is_some());
     let triangulations = drc.board.zone_triangulations.clone();
     let capped: Vec<DrcCode> = DrcCode::ALL.into_iter().filter(|&code| !drc.design.ignore(code) && checker.is_error_limit_exceeded(code)).collect();
     let fresh: Vec<Noted> = fresh.into_iter().map(|violation| Noted { nets: violation_nets(&expr, &violation), violation }).collect();

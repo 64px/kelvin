@@ -68,6 +68,11 @@ fn boxes_overlap(a: &[i32; 4], b: &[i32; 4]) -> bool {
 }
 
 impl TriangleIndex {
+    #[cfg(test)]
+    fn heap_bytes(&self) -> usize {
+        self.upper.capacity() * std::mem::size_of::<Vec<[i32; 4]>>() + self.upper.iter().map(|level| level.capacity() * std::mem::size_of::<[i32; 4]>()).sum::<usize>() + self.ids.capacity() * 4
+    }
+
     fn new(mut entries: Vec<([i32; 4], u32)>) -> TriangleIndex {
         let leaves = entries.len().div_ceil(INDEX_FANOUT);
         let slice = (leaves as f64).sqrt().ceil().max(1.0) as usize * INDEX_FANOUT;
@@ -126,6 +131,11 @@ impl TriangleIndex {
 }
 
 impl ZoneLayer {
+    #[cfg(test)]
+    pub(crate) fn heap_bytes(&self) -> usize {
+        std::mem::size_of::<ZoneLayer>() + self.polys.capacity() * std::mem::size_of::<(u32, u32)>() + self.index.heap_bytes()
+    }
+
     pub fn new(fill: &Arc<ShapePolySet>, layer: PcbLayerId, subpoly_index: i32, teardrop: bool) -> ZoneLayer {
         let mut zl = ZoneLayer { layer, subpoly_index, fill: fill.clone(), teardrop, polys: Vec::new(), index: TriangleIndex::default() };
         if teardrop {
