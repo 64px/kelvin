@@ -96,7 +96,7 @@ Probe2(p) ==
 
 Probe3(p) ==
     /\ pc[p] = "probe3"
-    /\ excl' = [excl EXCEPT ![h[p]] = None]
+    /\ excl' = IF Break = "leakprobe" THEN excl ELSE [excl EXCEPT ![h[p]] = None]
     /\ pc' = [pc EXCEPT ![p] = AfterProbe]
     /\ UNCHANGED <<path, gen, wrote, shared, h, nh, res, st>>
 
@@ -194,7 +194,7 @@ TVerify(p) ==
           THEN /\ res' = [res EXCEPT ![p] = "valid"]
                /\ shared' = shared
           ELSE /\ res' = [res EXCEPT ![p] = "refused"]
-               /\ shared' = [shared EXCEPT ![nh[p]] = @ \ {p}]
+               /\ shared' = IF Break = "keepshared" THEN shared ELSE [shared EXCEPT ![nh[p]] = @ \ {p}]
     /\ pc' = [pc EXCEPT ![p] = "fin"]
     /\ UNCHANGED <<path, gen, wrote, excl, h, nh, st>>
 
