@@ -70,3 +70,17 @@ The first version of the after-closed test did not fail under B1 or B3 (it held 
 - New deviation from KiCad: none (Kelvin-only agent plumbing).
 - The existing test `practice_tests::an_agent_that_attached_before_the_tour_...` failed once in the wide `shell::attach::` run (232 tests in parallel, `heard` waits 10 s) and passed alone twice (0.6 s); not caused by this lane's change; it waits on sockets.
 - `core::job` has no tests of its own (`cargo te core::job` runs 0); the two new `Job` methods are exercised through the cli tests.
+
+## Gates on the final code (`final-1.log`)
+
+- `kelvin-app` filters `shell::attach::`, `autosave::`, `shell::workspace::`, `shell::agentbar::`, `shell::plugins::`, `ai_switch`: 233 passed, 0 failed, 6 ignored (the practice-test flake did not recur).
+- `kelvin-cli` (all binaries): ok, 146 unit tests in the main binary.
+- `cargo check --workspace --all-targets`: finished, no error.
+- `cargo xtask`: `comments` 0 forbidden, `dead-pub` 0, `dup-fn` 0, `swallow` 0, `test-bar` 0, `agent-text` ok (tools/list 3447 B, instructions 1238 B, hash unchanged `4d7f98b2db93684a15c676cc46aadf092123917df0b83cbe793eea97faf315dc`).
+- `python3 ~/kelvin-build/021-size-check.py`: 0 over.
+
+## Not done, with reasons
+
+- After the person answers the recovery dialog the project still loads (`open::spawn`), so a held call is answered with `the app has no project open` at that moment and the agent must repeat it. Holding through the load would also meet `agents_forget_project`, which refuses queued calls at a project switch (`OTHER_PROJECT`), so it would need a design decision. Suggested follow-up: when `opening` is `Loading`, make `no_design_refusal` say `the app is opening <project>; repeat the call`.
+- A call that waits on a proposal card in the agent bar (the person's accept or reject) is also a wait on the person but not on a dialog; it keeps `state: running` on the brief's word. The same `held` line would carry it.
+- The cause of the 45 s of unanswered calls on Linux/WSLg is not found in the code and not reproduced; the probes show that a dialog does not hold a call. If it happens again, the first thing to read is `summary`'s `app: {pid, port}` and whether the app window is polled at all (a stuck `poll` on WSLg would give the same symptom and no note can come from a frame loop that does not run).
