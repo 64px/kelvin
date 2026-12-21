@@ -44,7 +44,7 @@ A counterexample is a finding only after you replay it against the real code, as
 | replay tests | bug A, bug C (now fixed), bug B (ignored until fixed) | see "Known bugs" |
 | `mutate.py` | the tests catch the break of fix A (a failed restore moves HEAD) and of fix C (the kept baseline is not read); the two breaks of the Unix lock (a refused flock ignored, the file identity unchecked) are caught by no test and only by `HistoryLock.tla` (`v-no-a`, `v-no-b`); `expected-mutations.txt` lists the result of each | anchors in `local_history.rs` and `autosave_write.rs` |
 
-Sync commit: `SYNC_COMMIT`. Move this commit forward only after you have confirmed, by the maintenance steps below, that the verification describes the code at the new commit.
+Sync commit: `30995a40d4`. Move this commit forward only after you have confirmed, by the maintenance steps below, that the verification describes the code at the new commit.
 
 ## When you change covered code
 

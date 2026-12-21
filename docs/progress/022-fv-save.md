@@ -59,6 +59,25 @@ Why B is not fixed: the fix the model verifies builds the save commit S and the 
 
 See "What this does not cover" in the skill. The one open bug is B.
 
-## Gates
+## Gate results
 
-See the section "Gate results" below once run.
+On seat-app2 at 30995a40d4 (log `~/kelvin-build/022/fv-save/final2-pc.log`, tests tier in `verify-tests.log`):
+
+| Gate | Result |
+| --- | --- |
+| `cargo te vcs::` | 127 passed, 0 failed, 4 ignored |
+| `cargo test -p kelvin-app autosave::` | 40 passed, 0 failed, 2 ignored (one is bug B) |
+| bug B test with `--ignored` | fails, as it must (known bug) |
+| `cargo check --workspace --all-targets` | exit 0 |
+| `cargo xtask comments`, `dead-pub`, `dup-fn`, `swallow`, `test-bar`, `file-size` | 0 problems each |
+| `python3 ~/kelvin-build/021-size-check.py` (Mac) | 0 over |
+| Mac, `lane-cargo 022-suspect-bugs test -p kelvin-engine --lib vcs::` | 128 passed, 0 failed, 2 ignored (includes the two Unix lock tests, the tests of fixes A and C) |
+| Mac, `lane-cargo ... check -p kelvin-app --all-targets` | compiled (log `mac-check-app.log`) |
+
+Break-checks of the fixes (one changed line, seen failing, restored): fix A, `restore_locked` moves HEAD when the overlay fails: `a_restore_that_fails_after_its_backup_commit_leaves_the_draft_offered` FAILED (`breaks1.log`); fix C, `autosave_write` does not read the kept baseline: `an_autosave_after_a_baseline_mark_that_the_lock_refused_is_still_offered` FAILED (`breaks1.log`); the lock rules A and B: no test can fail (they need a pause inside `hold`); the model fails without each (`v-no-a`, `v-no-b`). Fix of `commit_save` (keeps a refused baseline): no deterministic test, model only (`keepbase` in the `hb_*` steps).
+
+The replay tests failed on the unfixed code before each fix: `replay3.log` (A, C) and `replay-app.log` (B).
+
+## Later
+
+Findings not confirmed or not changed, written down only: D (a crash while holding `.repo.lock` blocks Restore for up to 300 s on Unix, KiCad behaviour), E (a warning-form offer for work already saved, after a crash between a save commit and its tag), the window between `commit_save` and `tag_save` where another process's commit gets the mark (needs the project claim lock; lane 022-fv-lock), the CLI path `crates/cli/src/recovery.rs` (own `settle`, no save journal), the file-based autosave mode, history size trimming under the lock. One-line breaks of the real code for the save journal (`write_noting` without `note`), the recheck under the lock (`lock_offer`) and the disk check in `overlay_snapshot` were written but their runs were cut by a PC network drop; they are not in `mutate.py` until they have run.
