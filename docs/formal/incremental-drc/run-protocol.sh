@@ -5,7 +5,7 @@ jar=${TLA2TOOLS:-$HOME/kelvin-build/tools/tla2tools.jar}
 out=${OUT:-$HOME/kelvin-build/022/drc-formal/tlc}
 mkdir -p "$out"
 : > "$out/protocol-summary.txt"
-for b in none label drop share merge lose; do
+for b in none label drop share merge lose flag; do
   cfg="$out/protocol-$b.cfg"
   sed "s|^    Break = .*|    Break = \"$b\"|; s|^    MaxVer = .*|    MaxVer = ${MAXVER:-5}|" "$here/AfterEdit.cfg" > "$cfg"
   mkdir -p "$out/protocol-$b.meta"

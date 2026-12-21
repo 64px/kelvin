@@ -17,7 +17,7 @@
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS MaxVer, Break   \* Break: "none", or one deliberate break: "label", "drop", "share", "merge", "lose"
+CONSTANTS MaxVer, Break   \* Break: "none", or one deliberate break: "label", "drop", "share", "merge", "lose", "flag"
 
 None == 0
 Versions == 1..MaxVer
@@ -32,13 +32,16 @@ VARIABLES
     base,       \* [src, live] or None (AfterEdit.base): src is the version its findings ran on, live the version it compares edits with
     shown,      \* [content, label] or None (checks.drc and ran_for): content is the version the findings ran on, label the version the panel says
     mergeOf,    \* mergeOf[v] is the version whose fills v took in (checked_fills_merged), or None
-    had         \* a base exists that no explicit Run has thrown away
+    had,        \* a base exists that no explicit Run has thrown away
+    updated,    \* the findings shown were updated after an edit, not found by a full Run (checks.updated_after_edit)
+    written     \* what the last output (saved report, plot or fab job) was made from: [kind]
 
-vars == <<ver, gesture, open, explicit, job, jobBase, base, shown, mergeOf, had>>
+vars == <<ver, gesture, open, explicit, job, jobBase, base, shown, mergeOf, had, updated, written>>
 
 NoJob == [of |-> None, stopped |-> FALSE]
 NoBase == [src |-> None, live |-> None]
-NoShown == [content |-> None, label |-> None]
+NoShown == [content |-> None, label |-> None, kind |-> "none"]
+NoWritten == [kind |-> "none"]
 
 Init == /\ ver = 1
         /\ gesture = FALSE
@@ -50,26 +53,28 @@ Init == /\ ver = 1
         /\ shown = NoShown
         /\ mergeOf = [v \in Versions |-> None]
         /\ had = FALSE
+        /\ updated = FALSE
+        /\ written = NoWritten
 
 \* after_edit_due (after_edit.rs): a design check ran before, nothing runs, nothing is being drawn, the panel is open, the board moved on.
 Due == /\ ~gesture /\ open /\ shown.label # None /\ explicit = None /\ job.of = None /\ shown.label # ver
 
-Edit == /\ ~gesture /\ ver < MaxVer /\ ver' = ver + 1 /\ UNCHANGED <<gesture, open, explicit, job, jobBase, base, shown, mergeOf, had>>
+Edit == /\ ~gesture /\ ver < MaxVer /\ ver' = ver + 1 /\ UNCHANGED <<gesture, open, explicit, job, jobBase, base, shown, mergeOf, had, updated, written>>
 
 GestureStart == /\ ~gesture /\ gesture' = TRUE
                 /\ job' = IF job.of # None THEN [job EXCEPT !.stopped = TRUE] ELSE job
-                /\ UNCHANGED <<ver, open, explicit, jobBase, base, shown, mergeOf, had>>
+                /\ UNCHANGED <<ver, open, explicit, jobBase, base, shown, mergeOf, had, updated, written>>
 
 GestureEnd == /\ gesture /\ ver < MaxVer /\ gesture' = FALSE /\ ver' = ver + 1
-              /\ UNCHANGED <<open, explicit, job, jobBase, base, shown, mergeOf, had>>
+              /\ UNCHANGED <<open, explicit, job, jobBase, base, shown, mergeOf, had, updated, written>>
 
-TogglePanel == /\ open' = ~open /\ UNCHANGED <<ver, gesture, explicit, job, jobBase, base, shown, mergeOf, had>>
+TogglePanel == /\ open' = ~open /\ UNCHANGED <<ver, gesture, explicit, job, jobBase, base, shown, mergeOf, had, updated, written>>
 
 StartAfterEdit == /\ Due
                   /\ job' = [of |-> ver, stopped |-> FALSE]
                   /\ jobBase' = base
                   /\ base' = IF Break = "share" THEN base ELSE NoBase
-                  /\ UNCHANGED <<ver, gesture, open, explicit, shown, mergeOf, had>>
+                  /\ UNCHANGED <<ver, gesture, open, explicit, shown, mergeOf, had, updated, written>>
 
 \* collect_after_edit: a stopped job gives its base back and shows nothing; a finished job shows its result unless an explicit Run runs.
 FinishAfterEdit ==
@@ -78,23 +83,26 @@ FinishAfterEdit ==
     /\ IF job.stopped
        THEN /\ base' = (IF Break = "drop" THEN NoBase ELSE jobBase)
             /\ shown' = (IF Break = "lose" THEN NoShown ELSE shown)
+            /\ updated' = updated
        ELSE /\ base' = [src |-> job.of, live |-> job.of]
-            /\ shown' = IF explicit = None THEN [content |-> job.of, label |-> IF Break = "label" THEN ver ELSE job.of] ELSE shown
-    /\ UNCHANGED <<ver, gesture, open, explicit, mergeOf, had>>
+            /\ shown' = IF explicit = None THEN [content |-> job.of, label |-> IF Break = "label" THEN ver ELSE job.of, kind |-> "updated"] ELSE shown
+            /\ updated' = IF explicit = None /\ Break # "flag" THEN TRUE ELSE updated
+    /\ UNCHANGED <<ver, gesture, open, explicit, mergeOf, had, written>>
 
 \* run_drc: forget() stops the job and drops the base, then the Run starts on the present version.
 StartExplicit == /\ explicit = None /\ ~gesture
                  /\ explicit' = ver
                  /\ job' = NoJob /\ jobBase' = NoBase /\ base' = NoBase /\ had' = FALSE
-                 /\ UNCHANGED <<ver, gesture, open, shown, mergeOf>>
+                 /\ UNCHANGED <<ver, gesture, open, shown, mergeOf, updated, written>>
 
 \* finish_check: the Run's findings are for the version it started on; the base is its checked board.
 FinishExplicit == /\ explicit # None
                   /\ explicit' = None
-                  /\ shown' = [content |-> explicit, label |-> explicit]
+                  /\ shown' = [content |-> explicit, label |-> explicit, kind |-> "full"]
                   /\ base' = [src |-> explicit, live |-> explicit]
                   /\ had' = TRUE
-                  /\ UNCHANGED <<ver, gesture, open, job, jobBase, mergeOf>>
+                  /\ updated' = FALSE
+                  /\ UNCHANGED <<ver, gesture, open, job, jobBase, mergeOf, written>>
 
 \* keep_filled_zones then checked_fills_merged: the fills of the Run go into the document (a new version, a merge) while the document is unchanged since the Run started;
 \* the panel then says the findings are for the new version, and the base compares edits with the merged document.
@@ -103,9 +111,14 @@ MergeFills == /\ shown.label # None /\ (Break = "merge" \/ (shown.label = ver /\
               /\ mergeOf' = [mergeOf EXCEPT ![ver + 1] = ver]
               /\ shown' = [shown EXCEPT !.label = ver + 1]
               /\ base' = IF base.src # None THEN [base EXCEPT !.live = ver + 1] ELSE base
-              /\ UNCHANGED <<gesture, open, explicit, job, jobBase, had>>
+              /\ UNCHANGED <<gesture, open, explicit, job, jobBase, had, updated, written>>
 
-Next == Edit \/ GestureStart \/ GestureEnd \/ TogglePanel \/ StartAfterEdit \/ FinishAfterEdit \/ StartExplicit \/ FinishExplicit \/ MergeFills
+\* A saved report, a plot or a fab job (edit.rs save report, plot_board.rs, job_run.rs): a result updated after an edit is never used, a full Run is made first.
+WriteOutput == /\ shown.label # None /\ explicit = None
+               /\ written' = [kind |-> IF updated THEN "full" ELSE shown.kind]
+               /\ UNCHANGED <<ver, gesture, open, job, jobBase, base, shown, mergeOf, had, updated, explicit>>
+
+Next == Edit \/ GestureStart \/ GestureEnd \/ TogglePanel \/ StartAfterEdit \/ FinishAfterEdit \/ StartExplicit \/ FinishExplicit \/ MergeFills \/ WriteOutput
 
 Spec == Init /\ [][Next]_vars
 
@@ -134,6 +147,12 @@ CancelKeepsShown == [][(job.of # None /\ job.stopped /\ job'.of = None) => shown
 
 \* Once the panel shows findings it never goes back to showing none.
 ShownIsKept == [][shown.label # None => shown'.label # None]_vars
+
+\* No output reads a result that was updated after an edit.
+OutputIsFullRun == written.kind # "updated"
+
+\* The flag tells the truth about what is shown.
+FlagIsTrue == updated = (shown.kind = "updated")
 
 \* The base never belongs to a version newer than the document.
 BaseNotFromTheFuture == base.live # None => base.live <= ver

@@ -221,9 +221,9 @@ fn batched_edits(path: &Path, wanted: Wanted, about: &str, rounds: usize, until:
     }
 }
 
-fn plant_clearance_finding(engine: &mut Engine) -> bool {
+fn plant_clearance_finding(engine: &mut Engine, beside: Option<Kiid>) -> bool {
     let board = board_of(engine);
-    let Some(anchor) = segments(&board).into_iter().find(|track| track.mid.is_none() && track.net != 0 && track.layer.is_copper() && (track.start.x == track.end.x) != (track.start.y == track.end.y) && (track.start.x - track.end.x).abs() + (track.start.y - track.end.y).abs() >= 1_000_000) else { return false };
+    let Some(anchor) = segments(&board).into_iter().find(|track| track.mid.is_none() && track.net != 0 && track.layer.is_copper() && (track.start.x == track.end.x) != (track.start.y == track.end.y) && (track.start.x - track.end.x).abs() + (track.start.y - track.end.y).abs() >= 1_000_000 && beside.is_none_or(|uuid| track.uuid == uuid)) else { return false };
     let Some(other) = (1..board.nets.len() as i32).find(|&code| code != anchor.net) else { return false };
     let shift = anchor.width + 10_000;
     let at = |point: crate::geom::V2| if anchor.start.y == anchor.end.y { crate::geom::V2::new(point.x, point.y + shift) } else { crate::geom::V2::new(point.x + shift, point.y) };
@@ -305,11 +305,27 @@ fn every_corpus_board_gives_the_same_findings_after_single_edits_and_boundary_pr
         if engine.design().board.is_none() {
             continue;
         }
-        let (_, base, _) = incremental(&engine, wanted, None);
+        let (first, base, _) = incremental(&engine, wanted, None);
         single_edits(&mut engine, wanted, &base, &about, cap, until, &mut tally);
-        if plant_clearance_finding(&mut engine) {
-            let (_, base, _) = incremental(&engine, wanted, None);
-            single_edits(&mut engine, wanted, &base, &format!("{about} with a planted finding"), cap, until, &mut tally);
+        let in_findings: Vec<Kiid> = {
+            let tracks: std::collections::HashSet<Kiid> = segments(&board_of(&engine)).iter().map(|track| track.uuid).collect();
+            let mut seen = Vec::new();
+            for uuid in first.markers.violations().iter().flat_map(|violation| violation.items.iter().copied()).filter(|uuid| tracks.contains(uuid)) {
+                if !seen.contains(&uuid) {
+                    seen.push(uuid);
+                }
+            }
+            sampled(&seen, 2)
+        };
+        for beside in std::iter::once(None).chain(in_findings.into_iter().map(Some)) {
+            let depth = engine.undo_depth();
+            if plant_clearance_finding(&mut engine, beside) {
+                let (_, base, _) = incremental(&engine, wanted, None);
+                single_edits(&mut engine, wanted, &base, &format!("{about} with a planted finding{}", if beside.is_some() { " beside a finding" } else { "" }), cap, until, &mut tally);
+            }
+            while engine.undo_depth() > depth {
+                engine.undo().expect("the history has an entry");
+            }
         }
         gap_edits(&path, wanted, &about, anchors, until, &mut tally);
         batched_edits(&path, wanted, &about, env_number("KELVIN_SWEEP_BATCHES", 8) as usize, until, &mut tally);
