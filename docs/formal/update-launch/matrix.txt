@@ -1,0 +1,15 @@
+# name | spec | constants (key=value, space separated) | invariants to check (comma separated) | note
+# the code as it is today
+clean | UpdaterLaunch | MaxApps=2 MaxLaunch=1 MaxCrash=1 | TypeOK,KnownGoodStartable,UserFileKept,NoHalfVisible,NeverBackwards,PendingBeforeVisible,RunningFolderPresent,SpawnedFolderPresent,LauncherFailsOnlyWhenNothingStarts | every rule but the orphan finding
+clean3 | UpdaterLaunch | MaxApps=3 MaxLaunch=1 MaxCrash=1 | TypeOK,KnownGoodStartable,UserFileKept,NoHalfVisible,NeverBackwards,PendingBeforeVisible,RunningFolderPresent,SpawnedFolderPresent,LauncherFailsOnlyWhenNothingStarts | three copies
+clean2l | UpdaterLaunch | MaxApps=2 MaxLaunch=2 MaxCrash=1 | TypeOK,KnownGoodStartable,UserFileKept,NoHalfVisible,NeverBackwards,PendingBeforeVisible,RunningFolderPresent,SpawnedFolderPresent,LauncherFailsOnlyWhenNothingStarts | two launcher runs
+orphan | UpdaterLaunch | MaxApps=2 MaxLaunch=1 MaxCrash=0 | NoOrphanContent | FINDING: a quit during the final delete of a retired folder
+orphanfix | UpdaterLaunch | MaxApps=2 MaxLaunch=1 MaxCrash=1 Break="unitlast" | NoOrphanContent | the delete removes the unit folder before the record
+# deliberate breaks of the code
+nosync | UpdaterLaunch | MaxApps=2 MaxLaunch=1 MaxCrash=1 Break="nosync" | NoHalfVisible | stage renames the unit into place before sync_tree
+nomark | UpdaterLaunch | MaxApps=2 MaxLaunch=1 MaxCrash=1 Break="nomark" | PendingBeforeVisible | install renames before it writes the pending mark
+noclaim | UpdaterLaunch | MaxApps=2 MaxLaunch=1 MaxCrash=1 Break="noclaim" | RunningFolderPresent | retire does not take the exclusive presence lock
+noprevious | UpdaterLaunch | MaxApps=2 MaxLaunch=1 MaxCrash=1 Break="noprevious" | KnownGoodStartable | tidy keeps no older known-good version
+nocheck | UpdaterLaunch | MaxApps=2 MaxLaunch=1 MaxCrash=1 Break="nocheck" | UserFileKept | settle deletes without comparing against the file list
+nolock | UpdaterLaunch | MaxApps=3 MaxLaunch=1 MaxCrash=1 Break="nolock" | NoHalfVisible,NeverBackwards,KnownGoodStartable,UserFileKept | tidy and install do not share state/lock
+backwards | UpdaterLaunch | MaxApps=2 MaxLaunch=1 MaxCrash=1 Break="backwards" | NeverBackwards | install does not require a newer version
