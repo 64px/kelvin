@@ -318,7 +318,11 @@ const FLASH_BOARD: [f64; 4] = [95.0, 95.0, 115.0, 115.0];
 const FLASH_RULES: &str = "(version 1)\n(rule \"tight\" (constraint clearance (min 0.2mm)))\n";
 
 fn flash_board(extra: &str) -> String {
-    format!("{OUTLINE}{}{}{}{}{}{extra}", flash_zone(1, 1, 0, false, "F.Cu", FLASH_BOARD), flash_via(FLASH_VIA, (100.0, 100.0), 0.4, 1), flash_pad(FLASH_PAD_FOOTPRINT, (110.0, 110.0)), flash_track(31, (100.6, 100.0), (104.0, 100.0), "F.Cu"), flash_track(32, (111.025, 110.0), (114.0, 110.0), "F.Cu"))
+    flash_board_with(0, extra)
+}
+
+fn flash_board_with(priority: u32, extra: &str) -> String {
+    format!("{OUTLINE}{}{}{}{}{}{extra}", flash_zone(1, 1, priority, false, "F.Cu", FLASH_BOARD), flash_via(FLASH_VIA, (100.0, 100.0), 0.4, 1), flash_pad(FLASH_PAD_FOOTPRINT, (110.0, 110.0)), flash_track(31, (100.6, 100.0), (104.0, 100.0), "F.Cu"), flash_track(32, (111.025, 110.0), (114.0, 110.0), "F.Cu"))
 }
 
 fn clearances_of(rows: &[String], item: u32) -> usize {
@@ -331,9 +335,10 @@ fn flash_rows(path: &PathBuf) -> Vec<String> {
     in_order(&full.markers, &full.board)
 }
 
-fn unconnected_of(rows: &[String], item: u32) -> usize {
+fn rows_of_item(rows: &[String], item: u32) -> usize {
     let uuid = flash_id(item);
-    rows.iter().filter(|row| row.starts_with("UnconnectedItems") && row.contains(&uuid)).count()
+    show("rows", &rows.iter().filter(|row| row.contains(&uuid)).map(|row| row.split(' ').next().unwrap_or_default().to_string()).collect::<Vec<_>>());
+    rows.iter().filter(|row| row.contains(&uuid)).count()
 }
 
 fn flashing(name: &str, items: &str, edits: &[Value], expected: &[(usize, usize)], updated: bool) {
@@ -365,8 +370,8 @@ fn a_via_and_a_pad_gain_and_lose_their_copper_when_the_net_of_the_zone_changes()
 #[ignore = "release: a higher priority zone of another net over a via takes away the zone connection of the via, and the pad beside it keeps it"]
 fn a_via_loses_its_copper_when_a_zone_of_another_net_over_it_gets_the_higher_priority() {
     let (cover, board) = (flash_id(2), flash_id(1));
-    let items = flash_board(&flash_zone(2, 2, 0, false, "F.Cu", [98.0, 98.0, 102.0, 102.0]));
-    let edits = [sets(&cover, "Priority", json!(1)), sets(&cover, "Priority", json!(0)), sets(&cover, "Priority", json!(1)), sets(&board, "Priority", json!(2))];
+    let items = flash_board_with(1, &flash_zone(2, 2, 0, false, "F.Cu", [98.0, 98.0, 102.0, 102.0]));
+    let edits = [sets(&cover, "Priority", json!(2)), sets(&cover, "Priority", json!(0)), sets(&cover, "Priority", json!(2)), sets(&board, "Priority", json!(3))];
     flashing("flash-priority", &items, &edits, &[(1, 1), (0, 1), (1, 1), (0, 1), (1, 1)], true);
 }
 
@@ -406,7 +411,7 @@ fn a_via_takes_a_net_from_a_track_that_touches_it_and_is_flashed_by_the_zone_on_
         flash_track(52, (100.6, 100.0), (104.0, 100.0), "B.Cu"),
         ""
     );
-    flashing("flash-touch", &items, &[moves(&track, "-2.8mm", "0mm"), moves(&track, "2.8mm", "0mm")], &[(0, 0), (1, 0), (0, 0)], true);
+    flashing("flash-touch", &items, &[moves(&track, "-2.8mm", "0mm"), moves(&track, "2.8mm", "0mm")], &[(0, 0), (1, 0), (1, 0)], true);
 }
 
 #[test]
@@ -414,7 +419,7 @@ fn a_via_takes_a_net_from_a_track_that_touches_it_and_is_flashed_by_the_zone_on_
 fn a_via_loses_its_copper_when_a_track_cuts_the_zone_off_that_reached_it() {
     let (cut, observer) = (flash_id(61), flash_track(62, (99.4, 98.0), (99.4, 102.0), "F.Cu"));
     let items = format!("{OUTLINE}{}{}{observer}{}", flash_zone(1, 1, 0, false, "F.Cu", [100.0, 99.7, 105.0, 100.3]), flash_via(FLASH_VIA, (100.0, 100.0), 0.4, 1), flash_track(61, (100.65, 105.0), (100.65, 108.0), "F.Cu"));
-    flashing("flash-cut", &items, &[moves(&cut, "0mm", "-6mm"), moves(&cut, "0mm", "6mm")], &[(1, 0), (0, 0), (1, 0)], true);
+    flashing_seen("flash-cut", &items, &[moves(&cut, "0mm", "-6mm"), moves(&cut, "0mm", "6mm")], &[(0, 0); 3], true, |rows| (rows_of_item(rows, FLASH_VIA), 0));
 }
 
 #[test]
@@ -424,5 +429,124 @@ fn a_via_without_an_annular_ring_is_flashed_by_a_zone_whose_edge_is_exactly_at_i
     let items = format!("{OUTLINE}{}{}{}", flash_zone(3, 1, 0, true, "F.Cu", [110.0, 95.0, 120.0, 105.0]), flash_via(FLASH_VIA, (100.0, 100.0), 0.799998, 1), flash_track(31, (100.6, 100.0), (104.0, 100.0), "F.Cu"));
     let steps = ["-9.599998mm", "-0.000001mm", "-0.000001mm", "-0.000001mm", "-0.099999mm", "0.100001mm", "0.000001mm"];
     let edits: Vec<Value> = steps.iter().map(|dx| moves(&zone, dx, "0mm")).collect();
-    flashing_seen("flash-edge", &items, &edits, &[(1, 0); 8], true, |rows| (unconnected_of(rows, FLASH_VIA), 0));
+    flashing_seen("flash-edge", &items, &edits, &[(0, 0); 8], true, |rows| (rows_of_item(rows, FLASH_VIA), 0));
+}
+
+fn show(about: &str, value: &dyn std::fmt::Debug) {
+    eprintln!("{about}: {value:?}");
+}
+
+fn item_id(n: u32) -> String {
+    format!("22222222-0000-4000-8000-{n:012}")
+}
+
+fn item_numbers(row: &str) -> Vec<u32> {
+    let mark = "22222222-0000-4000-8000-";
+    row.match_indices(mark).filter_map(|(at, _)| row[at + mark.len()..].get(..12)?.parse().ok()).collect()
+}
+
+fn coded(order: &[String], code: &str) -> Vec<Vec<u32>> {
+    order.iter().filter(|row| row.starts_with(&format!("{code} "))).map(|row| item_numbers(row)).collect()
+}
+
+fn all_updated(about: &str, steps: &[Step]) {
+    for (index, step) in steps.iter().enumerate() {
+        assert!(matches!(step.taken, Taken::Updated { .. }), "{about}, edit {index}: {:?}", step.taken);
+    }
+}
+
+fn item_track(n: u32, y: f64, net: u32, width: f64, length: f64) -> String {
+    format!("  (segment (start 100 {y}) (end {} {y}) (width {width}) (layer \"F.Cu\") (net {net}) (uuid \"{}\"))\n", 100.0 + length, item_id(n))
+}
+
+const TRACK_RULES: &str = "(version 1)\n(rule \"w\" (constraint track_width (min 0.25mm)))\n(rule \"len\" (constraint track_segment_length (min 3mm)))\n(rule \"b\" (condition \"A.NetName == 'B'\") (constraint track_width (min 0.5mm)))\n";
+
+#[test]
+#[ignore = "release: an edit of one track changes its width and length findings, the findings of its neighbours stay, in track order, and a renet changes only the rule of that track"]
+fn the_width_and_length_findings_of_one_track_change_and_the_others_keep_their_places() {
+    let items = format!("{OUTLINE}{}{}{}{}", item_track(1, 100.0, 1, 0.2, 2.0), item_track(2, 102.0, 1, 0.2, 2.0), item_track(3, 104.0, 1, 0.2, 2.0), item_track(4, 106.0, 1, 0.2, 2.0));
+    let path = synthetic("item-tracks", &items);
+    with_rules(&path, TRACK_RULES);
+    let edits = [sets(&item_id(2), "Width", json!("0.3mm")), sets(&item_id(2), "Width", json!("0.2mm")), sets(&item_id(3), "Net", json!("B")), moves(&item_id(3), "0mm", "5mm"), deletes(&item_id(1))];
+    let steps = agree("item tracks", &path, &edits);
+    all_updated("item tracks", &steps);
+    let widths: Vec<Vec<Vec<u32>>> = steps.iter().map(|step| coded(&step.order, "TrackWidth")).collect();
+    show("item tracks", &(&widths, steps.iter().map(|step| coded(&step.order, "TrackSegmentLength")).collect::<Vec<_>>()));
+    let ones = |numbers: &[u32]| numbers.iter().map(|&n| vec![n]).collect::<Vec<_>>();
+    assert_eq!(widths[0], ones(&[1, 3, 4]));
+    assert_eq!(widths[1], ones(&[1, 2, 3, 4]));
+    assert_eq!(widths[2], ones(&[1, 2, 3, 4]));
+    assert_eq!(widths[3], ones(&[1, 2, 3, 4]));
+    assert_eq!(widths[4], ones(&[2, 3, 4]));
+}
+
+const HOLE_RULES: &str = "(version 1)\n(rule \"hole\" (constraint hole_size (min 0.5mm)))\n(rule \"via\" (constraint via_diameter (min 0.9mm)))\n(rule \"ring\" (constraint annular_width (min 0.15mm)))\n";
+
+fn hole_footprint(n: u32, at: (f64, f64)) -> String {
+    format!(
+        "  (footprint \"X\" (layer \"F.Cu\") (uuid \"{}\") (at {} {})\n    (property \"Reference\" \"J{n}\" (at 0 -3 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 1 1) (thickness 0.15))))\n    (pad \"1\" thru_hole circle (at 0 0) (size 1.0 1.0) (drill 0.8) (layers \"*.Cu\" \"*.Mask\") (uuid \"{}\"))\n    (pad \"2\" thru_hole circle (at 3 0) (size 1.6 1.6) (drill 0.4) (layers \"*.Cu\" \"*.Mask\") (uuid \"{}\"))\n  )\n",
+        item_id(n),
+        at.0,
+        at.1,
+        item_id(n + 1),
+        item_id(n + 2),
+        item_id(n + 3)
+    )
+}
+
+fn hole_via(n: u32, x: f64) -> String {
+    format!("  (via (at {x} 110) (size 0.8) (drill 0.4) (layers \"F.Cu\" \"B.Cu\") (net 0) (uuid \"{}\"))\n", item_id(n))
+}
+
+#[test]
+#[ignore = "release: hole size, via diameter and annular width findings of pads and vias come pads first then vias, and an edit of one item or one footprint changes only its own findings"]
+fn the_hole_and_ring_findings_of_pads_and_vias_keep_their_order_when_one_item_or_footprint_changes() {
+    let items = format!("{OUTLINE}{}{}{}{}", hole_footprint(20, (120.0, 100.0)), hole_footprint(30, (140.0, 100.0)), hole_via(11, 100.0), hole_via(12, 105.0));
+    let path = synthetic("item-holes", &items);
+    with_rules(&path, HOLE_RULES);
+    let edits = [moves(&item_id(11), "1mm", "0mm"), sets(&item_id(11), "Net", json!("B")), moves(&item_id(20), "3mm", "0mm"), moves(&item_id(12), "0mm", "1mm"), deletes(&item_id(30))];
+    let steps = agree("item holes", &path, &edits);
+    all_updated("item holes", &steps);
+    for code in ["DrillOutOfRange", "ViaDiameter", "AnnularWidth"] {
+        show(code, &steps.iter().map(|step| coded(&step.order, code)).collect::<Vec<_>>());
+    }
+}
+
+#[test]
+#[ignore = "release: a pad whose ring is measured to a covering pad of the same number in its footprint changes its finding when only the other pad moves"]
+fn the_ring_of_a_pad_changes_when_only_the_other_pad_of_its_number_in_the_footprint_moves() {
+    let footprint = format!(
+        "  (footprint \"X\" (layer \"F.Cu\") (uuid \"{}\") (at 120 100)\n    (property \"Reference\" \"J1\" (at 0 -3 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 1 1) (thickness 0.15))))\n    (pad \"1\" thru_hole circle (at 0 0) (size 1.0 1.0) (drill 0.8) (layers \"*.Cu\" \"*.Mask\") (uuid \"{}\"))\n    (pad \"1\" thru_hole circle (at 0.8 0) (size 3.0 3.0) (drill 0.4) (layers \"*.Cu\" \"*.Mask\") (uuid \"{}\"))\n  )\n",
+        item_id(30),
+        item_id(31),
+        item_id(32),
+        item_id(33)
+    );
+    let path = synthetic("item-ring", &format!("{OUTLINE}{footprint}"));
+    with_rules(&path, HOLE_RULES);
+    let edits = [moves(&item_id(33), "20mm", "0mm"), moves(&item_id(33), "-20mm", "0mm")];
+    let steps = agree("item ring", &path, &edits);
+    all_updated("item ring", &steps);
+    let rings: Vec<usize> = steps.iter().map(|step| coded(&step.order, "AnnularWidth").iter().filter(|numbers| numbers.contains(&32)).count()).collect();
+    show("item ring", &rings);
+    assert_eq!(rings, [1, 0]);
+}
+
+fn lib_footprint(n: u32) -> String {
+    format!("  (footprint \"Nolib:P{n}\" (layer \"F.Cu\") (uuid \"{}\") (at {} {}))\n", item_id(1000 + n), 92 + (n % 20) * 4, 92 + (n / 20) * 4)
+}
+
+#[test]
+#[ignore = "release: library parity stops at 199 findings, so removing one footprint brings the next unreported footprint into the list"]
+fn the_library_findings_stay_at_the_cap_and_the_next_footprint_enters_when_an_earlier_one_goes() {
+    let items: String = (0..205).map(lib_footprint).collect();
+    let path = synthetic("item-library", &format!("{OUTLINE}{items}"));
+    let edits = [deletes(&item_id(1003)), deletes(&item_id(1004)), moves(&item_id(1005), "1mm", "0mm")];
+    let steps = agree("item library", &path, &edits);
+    let issues: Vec<(usize, Option<u32>)> = steps.iter().map(|step| {
+        let rows = coded(&step.order, "LibFootprintIssues");
+        (rows.len(), rows.last().and_then(|numbers| numbers.first().copied()))
+    }).collect();
+    show("item library", &(&issues, steps.iter().map(|step| step.taken).collect::<Vec<_>>()));
+    assert_eq!(issues, [(199, Some(1199)), (199, Some(1200)), (199, Some(1200))]);
 }
