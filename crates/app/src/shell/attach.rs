@@ -19,12 +19,14 @@ use super::plugins::Change;
 use super::{BoardChange, State, View};
 use crate::shell::feedback::Kind;
 
+mod bound;
 pub(super) mod benchmark;
 #[cfg(test)]
 mod do_tests;
 #[cfg(test)]
 mod show_tests;
 pub(super) mod level;
+mod follow;
 mod observe;
 mod outside;
 mod practice;
@@ -90,6 +92,7 @@ pub struct Agents {
     denied: Vec<u64>,
     stopped_runs: Vec<String>,
     levels: BTreeMap<u64, level::SessionLevel>,
+    bound: BTreeMap<u64, bound::Design>,
     seen: stale::SeenBy,
     pub(super) pointing: Option<show::Pointing>,
 }
@@ -379,6 +382,7 @@ impl State {
     fn agent_left(&mut self, session: u64) {
         self.agents.sessions.retain(|s| s.0 != session);
         self.agents.levels.remove(&session);
+        self.agents.bound.remove(&session);
         self.agents.seen.remove(&session);
         self.cancel_agent_run(session);
         self.drop_proposal_in_flight(Some(&[session]), "the agent left");
@@ -427,6 +431,8 @@ impl State {
         other.agents.sessions.extend(std::mem::take(&mut self.agents.sessions));
         other.agents.named.extend(std::mem::take(&mut self.agents.named));
         other.agents.queued.extend(std::mem::take(&mut self.agents.queued));
+        other.agents.levels.extend(std::mem::take(&mut self.agents.levels));
+        other.agents.bound.extend(std::mem::take(&mut self.agents.bound));
     }
 
     fn agent_name(&self, session: u64) -> String {
@@ -449,11 +455,16 @@ impl State {
         if self.engine.is_some() {
             super::agentbar::follow_project(self);
         }
-        let author = Author::Agent { name: self.agent_name(session) };
-        let Some(engine) = self.engine.as_mut() else {
-            let _ = reply.send(Err("the app has no project open".into()));
+        if self.engine.is_none() {
+            let _ = reply.send(Err(self.no_design_refusal(session)));
             return;
-        };
+        }
+        if let Some(refusal) = self.design_refusal(session, tool, args) {
+            let _ = reply.send(Err(refusal));
+            return;
+        }
+        let author = Author::Agent { name: self.agent_name(session) };
+        let engine = self.engine.as_mut().expect("a design is open");
         let run = self.agents.run_card.as_ref().filter(|card| card.session == session).map_or(session * 2, |card| card.run);
         engine.set_agent_run(Some(run));
         if tool == observe::OBSERVE {
@@ -986,3 +997,5 @@ mod tests;
 mod practice_tests;
 #[cfg(test)]
 mod stale_tests;
+#[cfg(test)]
+mod project_tests;

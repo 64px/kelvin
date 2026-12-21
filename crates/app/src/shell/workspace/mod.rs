@@ -162,8 +162,13 @@ pub(crate) fn route_agent_event(s: &mut State, event: super::attach::Event) -> O
     if s.owns_agent_event(&event) {
         return Some(event);
     }
+    let session = event.session();
     match s.workspace.tabs.iter_mut().filter_map(|tab| tab.parked.as_deref_mut()).find(|parked| parked.owns_agent_event(&event)) {
         Some(parked) => {
+            if let Some(departing) = session.and_then(|session| parked.release_session(session)) {
+                s.agents.arrive(departing);
+                return Some(event);
+            }
             parked.agents.queue(event);
             parked.agent_events();
             None

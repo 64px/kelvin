@@ -122,6 +122,10 @@ If the same project is open in Kelvin when an agent saves it, Kelvin displays `<
 
 `kelvin mcp --attach [PORT]` connects an outside agent to the design currently open in Kelvin over a local port (`47913` unless `KELVIN_ATTACH_PORT` sets another port). Edits appear in the app for review in the same way as edits from the agent bar, with the same mode, access level, **Accept**, and **Reject** controls.
 
+The agent works on the design in the tab you have in front of you. Open another project in a new tab and its next call reads that project. If you changed the open design since the agent last read it, its next edit or save is refused and names both projects, and nothing changes; it reads the design again and goes on. The overview of the design (`open`, `kelvin.summary()`) names the app that answered, with its process id and port, and the path of the open project, so you can tell a session that works in the app from a plain `kelvin mcp` that holds a project of its own.
+
+When an agent is refused for its access level, the message names where the cap comes from: Session access in the app, the `--level` or `KELVIN_LEVEL` that the MCP server was started with, or the project's `.kelvin/agent-level` file, each with its value.
+
 The app listens only while AI is on and the first-run steps are complete. Each time it starts listening, it writes a token to the settings folder, which `kelvin mcp --attach` reads. On macOS and Linux, only your account can read that file.
 
 To use attach mode in your agent's MCP configuration, replace `"args": ["mcp"]` with `"args": ["mcp", "--attach"]`. Pass `kelvin mcp --level LEVEL` or set `KELVIN_LEVEL=LEVEL` to lower the access level for the session; the stricter setting wins.

@@ -556,6 +556,10 @@ pub fn holds_run(s: &State, run: &str) -> bool {
     s.agent_bar.running.as_ref().is_some_and(|running| running.run == run) || s.agent_bar.warm.as_ref().is_some_and(|warm| warm.run == run)
 }
 
+pub fn serves_run(s: &State, session: u64) -> bool {
+    s.agent_bar.running.as_ref().is_some_and(|running| running.sessions.contains(&session)) || s.agent_bar.warm.as_ref().is_some_and(|warm| warm.sessions.contains(&session))
+}
+
 pub fn called(s: &mut State, session: u64, tool: &str, args: &Value) {
     let bar = &mut s.agent_bar;
     if !bar.running.as_ref().is_some_and(|running| running.sessions.contains(&session)) {

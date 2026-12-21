@@ -64,6 +64,7 @@ pub(crate) struct HostState {
     mode: Mode,
     pub(crate) by_user: bool,
     pub(crate) attached: bool,
+    pub(crate) app: Option<Value>,
     pub(crate) doubtful: bool,
     clean: DraftMark,
     sdk: std::cell::OnceCell<Vec<kelvin_engine::ax::Doc>>,
@@ -97,6 +98,7 @@ impl HostState {
             mode,
             by_user: false,
             attached: false,
+            app: script.app.clone(),
             doubtful: false,
             clean,
             sdk: Default::default(),
@@ -434,7 +436,12 @@ impl Host<'_> {
             }
             "summary" => {
                 permissions.require_any_read("kelvin.summary")?;
-                facade::summary(self.engine, permissions, parse(op, args)?)
+                let whole = args["of"].is_null();
+                let mut summary = facade::summary(self.engine, permissions, parse(op, args)?)?;
+                if let (true, Some(app)) = (whole, &self.state.app) {
+                    summary["app"] = app.clone();
+                }
+                Ok(summary)
             }
             "connections" => facade::trace(self.engine, permissions, args),
             "find" => {

@@ -65,7 +65,7 @@ Each call gets one line back: `{"ok": value}` or `{"error": "message"}`. For mos
 
 One call runs at a time on a connection. During a call, any line but a cancel is dropped and answered with `a call is already waiting; cancel it first`, ahead of the first call's reply. `{"cancel": true}` has no reply of its own. A call that waits for review, waits its turn or runs beside the frame is answered with `{"error": "cancelled by the client"}`. A change that was already applied stays. While no call is waiting, a line that is not JSON ends the session.
 
-Other errors a client can meet: `the app closed`, `the app has no project open`, `the user stopped this agent in Kelvin; it can do nothing more` and `unknown tool: <name>`.
+Other errors a client can meet: `the app closed`, `the app has no project open`, `the user stopped this agent in Kelvin; it can do nothing more` and `unknown tool: <name>`. With no project open the text goes on with the design the session was last served: ``the app has no project open; this session last served `Board V2` (<path>). Ask the person to open a project: calls follow the design that is open``.
 
 ### Names the app answers
 
@@ -101,6 +101,14 @@ The attached MCP client sends a `do {setup}` patch as data to `execute`. The app
 The wire refuses `open` because the app holds its own project. `redo` applies at once, as `undo` does.
 
 The app also answers every engine command and every design query by its own name, with `_` for each dot: `item.move` is `item_move`. A command called this way goes to the person's review, like `edit`. The Git queries are not answered by their own names; `query` takes them. The command and query families grow with the engine. A new name of any other kind goes into the table above.
+
+### Which design a session serves
+
+A session serves the design in the tab the person has in front of them. Open another project in a new tab and the session's next call reads it; close that tab and the session goes back to the one before. A session whose proposal still waits for review, whose call still runs, or that belongs to an agent started from the agent bar stays with its tab until that ends. Each session keeps the design it last read as its bound design. After the open design changed, the first write (`execute`, `plugin` run, `edit`, `apply_batch`, a command by its own name, `save`, `vcs`, `project`, `render` with `save`) is refused and nothing changes: `{"error": "design_changed", "applied": false, "bound": {"project", "path"}, "active": {"project", "path"}, "next": ...}`. A whole `summary`, or `open` without `focus`, reads the design that is open now and binds the session to it; reads of any other kind already answer from the open design.
+
+The whole `summary` (`open` and `kelvin.summary()` in a script) carries `app: {pid, port, project}`: the process that answered, the port it listens on and the path of the open project file. A call that answers without this field was not answered by the app. A standalone `kelvin mcp PROJECT` session never has it.
+
+A level refusal in an attached session reads `this session runs at level L: the app's Session access is X, the MCP server asked level Y (or: asked for no level), the project's .kelvin/agent-level is Z (or: the project has no .kelvin/agent-level file); the cap that holds is ...`. The client adds `this MCP server was started with --level Y, KELVIN_LEVEL=W` for the flags that it was started with.
 
 ### Edits made while the person works
 
