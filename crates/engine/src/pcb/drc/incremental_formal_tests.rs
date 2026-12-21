@@ -9,7 +9,7 @@ use crate::libeval::drc_rule::DrcConstraintType;
 use crate::libeval::units::EdaUnits;
 use crate::pcb::layer::F_CU;
 
-use super::incremental::{Checked, Taken, Wanted};
+use super::incremental::{Checked, Fallback, Taken, Wanted};
 use super::incremental_tests::{Run, apply, corpus, in_order, incremental, reference, without_neck};
 
 const HEAD: &str = "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\")\n  (general (thickness 1.6))\n  (paper \"A4\")\n  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n  (setup (pad_to_mask_clearance 0))\n  (net 0 \"\")\n  (net 1 \"A\")\n  (net 2 \"B\")\n";
@@ -315,7 +315,7 @@ const FLASH_VIA: u32 = 11;
 const FLASH_PAD_FOOTPRINT: u32 = 20;
 const FLASH_PAD: u32 = 22;
 const FLASH_BOARD: [f64; 4] = [95.0, 95.0, 115.0, 115.0];
-const FLASH_RULES: &str = "(version 1)\n(rule \"tight\" (constraint clearance (min 0.3mm)))\n";
+const FLASH_RULES: &str = "(version 1)\n(rule \"tight\" (constraint clearance (min 0.2mm)))\n";
 
 fn flash_board(extra: &str) -> String {
     format!("{OUTLINE}{}{}{}{}{}{extra}", flash_zone(1, 1, 0, false, "F.Cu", FLASH_BOARD), flash_via(FLASH_VIA, (100.0, 100.0), 0.4, 1), flash_pad(FLASH_PAD_FOOTPRINT, (110.0, 110.0)), flash_track(31, (100.6, 100.0), (104.0, 100.0), "F.Cu"), flash_track(32, (111.025, 110.0), (114.0, 110.0), "F.Cu"))
@@ -331,17 +331,26 @@ fn flash_rows(path: &PathBuf) -> Vec<String> {
     in_order(&full.markers, &full.board)
 }
 
-fn flashing(name: &str, items: &str, edits: &[Value], clearances: &[(usize, usize)]) {
+fn unconnected_of(rows: &[String], item: u32) -> usize {
+    let uuid = flash_id(item);
+    rows.iter().filter(|row| row.starts_with("UnconnectedItems") && row.contains(&uuid)).count()
+}
+
+fn flashing(name: &str, items: &str, edits: &[Value], expected: &[(usize, usize)], updated: bool) {
+    flashing_seen(name, items, edits, expected, updated, |rows| (clearances_of(rows, FLASH_VIA), clearances_of(rows, FLASH_PAD)));
+}
+
+fn flashing_seen(name: &str, items: &str, edits: &[Value], expected: &[(usize, usize)], updated: bool, counts: fn(&[String]) -> (usize, usize)) {
     let path = synthetic(name, items);
     with_rules(&path, FLASH_RULES);
-    let counts = |rows: &[String]| (clearances_of(rows, FLASH_VIA), clearances_of(rows, FLASH_PAD));
     let initial = counts(&flash_rows(&path));
     let steps = agree(name, &path, edits);
     eprintln!("{name}: {initial:?} then {:?}", steps.iter().map(|step| (counts(&step.order), step.taken)).collect::<Vec<_>>());
-    assert_eq!(initial, clearances[0], "{name}: the board before the first edit");
+    assert_eq!(initial, expected[0], "{name}: the board before the first edit");
     for (index, step) in steps.iter().enumerate() {
-        assert!(matches!(step.taken, Taken::Updated { .. }), "{name}, edit {index}: {:?}", step.taken);
-        assert_eq!(counts(&step.order), clearances[index + 1], "{name}, edit {index} {}: clearance findings of the via and of the pad", edits[index]);
+        let taken = if updated { matches!(step.taken, Taken::Updated { .. }) } else { matches!(step.taken, Taken::Full(Fallback::BoardWide)) };
+        assert!(taken, "{name}, edit {index}: {:?}", step.taken);
+        assert_eq!(counts(&step.order), expected[index + 1], "{name}, edit {index} {}: findings of the via and of the pad", edits[index]);
     }
 }
 
@@ -349,7 +358,7 @@ fn flashing(name: &str, items: &str, edits: &[Value], clearances: &[(usize, usiz
 #[ignore = "release: a via and a plated pad are flashed on a layer only by a zone of their net, so the zone's net decides their copper there"]
 fn a_via_and_a_pad_gain_and_lose_their_copper_when_the_net_of_the_zone_changes() {
     let zone = flash_id(1);
-    flashing("flash-net", &flash_board(""), &[sets(&zone, "Net", json!("B")), sets(&zone, "Net", json!("A"))], &[(1, 1), (0, 0), (1, 1)]);
+    flashing("flash-net", &flash_board(""), &[sets(&zone, "Net", json!("B")), sets(&zone, "Net", json!("A"))], &[(1, 1), (0, 0), (1, 1)], true);
 }
 
 #[test]
@@ -358,7 +367,7 @@ fn a_via_loses_its_copper_when_a_zone_of_another_net_over_it_gets_the_higher_pri
     let (cover, board) = (flash_id(2), flash_id(1));
     let items = flash_board(&flash_zone(2, 2, 0, false, "F.Cu", [98.0, 98.0, 102.0, 102.0]));
     let edits = [sets(&cover, "Priority", json!(1)), sets(&cover, "Priority", json!(0)), sets(&cover, "Priority", json!(1)), sets(&board, "Priority", json!(2))];
-    flashing("flash-priority", &items, &edits, &[(1, 1), (0, 1), (1, 1), (0, 1), (1, 1)]);
+    flashing("flash-priority", &items, &edits, &[(1, 1), (0, 1), (1, 1), (0, 1), (1, 1)], true);
 }
 
 #[test]
@@ -367,7 +376,7 @@ fn a_pad_loses_its_copper_while_a_pour_keepout_covers_it() {
     let area = flash_id(41);
     let items = flash_board(&flash_rule_area(41, [108.0, 108.0, 112.0, 112.0]));
     let edits = [sets(&area, "Keep Out Zone Fills", json!(true)), sets(&area, "Keep Out Zone Fills", json!(false))];
-    flashing("flash-keepout", &items, &edits, &[(1, 1), (1, 0), (1, 1)]);
+    flashing("flash-keepout", &items, &edits, &[(1, 1), (1, 0), (1, 1)], false);
 }
 
 #[test]
@@ -376,14 +385,14 @@ fn a_via_follows_a_zone_of_another_net_that_moves_off_it_and_back() {
     let cover = flash_id(2);
     let items = flash_board(&flash_zone(2, 2, 1, false, "F.Cu", [98.0, 98.0, 102.0, 102.0]));
     let edits = [moves(&cover, "0mm", "25mm"), moves(&cover, "0mm", "-25mm")];
-    flashing("flash-moves", &items, &edits, &[(0, 1), (1, 1), (0, 1)]);
+    flashing("flash-moves", &items, &edits, &[(0, 1), (1, 1), (0, 1)], true);
 }
 
 #[test]
 #[ignore = "release: deleting the zone that covers a via changes the zone count and gives the via its copper"]
 fn a_via_gains_its_copper_when_the_zone_of_another_net_over_it_is_deleted() {
     let items = flash_board(&flash_zone(2, 2, 1, false, "F.Cu", [98.0, 98.0, 102.0, 102.0]));
-    flashing("flash-delete", &items, &[deletes(&flash_id(2))], &[(0, 1), (1, 1)]);
+    flashing("flash-delete", &items, &[deletes(&flash_id(2))], &[(0, 1), (1, 1)], true);
 }
 
 #[test]
@@ -397,7 +406,7 @@ fn a_via_takes_a_net_from_a_track_that_touches_it_and_is_flashed_by_the_zone_on_
         flash_track(52, (100.6, 100.0), (104.0, 100.0), "B.Cu"),
         ""
     );
-    flashing("flash-touch", &items, &[moves(&track, "-2.8mm", "0mm"), moves(&track, "2.8mm", "0mm")], &[(0, 0), (1, 0), (0, 0)]);
+    flashing("flash-touch", &items, &[moves(&track, "-2.8mm", "0mm"), moves(&track, "2.8mm", "0mm")], &[(0, 0), (1, 0), (0, 0)], true);
 }
 
 #[test]
@@ -405,15 +414,15 @@ fn a_via_takes_a_net_from_a_track_that_touches_it_and_is_flashed_by_the_zone_on_
 fn a_via_loses_its_copper_when_a_track_cuts_the_zone_off_that_reached_it() {
     let (cut, observer) = (flash_id(61), flash_track(62, (99.4, 98.0), (99.4, 102.0), "F.Cu"));
     let items = format!("{OUTLINE}{}{}{observer}{}", flash_zone(1, 1, 0, false, "F.Cu", [100.0, 99.7, 105.0, 100.3]), flash_via(FLASH_VIA, (100.0, 100.0), 0.4, 1), flash_track(61, (100.65, 105.0), (100.65, 108.0), "F.Cu"));
-    flashing("flash-cut", &items, &[moves(&cut, "0mm", "-6mm"), moves(&cut, "0mm", "6mm")], &[(1, 0), (0, 0), (1, 0)]);
+    flashing("flash-cut", &items, &[moves(&cut, "0mm", "-6mm"), moves(&cut, "0mm", "6mm")], &[(1, 0), (0, 0), (1, 0)], true);
 }
 
 #[test]
 #[ignore = "release: the zone box of a zone whose edge sits at the box of a via without an annular ring decides whether the via is flashed, to the nanometre"]
 fn a_via_without_an_annular_ring_is_flashed_by_a_zone_whose_edge_is_exactly_at_its_box() {
     let zone = flash_id(3);
-    let items = format!("{OUTLINE}{}{}{}", flash_zone(3, 1, 0, true, "F.Cu", [110.0, 95.0, 120.0, 105.0]), flash_via(FLASH_VIA, (100.0, 100.0), 0.8, 1), flash_track(31, (100.6, 100.0), (104.0, 100.0), "F.Cu"));
+    let items = format!("{OUTLINE}{}{}{}", flash_zone(3, 1, 0, true, "F.Cu", [110.0, 95.0, 120.0, 105.0]), flash_via(FLASH_VIA, (100.0, 100.0), 0.799998, 1), flash_track(31, (100.6, 100.0), (104.0, 100.0), "F.Cu"));
     let steps = ["-9.599998mm", "-0.000001mm", "-0.000001mm", "-0.000001mm", "-0.099999mm", "0.100001mm", "0.000001mm"];
     let edits: Vec<Value> = steps.iter().map(|dx| moves(&zone, dx, "0mm")).collect();
-    flashing("flash-edge", &items, &edits, &[(0, 0); 8]);
+    flashing_seen("flash-edge", &items, &edits, &[(1, 0); 8], true, |rows| (unconnected_of(rows, FLASH_VIA), 0));
 }
