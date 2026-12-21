@@ -39,6 +39,7 @@ case "$1" in
       [ -z "$name" ] && continue
       line=$(grep "^$name:" "$out/mutation-summary.txt")
       case "$line" in
+        *"build failed"*|*"pc-sh did not run"*) got=invalid ;;
         *"failed tests: none"*) got=uncaught ;;
         "") got=missing ;;
         *) got=caught ;;

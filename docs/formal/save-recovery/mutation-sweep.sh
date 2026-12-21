@@ -13,12 +13,15 @@ run() {
   name=$1
   case $name in
     lock-*) (cd "$tree" && "$HOME/kelvin-build/lane-cargo" "${MAC_LANE:-022-fv-save}" test -p kelvin-engine --lib vcs::tests_history::a_history_lock) > "$out/mutation-$name.log" 2>&1 ;;
-    *) (cd "$tree" && PC_SEAT=${PC_SEAT:-seat-app2} "$HOME/kelvin-build/pc-sh" "$lane" "cargo te vcs::; cargo test -p kelvin-app autosave::") > "$out/mutation-$name.log" 2>&1 ;;
+    *) (cd "$tree" && PC_SEAT=${PC_SEAT:-seat-app2} "$HOME/kelvin-build/pc-sh" "$lane" "cargo clean -p kelvin-launcher; cargo te vcs::; cargo test -p kelvin-app autosave::") > "$out/mutation-$name.log" 2>&1 ;;
   esac
   failed=$(grep -E "^test .* FAILED$" "$out/mutation-$name.log" | sed -E 's/^test (.*) \.\.\. FAILED$/\1/' | sort -u | tr '\n' ' ')
   note=""
   [ "$(grep -c '^pc-sh:' "$out/mutation-$name.log")" != 0 ] && note=", pc-sh did not run it (see the log)"
-  [ "$(grep -c 'error\[E' "$out/mutation-$name.log")" != 0 ] && note=", the build failed (see the log)"
+  if [ "$(grep -c 'could not compile\|^error\[E' "$out/mutation-$name.log")" != 0 ]; then
+    echo "$name: build failed (see the log)" >> "$out/mutation-summary.txt"
+    return
+  fi
   echo "$name: failed tests: ${failed:-none}$note" >> "$out/mutation-summary.txt"
 }
 python3 "$here/mutate.py" revert "$tree"
