@@ -303,10 +303,43 @@ Every input that a check reads from outside the `Board` and the `Source` (path, 
 - ff45bc1e18 speed, not narrowing: misc skips text-variable expansion for texts that cannot hold a variable (no `$`, `%`, `{` or escaped dollar); disallow and edge_clearance drop units outside the examined set before their parallel loop; connection_width tests the examined net first.
 - d451166411 batch 3A misc: Items scope. Disabled-layer, text-variable and assertion loops see only changed items. InvalidOutline is always replaced and taken (its board marker sits at the centre of the board's bbox). Drawing-sheet and tuning-profile findings (no item) are kept and never taken. Order: misc phase (outline 0, disabled 1, text items 2, sheet 3, assertions 4, tuning 5), then geometry rank.
 - bb621fabc4 batch 3C courtyard_clearance: Items scope. Definitions only for changed footprints, pairs only when one footprint changed (a pad uuid is in `changed` exactly when its footprint is). Order: (0, footprint index) for definitions, (1, min, max uuid rank) for pairs.
-- 30456ad0d8 batch 3B diff_pair_coupling (`Scope::Pairs`): the unit is the net pair (net_p, net_n) with all its keys (two keys can share a pair, and key_less is not a total order). A pair runs again when either net is examined or the near region meets the bbox union of every copper track of both nets (`diff_pair_boxes`, the same traversal in the provider and the merge). Order: (net_p, net_n), each pair whole.
+- 0f5c92c3a9 batch 3B diff_pair_coupling (`Scope::Pairs`): the unit is the net pair (net_p, net_n) with all its keys (two keys can share a pair, and key_less is not a total order). A pair runs again when either net is examined or the near region meets the bbox union of every copper track of both nets (`diff_pair_boxes`, the same traversal in the provider and the merge). Order: (net_p, net_n), each pair whole.
 - The NET_NAME proposal (a renetted pad adds its footprint's children) was dropped: pads never renet (`renetted()` covers tracks and copper shapes), and a footprint edit already adds every child.
 - A parallel `copper_item_tree` build was tried and reverted: rayon inside the `OnceLock` init deadlocks with concurrent callers (tests_clearance's item-layers test hung for 120 s; it passes in 0.28 s at the committed state).
 - Measured cost per update on jetson before batch 3 (providers in sequence, debug, s23): solder_mask 0.88 s, edge_clearance 0.70, connection_width 0.69, misc 0.68, sliver_checker 0.67, diff_pair_coupling 0.57, disallow 0.46, silk_clearance 0.26, courtyard_clearance 0.25, copper_clearance 0.18, every other provider 0.05 or less.
+
+### Closing gate (head dc0dc03d31, code identical to 0f5c92c3a9; debug; seat-app5 and seat-eng3 in parallel on a shared PC, 2026-12-21 15:35-16:00)
+
+- `cargo check -p kelvin-engine --all-targets` exit 0 on each intermediate commit: 072ddda103, 6e5fb115f8, 143d4d27de, db06726712, ff45bc1e18, d451166411, bb621fabc4. `cargo check --workspace --all-targets` exit 0 on the head.
+- Engine tests `pcb::drc zone_fill`: 97 + 1 passed, 0 failed (5 ignored).
+- Differential at 10 %, 147 edits on 9 boards: 0 mismatches in all three settings (default, every track error, refill off).
+- drc-compare: 301 equal, 0 different, 6 no oracle, 0 errors.
+- jetson update time, the same 20 edits (seed 0x2545f4914f6cdd1d). Columns: the full run at the head (refill of every zone with a warm memo, then DRC; main has no incremental DRC, so this is main's path per edit), the incremental update before commit 6 (610d5e7cb2), and at the head:
+
+| Edit | Full run | Update at 610d5e7cb2 | Update at head | Path |
+| --- | --- | --- | --- | --- |
+| add a copper line | 7.23 s | 3.16 s | 2.00 s | updated, 0 zones |
+| add a track | 7.09 s | 4.01 s | 3.14 s | updated, 1 zone |
+| add an edge line | 17.28 s | 18.71 s | 17.70 s | full (BoardWide) |
+| move a track | 6.81 s | 2.83 s | 3.27 s | updated, 1 zone |
+| add a user line | 6.32 s | 1.45 s | 1.63 s | updated, no copper |
+| move a footprint | 6.90 s | 6.14 s | 7.45 s | full (ManyZones) |
+| add a silk line | 7.29 s | 1.40 s | 1.95 s | updated, no copper |
+| add a track | 7.58 s | 2.03 s | 2.75 s | updated, 0 zones |
+| add a via | 18.32 s | 15.24 s | 17.21 s | full (ManyZones) |
+| move a zone corner | 8.36 s | 4.29 s | 3.86 s | updated, 2 zones |
+| add a user line | 6.65 s | 1.62 s | 1.62 s | updated, no copper |
+| widen a track | 7.44 s | 4.51 s | 4.27 s | updated, 1 zone |
+| turn a footprint | 8.69 s | 7.67 s | 8.55 s | full (ManyZones) |
+| set a severity | 7.61 s | 7.18 s | 9.02 s | full (NoBase) |
+| add a copper line | 8.21 s | 2.33 s | 2.69 s | updated, 0 zones |
+| undo | 9.25 s | 2.70 s | 2.49 s | updated |
+| undo | 9.32 s | 7.80 s | 7.44 s | full (NoBase) |
+| move a field | 8.93 s | 2.39 s | 2.41 s | updated, 568 items |
+| move a track | 8.42 s | 3.06 s | 3.06 s | updated, 3 zones |
+| undo | 7.10 s | 3.37 s | 3.07 s | updated, 3 zones |
+
+- Medians of the 14 updated edits: 2.72 s at the head, 2.77 s at 610d5e7cb2, against 7.59 s for the full run (median of 20). An update costs 36 % of a full run. Commit 6 does not move the wall time beyond the noise of the loaded PC (single edits move by up to 0.7 s either way): the DRC wall of an update is set by the providers that still run whole in parallel (solder_mask 0.88 s and sliver_checker 0.67 s in sequence) and by the preparation (propagation, refill, connectivity load). Commit 6 cuts the sequential provider work, so it frees cores, but the floor is in the later list. Fallback edits cost a full run plus 0 to 1.4 s of preparation.
 
 ### drc-formal's conditions, recorded for the steps that need them
 
