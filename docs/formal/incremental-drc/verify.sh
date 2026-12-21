@@ -3,7 +3,7 @@
 #   verify.sh protocol    AfterEdit.tla: the clean model holds, each break gives a counterexample          (Java, 1 min)
 #   verify.sh model       IncrementalDrc.tla: every run of run-all.sh against expected-model.txt          (Java, about 1 hour)
 #   verify.sh scenarios   the scenario tests, the incremental tests and the merge tests on the build machine     (about 5 min)
-#   verify.sh narrowing   only the scenarios that guard the narrowings of flashing, the item-local providers and the near providers (about 4 min)
+#   verify.sh narrowing   only the scenarios that guard the narrowings of flashing, the item-local providers, the near providers, misc, diff pairs and courtyards (about 4 min)
 #   verify.sh sweep       the corpus differential on four boards, three settings                          (about 10 min)
 #   verify.sh mutations   each one-line break of the real code against expected-mutations.txt             (about 40 min)
 # TLC results are read with the statechart skill, by name: this script never calls it.
@@ -41,14 +41,15 @@ case "$1" in
   scenarios)
     $build_run "cargo te incremental_formal_tests -- --ignored --test-threads=1; cargo te incremental_tests -- --test-threads=4; cargo te merge::tests -- --test-threads=4" > "$out/scenarios.log" 2>&1
     grep -E "^test result|^failures:" -A3 "$out/scenarios.log" | head -20
-    grep -q "test result: ok. 26 passed" "$out/scenarios.log" || status=1
+    grep -q "test result: ok. 37 passed" "$out/scenarios.log" || status=1
     [ "$(grep -c '^test result: ok' "$out/scenarios.log")" = 3 ] || status=1
     ;;
   narrowing)
-    $build_run "cargo te incremental_formal_tests::flashing_ -- --ignored --test-threads=1; cargo te incremental_formal_tests::item_local_ -- --ignored --test-threads=1; cargo te incremental_formal_tests::near_ -- --ignored --test-threads=1" > "$out/narrowing.log" 2>&1
+    $build_run "cargo te incremental_formal_tests::flashing_ -- --ignored --test-threads=1; cargo te incremental_formal_tests::item_local_ -- --ignored --test-threads=1; cargo te incremental_formal_tests::near_ -- --ignored --test-threads=1; cargo te incremental_formal_tests::batch3 -- --ignored --test-threads=1" > "$out/narrowing.log" 2>&1
     grep -E "^test result|^failures:" -A3 "$out/narrowing.log" | head -20
     [ "$(grep -c '^test result: ok. 6 passed' "$out/narrowing.log")" = 2 ] || status=1
     [ "$(grep -c '^test result: ok. 5 passed' "$out/narrowing.log")" = 1 ] || status=1
+    [ "$(grep -c '^test result: ok. 11 passed' "$out/narrowing.log")" = 1 ] || status=1
     ;;
   sweep)
     for setting in 0 1 2; do
