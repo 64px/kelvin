@@ -2,21 +2,40 @@
 //!
 //! Since macOS 26, AppKit puts the buttons back at (9, 9) and the titlebar container back to
 //! its own height whenever it lays the titlebar out again, which it does on its own (a title
-//! or appearance change, a zoom), not only on the resizes the shell sees. So the container and
-//! the buttons' own superview each get a subclass, for that instance only, whose `-layout` runs
-//! AppKit's and then puts the buttons back.
+//! or appearance change, a zoom), not only on the resizes the shell sees. So `-layout` of
+//! `NSTitlebarContainerView` and of `NSTitlebarView` (the buttons' own superview) runs AppKit's
+//! and then puts the buttons back.
+//!
+//! The hook wraps the method on AppKit's own two classes and never gives a view a class of Rune's.
+//! Kelvin 0.2.1 gave each of the two views a subclass of its own, and on macOS 26.1 the app aborted
+//! when its window first became key, in the titlebar's material update (`-[NSTitlebarView
+//! updateMaterialForSection:atIndex:]`, `Assertion failed: (imp != NULL), function
+//! NSDP_getComputedPropertyValue`). Those two views were the only AppKit views whose class Rune changed.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ffi::{c_char, c_void, CStr};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Once;
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, ClassBuilder, Sel};
-use objc2::{msg_send, sel};
+use objc2::runtime::{AnyClass, Bool, Sel};
+use objc2::sel;
 use objc2_app_kit::{NSView, NSWindow, NSWindowButton, NSWindowStyleMask};
 use objc2_foundation::NSPoint;
 use winit::window::Window;
 
 use crate::platform::macos::ns_window;
+
+unsafe extern "C" {
+    fn class_getInstanceMethod(class: *const AnyClass, selector: Sel) -> *const c_void;
+    fn method_getImplementation(method: *const c_void) -> *const c_void;
+    fn method_setImplementation(method: *const c_void, imp: *const c_void) -> *const c_void;
+    fn class_addMethod(class: *const AnyClass, selector: Sel, imp: *const c_void, types: *const c_char) -> Bool;
+}
+
+static CONTAINER_LAYOUT: AtomicUsize = AtomicUsize::new(0);
+static TITLEBAR_LAYOUT: AtomicUsize = AtomicUsize::new(0);
 
 thread_local! {
     /// Each window's spot, by its `NSWindow` pointer, for the layout hook.
@@ -45,6 +64,7 @@ impl Drop for Spot {
 /// plus twice `y`, and the buttons sit `x, y` from the top-left at AppKit's own pitch.
 pub(crate) fn place(window: &Window, (x, y): (f32, f32)) {
     let Some(win) = ns_window(window) else { return };
+    install();
     let spot = (f64::from(x), f64::from(y));
     SPOTS.with(|s| s.borrow_mut().insert(Retained::as_ptr(&win) as usize, spot));
     place_in(&win, spot);
@@ -60,11 +80,6 @@ fn place_in(win: &NSWindow, (x, y): (f64, f64)) {
     // SAFETY: AppKit's own view hierarchy, on the main thread.
     let Some(parent) = (unsafe { close.superview() }) else { return };
     let Some(container) = (unsafe { parent.superview() }) else { return };
-    // SAFETY: live views on the main thread.
-    unsafe {
-        hold(&parent);
-        hold(&container);
-    }
     if PLACING.with(|p| p.replace(true)) {
         return;
     }
@@ -90,13 +105,22 @@ fn place_in(win: &NSWindow, (x, y): (f64, f64)) {
     PLACING.with(|p| p.set(false));
 }
 
-/// Runs AppKit's `-layout` for the view's real class, then puts the buttons back.
-unsafe extern "C" fn layout(view: &NSView, _: Sel) {
-    // Not `view.class()`'s superclass: entering full screen, AppKit observes the container and
-    // KVO puts its own subclass above Rune's, whose superclass is Rune's again.
-    let base = held_class(view).and_then(AnyClass::superclass).expect("Rune traffic-light view has a superclass");
-    // SAFETY: `base` is the class this instance had before `hold`, which implements -layout.
-    let _: () = unsafe { msg_send![super(view, base), layout] };
+unsafe extern "C" fn container_layout(view: &NSView, cmd: Sel) {
+    // SAFETY: the slot holds the implementation that `swizzle_layout` replaced, for this class.
+    unsafe { layout_then_place(view, cmd, &CONTAINER_LAYOUT) }
+}
+
+unsafe extern "C" fn titlebar_layout(view: &NSView, cmd: Sel) {
+    // SAFETY: the slot holds the implementation that `swizzle_layout` replaced, for this class.
+    unsafe { layout_then_place(view, cmd, &TITLEBAR_LAYOUT) }
+}
+
+/// Runs AppKit's `-layout`, then puts the buttons back where the window's spot says.
+unsafe fn layout_then_place(view: &NSView, cmd: Sel, original: &AtomicUsize) {
+    // SAFETY: stored by `swizzle_layout` before this function was installed as the method.
+    let original: unsafe extern "C" fn(&NSView, Sel) = unsafe { std::mem::transmute(original.load(Ordering::Relaxed)) };
+    // SAFETY: AppKit's own `-layout` for this view.
+    unsafe { original(view, cmd) };
     if PLACING.with(Cell::get) {
         return;
     }
@@ -105,27 +129,31 @@ unsafe extern "C" fn layout(view: &NSView, _: Sel) {
     place_in(&win, spot);
 }
 
-/// Gives this one view a subclass of its own class whose `-layout` places the buttons again.
-unsafe fn hold(view: &NSView) {
-    if held_class(view).is_some() {
-        return;
-    }
-    let base = view.class();
-    let name = format!("RuneTrafficLights_{}", base.name());
-    let class = match ClassBuilder::new(&name, base) {
-        Some(mut builder) => {
-            // SAFETY: the signature matches -[NSView layout].
-            unsafe { builder.add_method(sel!(layout), layout as unsafe extern "C" fn(_, _)) };
-            builder.register()
-        }
-        None => AnyClass::get(&name).expect("register Rune traffic-light view"),
-    };
-    // SAFETY: a live view on the main thread. Only its isa changes, to a subclass without
-    // ivars; the original class is never modified.
-    unsafe { AnyObject::set_class(view, class) };
+/// Wraps `-layout` of AppKit's two titlebar classes, once per process. A class that is missing on
+/// some macOS keeps its own layout: the buttons then sit where `place` last put them.
+fn install() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        swizzle_layout(c"NSTitlebarContainerView", container_layout, &CONTAINER_LAYOUT);
+        swizzle_layout(c"NSTitlebarView", titlebar_layout, &TITLEBAR_LAYOUT);
+    });
 }
 
-/// The subclass `hold` gave this view, wherever it sits in the view's class chain.
-fn held_class(view: &NSView) -> Option<&'static AnyClass> {
-    std::iter::successors(Some(view.class()), |c| c.superclass()).find(|c| c.name().starts_with("RuneTrafficLights_"))
+fn swizzle_layout(name: &CStr, wrapper: unsafe extern "C" fn(&NSView, Sel), original: &AtomicUsize) {
+    let Ok(name) = name.to_str() else { return };
+    let Some(class) = AnyClass::get(name) else { return };
+    let selector = sel!(layout);
+    // SAFETY: the Objective-C runtime on the main thread. `wrapper` has the signature of
+    // -[NSView layout]. A class without a `-layout` of its own gets one that calls the inherited
+    // method; a class that has one gets it replaced.
+    unsafe {
+        let method = class_getInstanceMethod(class, selector);
+        if method.is_null() {
+            return;
+        }
+        original.store(method_getImplementation(method) as usize, Ordering::Relaxed);
+        if !class_addMethod(class, selector, wrapper as *const c_void, c"v@:".as_ptr()).as_bool() {
+            method_setImplementation(method, wrapper as *const c_void);
+        }
+    }
 }
