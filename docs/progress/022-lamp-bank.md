@@ -49,5 +49,5 @@ Fix: `build.js` keeps the clean-DRC gate for everything except `lib_footprint_is
 
 ## Note for the orchestrator
 
-- The lamp-bank test depends on the machine's Kelvin settings folder: with an `fp-lib-table` there (this Mac has `~/Library/Preferences/kelvin/10.0/fp-lib-table`) the library findings do not appear and the test passes without the fix too; on a folder without tables (the PC seats) it pins the defect. Left as it is (no extra scope). A one-line `kelvin_engine::project::protect_user_settings()` at the top of the test, as `trust_run_tests.rs` does, would make it fail the same way on every machine; not added and not run.
+- The lamp-bank test depends on the machine's Kelvin settings folder: with an `fp-lib-table` there (this Mac has `~/Library/Preferences/kelvin/10.0/fp-lib-table`) the library findings should not appear and the test should pass without the fix too (inferred from the code, not run: no cargo on the Mac); on a folder without tables (the PC seats, seen in `diag-bad.log`) it pins the defect. Left as it is (no extra scope). A one-line `kelvin_engine::project::protect_user_settings()` at the top of the test, as `trust_run_tests.rs` does, would make it fail the same way on every machine; not added and not run.
 - No new deviation from KiCad.
