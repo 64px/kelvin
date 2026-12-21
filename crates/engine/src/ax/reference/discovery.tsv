@@ -170,6 +170,9 @@ board_item.outset	offset courtyard or silk outline around pads
 board.autoplace_selected	automatically arrange chosen components
 board.autoplace_offboard	auto position parts left beside the board after import
 board.place_footprints	apply computed positions to many components at once
+board.place_group	put several components in a row along an edge or beside another part
+board.decouple	bring bypass capacitors next to the power pins of a chip
+board.open_channel	nudge parts out of the way of a straight corridor so a trace can pass
 board_item.convert_to_arc	turn a straight segment into a curve
 board_item.convert_to_lines	explode a polygon or zone into individual segments
 board_item.convert_to_tracks	turn drawn graphics into real copper traces|antenna drawing as conductor

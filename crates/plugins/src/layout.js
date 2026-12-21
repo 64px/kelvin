@@ -1,0 +1,362 @@
+"use strict";
+(() => {
+  const k = globalThis.kelvin;
+  const SIDES = { n: "N", s: "S", e: "E", w: "W", north: "N", south: "S", east: "E", west: "W", top: "N", bottom: "S", right: "E", left: "W" };
+  const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+  const shown = (value) => (typeof value === "string" ? value : JSON.stringify(value) ?? String(value));
+  const refuse = (target, cause, hint) => new KelvinError({ error: "bad arguments", target, cause, hint, reason: "bad_argument", operation: target, effects: { memory: "unchanged", disk: "unchanged", exports: "none" }, next: `kelvin.help(${JSON.stringify(target)})` });
+  const options = (target, value, known, hint) => {
+    if (value === undefined) value = {};
+    if (!isObject(value)) throw refuse(target, `expected an object, found ${shown(value)}`, hint);
+    const unknown = Object.keys(value).filter((key) => !known.includes(key));
+    if (unknown.length) throw refuse(target, `${unknown.join(", ")} ${unknown.length === 1 ? "is" : "are"} not an option; the options are ${known.join(", ")}`, hint);
+    return value;
+  };
+  const names = (target, key, value, hint) => {
+    const list = typeof value === "string" ? value.split(",").map((name) => name.trim()).filter(Boolean) : value;
+    if (!Array.isArray(list) || !list.length || !list.every((name) => typeof name === "string" && name)) throw refuse(target, `${key} is ${shown(value)}; expected a list of names such as ["C1","C2"]`, hint);
+    return list;
+  };
+  const side = (target, key, value, hint) => {
+    const found = SIDES[String(value).toLowerCase()];
+    if (!found) throw refuse(target, `${key} is ${shown(value)}; expected N, S, E or W (or top, bottom, right, left)`, hint);
+    return found;
+  };
+  const number = (target, key, value, hint) => {
+    if (typeof value !== "number" || !Number.isFinite(value)) throw refuse(target, `${key} is ${shown(value)}; expected a number`, hint);
+    return value;
+  };
+  const point = (target, key, value, hint) => {
+    if (!Array.isArray(value) || value.length !== 2 || !value.every((n) => typeof n === "number" && Number.isFinite(n))) throw refuse(target, `${key} is ${shown(value)}; expected [x, y] in mm`, hint);
+    return value;
+  };
+  const glob = (pattern) => {
+    const test = new RegExp("^" + pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
+    return (name) => test.test(name) || test.test(name.replace(/^.*\//, ""));
+  };
+  const expand = (target, patterns, hint) => {
+    const rows = [...k.find({ kind: "net", fields: ["net", "class"], limit: 1000000 })].map((row) => row.net);
+    const found = new Set();
+    for (const pattern of patterns) {
+      const ok = glob(pattern);
+      const hits = rows.filter(ok);
+      if (!hits.length) throw refuse(target, `no net matches ${JSON.stringify(pattern)}; nets include ${rows.slice(0, 8).join(", ")}`, hint);
+      for (const hit of hits) found.add(hit);
+    }
+    return [...found];
+  };
+  const sum = (values) => values.reduce((total, n) => total + n, 0);
+
+  const measure = (deps) => {
+    const state = deps.copperState();
+    const errors = {};
+    for (const row of state.rules) {
+      if (row.severity === "error" && row.rule !== "unconnected_items") errors[row.rule] = (errors[row.rule] ?? 0) + row.count;
+    }
+    return { state, opens: sum(Object.values(state.nets)), errors, total: sum(Object.values(errors)), complete: state.complete };
+  };
+  const added = (before, after) => Object.fromEntries(Object.entries(after.errors).filter(([rule, n]) => n > (before.errors[rule] ?? 0)).map(([rule, n]) => [rule, n - (before.errors[rule] ?? 0)]));
+  const score = (state) => state.opens * 1000 + state.total;
+
+  const guarded = (deps, may, body) => {
+    const before = measure(deps);
+    let verdict;
+    const tried = k.attempt(() => {
+      const value = body(before);
+      const after = measure(deps);
+      const fresh = added(before, after);
+      const opened = Math.max(0, after.opens - before.opens);
+      if (Object.keys(fresh).length || (!may.opens && opened)) {
+        verdict = { rolled_back: true, new_errors: Object.keys(fresh).length ? fresh : undefined, opens_added: opened || undefined };
+        return false;
+      }
+      verdict = { value, before, after, verified: before.complete && after.complete };
+      return true;
+    });
+    if (tried.error) throw tried.error;
+    return verdict;
+  };
+
+  const finish = (verdict, name) => {
+    if (verdict.rolled_back) return { applied: false, ...verdict, hint: `${name} was rolled back: it would add DRC errors. Nothing changed.` };
+    const { value, before, after, verified } = verdict;
+    const reply = { ...value };
+    if (after.opens !== before.opens) reply.opens = after.opens;
+    if (!verified) reply.unchecked = "the DRC could not be read completely, so new errors were not ruled out";
+    return reply;
+  };
+
+  const unroute = (refs) => {
+    const ids = [...k.find({ kind: "part", ref: refs, fields: ["id"], limit: 1000 })].map((row) => row.id);
+    if (!ids.length) return 0;
+    const done = k.attempt(() => k.apply("board.unroute_selected", { ids }).diff?.removed?.length ?? 0);
+    return done.ok ? done.value : 0;
+  };
+
+  const PLACE_HINT = 'kelvin.layout.place_group({parts: ["C1", "C2"], edge: "S"})';
+  const place_group = (given, deps) => {
+    const target = "kelvin.layout.place_group";
+    const o = options(target, given, ["parts", "edge", "anchor", "side", "at", "spacing_mm", "align", "rotate", "order", "unroute"], PLACE_HINT);
+    const args = { parts: names(target, "parts", o.parts, PLACE_HINT) };
+    if (o.edge !== undefined) args.edge = side(target, "edge", o.edge, PLACE_HINT);
+    if (o.anchor !== undefined) args.anchor = String(o.anchor);
+    if (o.side !== undefined) args.side = side(target, "side", o.side, PLACE_HINT);
+    if (o.at !== undefined) args.at_mm = point(target, "at", o.at, PLACE_HINT);
+    for (const key of ["spacing_mm", "rotate"]) if (o[key] !== undefined) args[key] = number(target, key, o[key], PLACE_HINT);
+    for (const [key, allowed] of [["align", ["start", "center", "end"]], ["order", ["ratsnest", "given"]]]) {
+      if (o[key] === undefined) continue;
+      if (!allowed.includes(o[key])) throw refuse(target, `${key} is ${shown(o[key])}; expected ${allowed.join(" or ")}`, PLACE_HINT);
+      args[key] = o[key];
+    }
+    if (o.unroute !== undefined && typeof o.unroute !== "boolean") throw refuse(target, `unroute is ${shown(o.unroute)}; expected true or false`, PLACE_HINT);
+    return finish(guarded(deps, { opens: true }, () => {
+      const unrouted = o.unroute === false ? 0 : unroute(args.parts);
+      const placed = k.apply("board.place_group", args).output[0];
+      return unrouted ? { ...placed, unrouted } : placed;
+    }), target);
+  };
+
+  const fanout = (refs) => {
+    const made = [];
+    const left = [];
+    for (const ref of refs) {
+      const pads = [...k.find({ kind: "pad", ref, fields: ["pad", "net", "x", "y", "w", "h", "layers"], limit: 8 })];
+      const ground = pads.find((pad) => /GND|VSS|VEE|EARTH|GROUND/i.test(pad.net ?? ""));
+      const other = pads.find((pad) => pad !== ground);
+      if (!ground || !other) continue;
+      const along = Math.abs(ground.x - other.x) >= Math.abs(ground.y - other.y);
+      const sign = (along ? ground.x - other.x : ground.y - other.y) >= 0 ? 1 : -1;
+      const reach = (along ? ground.w : ground.h) / 2 + 0.6;
+      const at = along ? [ground.x + sign * reach, ground.y] : [ground.x, ground.y + sign * reach];
+      const layer = String(ground.layers).split(" ")[0];
+      const done = k.attempt(() => {
+        k.apply("board.add_via", { at: at.map(mm), net: ground.net });
+        k.apply("board.add_track", { layer, start: [mm(ground.x), mm(ground.y)], end: at.map(mm) });
+        return true;
+      });
+      (done.ok ? made : left).push(done.ok ? { cap: ref, at_mm: at } : { cap: ref, why: String(done.error?.cause ?? "a via does not fit beside the ground pad") });
+    }
+    return { made, left };
+  };
+
+  const DECOUPLE_HINT = 'kelvin.layout.decouple({ic: "U1", caps: ["C1", "C2"], max_dist_mm: 2.5})';
+  const decouple = (given, deps) => {
+    const target = "kelvin.layout.decouple";
+    const o = options(target, given, ["ic", "caps", "max_dist_mm", "via_fanout", "unroute"], DECOUPLE_HINT);
+    if (typeof o.ic !== "string" || !o.ic) throw refuse(target, `ic is ${shown(o.ic)}; expected a reference such as "U1"`, DECOUPLE_HINT);
+    const args = { ic: o.ic, caps: names(target, "caps", o.caps, DECOUPLE_HINT) };
+    if (o.max_dist_mm !== undefined) args.max_dist_mm = number(target, "max_dist_mm", o.max_dist_mm, DECOUPLE_HINT);
+    for (const key of ["via_fanout", "unroute"]) if (o[key] !== undefined && typeof o[key] !== "boolean") throw refuse(target, `${key} is ${shown(o[key])}; expected true or false`, DECOUPLE_HINT);
+    return finish(guarded(deps, { opens: true }, () => {
+      const unrouted = o.unroute === false ? 0 : unroute(args.caps);
+      const placed = k.apply("board.decouple", args).output[0];
+      const reply = unrouted ? { ...placed, unrouted } : placed;
+      if (o.via_fanout !== true) return reply;
+      const vias = fanout(args.caps);
+      return { ...reply, vias: vias.made, ...(vias.left.length ? { vias_left: vias.left } : {}) };
+    }), target);
+  };
+
+  const copperOf = (nets) => {
+    const wanted = nets && new Set(nets);
+    const rows = ["track", "via"].flatMap((kind) => [...k.find({ kind, fields: ["id", "net"], limit: 1000000 })]);
+    return rows.filter((row) => !wanted || wanted.has(row.net)).map((row) => row.id);
+  };
+
+  const REROUTE_HINT = 'kelvin.board.reroute({nets: ["VM", "OUT*"]}) or {classes: ["Power"]}, {box: [x1, y1, x2, y2]}, {all: true}';
+  const reroute_nets = (names_, seconds, region) => {
+    const args = { retry: true, max_seconds: Math.max(1, Math.round(seconds)) };
+    if (region) args.region_mm = region;
+    else if (names_) args.nets = names_;
+    const done = k.apply("board.autoroute", args).output[0] ?? {};
+    return { routed: done.routed ?? 0, vias: done.vias ?? 0, failed: done.failed ?? [], opens: done.board_opens };
+  };
+
+  const pourNets = () => {
+    const zones = [...k.find({ kind: "zone", fields: ["id", "net", "layers", "keepout", "teardrop"], limit: 1000 })].filter((zone) => zone.net && !zone.keepout && !zone.teardrop);
+    const byNet = new Map();
+    for (const zone of zones) byNet.set(zone.net, [...new Set([...(byNet.get(zone.net) ?? []), ...String(zone.layers).split(" ")])]);
+    return [...byNet].map(([net, layers]) => ({ net, layers }));
+  };
+
+  const suspended = (body) => {
+    const zones = [...k.find({ kind: "zone", fields: ["id", "net", "keepout", "teardrop"], limit: 1000 })].filter((zone) => zone.net && !zone.keepout && !zone.teardrop);
+    const items = zones.map((zone) => k.query("item", { id: zone.id }));
+    if (zones.length) k.apply("item.delete", { ids: zones.map((zone) => zone.id) });
+    const value = body();
+    for (const { document, text } of items) k.apply("item.add", { document, text });
+    if (zones.length) k.apply("zone.fill", {});
+    return { value, again: [...new Set(zones.map((zone) => zone.net))] };
+  };
+
+  const solidify = (deps) => {
+    const zones = new Set([...k.find({ kind: "zone", fields: ["id"], limit: 1000 })].map((zone) => zone.id));
+    const rows = deps.copperState().rules.filter((row) => row.rule === "starved_thermal").flatMap((row) => row.violations);
+    const pads = [...new Set(rows.flatMap((row) => row.uuids ?? []).filter((id) => !zones.has(id)))];
+    if (!pads.length) return [];
+    k.apply("board.set_pad_properties", { selection: pads, zone_connection: "solid" });
+    k.apply("zone.fill", {});
+    return [...new Set(rows.map((row) => String(row.items).split(", ").pop()))];
+  };
+
+  const resolve = (target, o) => {
+    const given = ["nets", "classes", "box", "all"].filter((key) => o[key] !== undefined && o[key] !== false);
+    if (given.length !== 1 && !(o.class && !given.length)) throw refuse(target, `give exactly one of nets, classes, box and all; got ${given.join(", ") || "none"}`, REROUTE_HINT);
+    if (o.nets !== undefined) return { names: expand(target, names(target, "nets", o.nets, REROUTE_HINT), REROUTE_HINT), what: "nets" };
+    if (o.classes !== undefined) {
+      const wanted = names(target, "classes", o.classes, REROUTE_HINT);
+      const rows = [...k.find({ kind: "net", fields: ["net", "class"], limit: 1000000 })];
+      const held = (row) => String(row.class).split(",").some((name) => wanted.includes(name));
+      return { names: rows.filter(held).map((row) => row.net), what: "classes" };
+    }
+    if (o.box !== undefined) {
+      if (!Array.isArray(o.box) || o.box.length !== 4 || !o.box.every((n) => typeof n === "number")) throw refuse(target, `box is ${shown(o.box)}; expected [x1, y1, x2, y2] in mm`, REROUTE_HINT);
+      const nets = new Set(["track", "via"].flatMap((kind) => [...k.find({ kind, box: o.box, fields: ["net"], limit: 1000000 })].map((row) => row.net)));
+      return { names: [...nets], what: "box", box: o.box };
+    }
+    if (o.all === true) return { names: null, what: "all" };
+    return { names: expand(target, (o.class.nets ?? []).map(String), REROUTE_HINT), what: "class" };
+  };
+
+  const reroute = (given, deps) => {
+    const target = "kelvin.board.reroute";
+    const o = options(target, given, ["nets", "classes", "box", "all", "class", "suspend_zones", "refill", "fix_thermals", "max_seconds"], REROUTE_HINT);
+    for (const key of ["suspend_zones", "refill", "fix_thermals", "all"]) if (o[key] !== undefined && typeof o[key] !== "boolean") throw refuse(target, `${key} is ${shown(o[key])}; expected true or false`, REROUTE_HINT);
+    if (o.class !== undefined && (!isObject(o.class) || typeof o.class.name !== "string")) throw refuse(target, `class is ${shown(o.class)}; expected {name, track_mm, clearance_mm, via_mm, via_drill_mm, nets: [patterns]}`, REROUTE_HINT);
+    const seconds = o.max_seconds === undefined ? 60 : number(target, "max_seconds", o.max_seconds, REROUTE_HINT);
+    const picked = resolve(target, o);
+    return finish(guarded(deps, { opens: false }, (before) => {
+      if (o.class) {
+        const { nets: _, name, ...sizes } = o.class;
+        k.setup({ net_classes: { classes: [{ name, ...sizes }], patterns: picked.names.map((pattern) => ({ pattern, netclass: name })) } });
+      }
+      const ids = copperOf(picked.names);
+      if (ids.length) k.apply("item.delete", { ids });
+      const pours = pourNets();
+      const route = () => reroute_nets(picked.names, seconds, picked.box);
+      const quiet = o.suspend_zones !== false && pours.length > 0;
+      const { value: routed, again } = quiet ? suspended(route) : { value: route(), again: [] };
+      if (o.refill !== false && !quiet) k.apply("zone.fill", {});
+      const reply = { ripped: ids.length, routed: routed.routed, vias: routed.vias };
+      if (again.length) reply.refilled = again;
+      if (routed.failed.length) reply.failed = routed.failed.slice(0, 8).map((row) => ({ net: row.net, from: row.from, to: row.to, kind: row.kind ?? "open", why: row.why }));
+      if (o.fix_thermals !== false && pours.length) {
+        const solid = solidify(deps);
+        if (solid.length) reply.solid_pads = solid;
+      }
+      reply.opens_before = before.opens;
+      return reply;
+    }), target);
+  };
+
+  const CONVERGE_HINT = 'kelvin.converge({budget_s: 15, max_iters: 6, lock: ["J1"]})';
+  const padAt = (name) => {
+    const [ref, pin] = String(name).split(".");
+    const pad = [...k.find({ kind: "pad", ref, fields: ["pad", "x", "y"], limit: 200 })].find((row) => row.pad === name || row.pad === pin);
+    return pad ? [pad.x, pad.y] : undefined;
+  };
+
+  const converge = (given, deps) => {
+    const target = "kelvin.converge";
+    const o = options(target, given, ["budget_s", "max_iters", "lock"], CONVERGE_HINT);
+    const budget = o.budget_s === undefined ? 15 : number(target, "budget_s", o.budget_s, CONVERGE_HINT);
+    const limit = o.max_iters === undefined ? 8 : number(target, "max_iters", o.max_iters, CONVERGE_HINT);
+    const lock = o.lock === undefined ? [] : names(target, "lock", o.lock, CONVERGE_HINT);
+    const deadline = Date.now() + budget * 1000;
+    const left = () => Math.max(1, (deadline - Date.now()) / 1000);
+    const report = { iterations: [], moved: [] };
+    let start;
+    const verdict = guarded(deps, { opens: true }, (first) => {
+      start = first;
+      let now = first;
+      for (let iter = 1; iter <= limit && Date.now() < deadline; iter++) {
+        if (now.opens === 0 && now.total === 0) break;
+        const step = { iter, opens: now.opens, errors: now.total, did: [] };
+        const keep = (label, body) => {
+          const before = now;
+          const done = k.attempt(() => {
+            const result = body();
+            const next = measure(deps);
+            if (!(score(next) < score(before))) return false;
+            now = next;
+            step.did.push(label);
+            return result ?? true;
+          });
+          if (done.error) step.did.push(`${label} failed: ${done.error.cause}`);
+          return done.ok;
+        };
+        const openNets = Object.keys(now.state.nets);
+        if (openNets.length) {
+          keep("reroute", () => {
+            const route = () => reroute_nets(openNets, Math.min(left(), 30));
+            const routed = pourNets().length ? suspended(route).value : route();
+            step.failed = routed.failed.slice(0, 6).map((row) => ({ net: row.net, from: row.from, to: row.to, kind: row.kind ?? "open" }));
+          });
+          for (const row of (step.failed ?? []).slice(0, 4)) {
+            if (now.opens === 0 || Date.now() >= deadline) break;
+            const [from, to] = [padAt(row.from), padAt(row.to)];
+            if (!from || !to) continue;
+            keep(`channel ${row.from} to ${row.to}`, () => {
+              const opened = k.apply("board.open_channel", { from_mm: from, to_mm: to, lock }).output[0];
+              if (!opened.moved.length) return false;
+              report.moved.push(...opened.moved);
+              const route = () => reroute_nets([row.net], Math.min(left(), 15));
+              if (pourNets().length) suspended(route);
+              else route();
+            });
+          }
+        }
+        if (now.errors.starved_thermal && Date.now() < deadline) keep("thermal", () => solidify(deps).length > 0);
+        if (now.total && Date.now() < deadline) {
+          keep("silk", () => {
+            const tidy = k.apply("board.tidy_silkscreen", {}).output[0];
+            return tidy.moves?.length ? true : false;
+          });
+        }
+        step.after = { opens: now.opens, errors: now.total };
+        report.iterations.push(step);
+        if (!step.did.length) break;
+      }
+      report.final = { opens: now.opens, errors: now.errors };
+      return { ...report };
+    });
+    if (verdict.rolled_back) return finish(verdict, target);
+    const final = verdict.after;
+    const reply = { converged: final.opens === 0 && final.total === 0, iterations: report.iterations.length, opens: [start.opens, final.opens], errors: [start.total, final.total] };
+    if (report.moved.length) reply.moved = report.moved.map((row) => ({ ref: row.ref, from_mm: row.from_mm, to_mm: row.to_mm }));
+    reply.steps = report.iterations.map((step) => ({ iter: step.iter, did: step.did, opens: step.after.opens, errors: step.after.errors }));
+    if (!reply.converged) {
+      reply.blocked = {
+        opens: Object.entries(final.state.nets).map(([net, count]) => ({ net, count })).slice(0, 8),
+        errors: final.errors,
+        at_mm: final.state.rules.filter((row) => row.severity === "error" && row.rule !== "unconnected_items").flatMap((row) => row.violations.slice(0, 2).map((v) => ({ rule: row.rule, at: [v.x, v.y], detail: v.detail }))).slice(0, 6),
+        why: Date.now() >= deadline ? "the time budget ended" : "no repair of the loop lowered opens or errors any further",
+      };
+    }
+    if (!verdict.verified) reply.unchecked = "the DRC could not be read completely, so new errors were not ruled out";
+    return reply;
+  };
+
+  const round = (n) => String(Math.round(n * 100) / 100);
+  const read = () => {
+    const outline = k.board.outline();
+    const points = (outline.polygons ?? []).flatMap((polygon) => polygon.outline ?? []);
+    const xs = points.map((p) => p[0] / 1e6);
+    const ys = points.map((p) => p[1] / 1e6);
+    const size = points.length ? `${round(Math.max(...xs) - Math.min(...xs))}x${round(Math.max(...ys) - Math.min(...ys))}mm` : "no outline";
+    const copper = k.summary().board?.copper ?? [];
+    const parts = [...k.find({ kind: "part", fields: ["ref", "footprint", "x", "y", "angle", "side", "locked"], limit: 100000 })];
+    const classes = k.rules().classes ?? [];
+    const rows = [...k.find({ kind: "net", fields: ["net", "class"], limit: 100000 })];
+    const members = (name) => rows.filter((row) => String(row.class).split(",").includes(name)).map((row) => row.net.replace(/^\//, ""));
+    const zones = pourNets();
+    const lines = [`board ${size} ${copper.length}L (${copper.join(",")}) opens=${k.board.opens({ limit: 0 }).total}`];
+    lines.push(`parts: ${parts.map((part) => `${part.ref}(${String(part.footprint).split(":").pop().split("_").slice(0, 2).join("_").slice(0, 20)})@${round(part.x)},${round(part.y)}r${round(part.angle)}${part.side === "back" ? "B" : ""}${part.locked ? "*" : ""}`).join(" ")}`);
+    const sizes = (cls) => [["w", cls.track_mm], ["clr", cls.clearance_mm]].filter(([, n]) => n != null).map(([key, n]) => `${key}=${round(n)}`).join(",");
+    lines.push(`classes: ${classes.map((cls) => `${cls.name}(${sizes(cls)}${cls.name === "Default" || !members(cls.name).length ? "" : ":" + members(cls.name).join(",")})`).join(" ")}`);
+    if (zones.length) lines.push(`zones: ${zones.map((zone) => `${zone.net}[${zone.layers.join(",")}]`).join(" ")}`);
+    return lines.join("\n");
+  };
+
+  return { place_group, decouple, reroute, converge, read };
+})();

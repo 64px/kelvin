@@ -361,6 +361,7 @@ impl Engine {
             }
         }
         self.agent_run = current;
+        self.edits.note(self.revision, Some(author), label, &diff);
         Applied { revision: self.revision, description: label.to_string(), diff, output: Vec::new() }
     }
 

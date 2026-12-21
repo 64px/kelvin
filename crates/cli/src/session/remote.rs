@@ -36,6 +36,7 @@ struct Observations {
     erc_asked: bool,
     gated: bool,
     erc_when_dirty: bool,
+    asked_revision: Option<u64>,
     schematic: bool,
     unsaved: Vec<String>,
     held: Vec<(Value, Result<ToolOutput, String>)>,
@@ -80,6 +81,7 @@ impl Remote {
             erc_asked: verify == Some("erc"),
             gated: args["save"] == true,
             erc_when_dirty: matches!(verify, None | Some("both")),
+            asked_revision: args["if_revision"].as_u64(),
             ..Default::default()
         };
     }
@@ -128,7 +130,10 @@ impl mcp::Recover for Remote {
     }
 }
 
-pub(crate) fn forward(remote: &mut Remote, tool: &str, args: Value) -> Result<ToolOutput, String> {
+pub(crate) fn forward(remote: &mut Remote, tool: &str, mut args: Value) -> Result<ToolOutput, String> {
+    if let (Some(saw), true) = (remote.observed.asked_revision, matches!(tool, "execute" | "plugin" | "edit" | "apply_batch")) {
+        args["if_revision"] = json!(saw);
+    }
     let request = json!({ "tool": tool, "args": args }).to_string();
     if request.len() > MAX_LINE_BYTES {
         return Err(format!("the call is {} bytes and the app takes at most {MAX_LINE_BYTES}; split it into smaller calls", request.len()));
@@ -461,5 +466,15 @@ mod tests {
         drop(remote);
         let sent: Vec<Value> = app.join().unwrap().into_iter().skip(1).map(|message| message.get("tool").unwrap_or(&message["cancel"]).clone()).collect();
         assert_eq!(sent, [json!("summary"), json!(true), json!("check")]);
+    }
+
+    #[test]
+    fn if_revision_reaches_the_app_on_the_call_that_writes_and_on_no_other() {
+        let sent = against(App::Observes, |remote| {
+            surface(remote, "do", json!({"code": "return 1", "if_revision": 5})).unwrap();
+        });
+        let carried: Vec<(&str, Option<u64>)> = sent.iter().map(|message| (message["tool"].as_str().unwrap(), message["args"]["if_revision"].as_u64())).collect();
+        assert!(carried.contains(&("execute", Some(5))), "{carried:?}");
+        assert!(carried.iter().filter(|(tool, _)| *tool != "execute").all(|(_, saw)| saw.is_none()), "{carried:?}");
     }
 }

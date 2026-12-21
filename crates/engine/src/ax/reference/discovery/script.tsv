@@ -31,10 +31,12 @@ kelvin.lib.footprint	library package pad dimensions and spacing|pad sizes courty
 kelvin.lib.pick	choose a stock symbol and footprint for a need like a ceramic capacitor or led
 kelvin.lib.libraries	available symbol and footprint libraries with entry counts
 kelvin.apply	run several engine commands together as one script step|preview the diff of a command before keeping it|batch edits that succeed or fail together
+kelvin.patch	change the value of many resistors or capacitors in one step|set width net lock position or angle on a list of tracks vias zones pads or parts as one undo|bulk edit several named items atomically with every problem reported before anything changes
 kelvin.tryLabels	avoid overlapping silkscreen captions with pads|compare silkscreen label placements avoiding new violations|choose clean board lettering positions
 kelvin.tryCopper	try alternative track and via routes and keep the first that passes DRC
 kelvin.attempt	run edits and roll them back if they fail or return false|try a change and keep it only when valid
 kelvin.checkpoint	bookmark a script state for later rollback|mark a named point in the script run to compare with or undo back to
+kelvin.intent	read or update the project intent file with power rails critical nets locked parts and fab target|remember project notes for the next agent session
 kelvin.changes	what differs from the saved files or a checkpoint|unsaved items added removed and modified
 kelvin.query	run one engine query by its name with arguments
 kelvin.commands	which engine commands and queries exist matching a word|discover available operations
@@ -48,6 +50,11 @@ kelvin.board.outline	board edge polygons and cutouts and whether the outline is 
 kelvin.board.setOutline	replace the board outline with a rectangle or polygon|change the size or shape of the board edge
 kelvin.board.zonesAt	which copper zones cover a point|net of the pour under given coordinates
 kelvin.board.pours	copper zones belonging to one net
+kelvin.board.reroute	rip up and route again chosen nets or a class or a region|widen power traces and redo their copper keeping the pours
+kelvin.layout.place_group	put several parts in a row along a board edge or beside another part|arrange a group of parts by reference with spacing
+kelvin.layout.decouple	bring bypass capacitors next to the power pins of a chip
+kelvin.layout.read	list the board as compact text with part positions classes and zones
+kelvin.converge	repair the board until nothing is open and no check fails|fix open connections and rule errors in one call with one undo step
 kelvin.board.stitchPlan	preview where stitching vias would go without placing them|candidate via positions along the edge or a zone
 kelvin.shape.setPoints	move the corners of a drawn polygon or line shape to new points
 kelvin.blender.open	render a 3d model with studio lighting in Blender|write a Blender scene script for product shots

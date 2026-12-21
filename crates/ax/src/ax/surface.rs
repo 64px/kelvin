@@ -26,7 +26,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "PNG, or look:\"text\" for what is there as text. Crop with focus (part, pad, net, symbol), box or violation. Also: finding, sheet, side, layers, of, changes, save (.png path; overwrite, show, save_size).",
+        description: "PNG, or look:\"text\" or \"grid\" (free space map) as text. Crop with focus (part, pad, net, symbol), box or violation. Also: finding, sheet, side, layers, of, changes, save (.png path; overwrite, show, save_size).",
         schema: render_schema,
     },
     ToolDef {
@@ -132,7 +132,7 @@ fn render_schema() -> Value {
             "annotate": { "type": "array", "items": { "enum": ["refs", "nets", "drc", "ratsnest", "pads"] } },
             "size": { "type": "integer" },
             "marks": marks_schema(),
-            "look": { "enum": ["text"] },
+            "look": { "enum": ["text", "grid"] },
         }),
         &[],
     )
@@ -171,9 +171,9 @@ fn undo_schema() -> Value {
     object(json!({ "redo": { "type": "boolean" } }), &[])
 }
 
-const ATTACHED_DO_ARGS: [&str; 21] = ["code", "dsl", "look", "plan", "setup", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "from", "why", "expected_rules", "select", "snapshot"];
+const ATTACHED_DO_ARGS: [&str; 22] = ["code", "dsl", "look", "plan", "setup", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "from", "why", "expected_rules", "select", "snapshot", "if_revision"];
 const STANDALONE_DO_ARGS: [&str; 5] = ["deliver", "replace_missing", "drop_copper", "stop", "discard"];
-const ATTACHED_OPEN_ARGS: [&str; 3] = ["focus", "check", "erc"];
+const ATTACHED_OPEN_ARGS: [&str; 4] = ["focus", "check", "erc", "format"];
 const APP_HOLDS: &str = "this server is attached to the app, which holds the design";
 
 fn property<'a>(schema: &'a mut Value, name: &str) -> Option<&'a mut Map<String, Value>> {

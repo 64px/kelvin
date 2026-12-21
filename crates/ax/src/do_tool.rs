@@ -14,6 +14,7 @@ mod parse;
 mod plan;
 mod saving;
 mod receipt;
+mod revision;
 mod setup;
 mod text;
 mod unsaved;
@@ -277,7 +278,8 @@ pub fn legacy_save<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: &mu
 }
 
 fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, can_read_pages: bool, encode: Encode) -> Result<Answer, String> {
-    let Request { action, projection, checkpoint, preview, verify, save, accept, key, why, exports } = parse(&args)?;
+    let Request { action, projection, checkpoint, preview, verify, save, accept, key, why, exports, if_revision } = parse(&args)?;
+    revision::guard(state, inner, keys.local, if_revision)?;
     if !preview && let Some(key) = key.as_deref()
         && let Some(answer) = keys.repeated(key, &args, || facts_of(state, inner).map(|facts| facts.stamp))?
     {
@@ -514,6 +516,7 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
         }
         keys.rule_offer = None;
         keys.rule_details = None;
+        keys.told_unsaved = None;
     }
     if !args["deliver"].is_null() {
         reply["delivery"] = if save && !save_ok {
@@ -548,8 +551,9 @@ fn run_request<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value, 
             }
             object.insert("saved".into(), saved);
         }
-        if let Some(files) = unwritten {
-            object.insert("unsaved".into(), json!(files.join(", ")));
+        if let Some(told) = unwritten.map(|files| files.join(", ")).filter(|told| keys.told_unsaved.as_ref() != Some(told)) {
+            object.insert("unsaved".into(), json!(told));
+            keys.told_unsaved = Some(told);
         }
         if !hints.is_empty() {
             object.insert(
@@ -738,11 +742,18 @@ mod tests {
     }
 
     fn clean_save(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
-        if tool == "execute" {
-            log.push((tool.to_owned(), args));
-            return Ok(said(json!({ "applied": true }).to_string()));
-        }
-        left_behind(log, tool, args)
+        let edit = tool == "execute";
+        left_behind(log, tool, args).map(|answer| if edit { said(json!({ "applied": true }).to_string()) } else { answer })
+    }
+
+    #[test]
+    fn the_unsaved_files_are_named_once_until_a_save_clears_them() {
+        let mut keys = Keys::default();
+        let edit = |keys: &mut Keys, inner: fn(&mut Log, &str, Value) -> Result<Answer, String>, args: Value| run(&mut Log::new(), keys, inner, args).unwrap().text;
+        assert!(edit(&mut keys, left_behind, json!({ "code": "x" })).contains("unsaved: a.kicad_pcb"));
+        assert!(!edit(&mut keys, left_behind, json!({ "code": "y" })).contains("unsaved"), "the second edit does not say it again");
+        edit(&mut keys, clean_save, json!({ "code": "x", "save": true }));
+        assert!(edit(&mut keys, left_behind, json!({ "code": "z" })).contains("unsaved: a.kicad_pcb"), "after a save the next edit names the file again");
     }
 
     #[test]

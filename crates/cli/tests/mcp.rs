@@ -9,6 +9,7 @@ struct Client {
     input: ChildStdin,
     output: BufReader<ChildStdout>,
     next_id: u64,
+    tool_calls: Vec<String>,
 }
 
 impl Client {
@@ -28,7 +29,7 @@ impl Client {
             .expect("kelvin starts");
         let input = child.stdin.take().unwrap();
         let output = BufReader::new(child.stdout.take().unwrap());
-        Client { child, input, output, next_id: 1 }
+        Client { child, input, output, next_id: 1, tool_calls: Vec::new() }
     }
 
     fn request(&mut self, method: &str, params: Value) -> Value {
@@ -47,6 +48,7 @@ impl Client {
     }
 
     fn text(&mut self, tool: &str, arguments: Value) -> Result<String, String> {
+        self.tool_calls.push(tool.to_owned());
         let result = self.request("tools/call", json!({ "name": tool, "arguments": arguments }));
         let text = result["content"][0]["text"].as_str().unwrap_or_default().to_string();
         if result["isError"] == true { Err(text) } else { Ok(text) }
@@ -61,9 +63,13 @@ impl Drop for Client {
 }
 
 fn copy_demo(name: &str) -> PathBuf {
+    copy_demo_as(name, name)
+}
+
+fn copy_demo_as(name: &str, folder: &str) -> PathBuf {
     let reference = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set (see .cargo/config.toml)"));
     let source = reference.join("kicad/demos").join(name);
-    let target = std::env::temp_dir().join(format!("engine-core-mcp-{}", std::process::id())).join(name);
+    let target = std::env::temp_dir().join(format!("engine-core-mcp-{}", std::process::id())).join(folder);
     let _ = std::fs::remove_dir_all(&target);
     std::fs::create_dir_all(&target).unwrap();
     for entry in std::fs::read_dir(&source).unwrap().flatten() {
@@ -540,4 +546,27 @@ fn the_session_recipes_restore_only_work_after_the_mark_and_save_the_requested_t
     assert!(std::fs::read_to_string(&board).unwrap().contains("(title \"FIRST\")"));
     drop(client);
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn thirteen_resistor_values_change_in_one_do_call_with_no_search() {
+    let dir = copy_demo_as("pic_programmer", "pic_programmer-patch");
+    let mut client = Client::start_with(&dir.join("pic_programmer.kicad_pro"), &[], &[]);
+    let started = client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    assert!(started["instructions"].as_str().unwrap().contains(r#"kelvin.patch([{ref:"R1",value:"4k7"}"#), "{started}");
+    let values = "return 'P=' + kelvin.find({kind:'part', ref:'R*'}).map(p => p.ref + ':' + p.value).join('|')";
+    let listed = |text: &str| -> Vec<(String, String)> {
+        let rows = text.split("P=").nth(1).unwrap().split(['"', '\n']).next().unwrap();
+        rows.split('|').map(|row| row.split_once(':').map(|(name, value)| (name.to_owned(), value.to_owned())).unwrap()).collect()
+    };
+    let before = listed(&client.text("do", json!({ "code": values, "verify": "none" })).unwrap());
+    assert!(before.len() > 13 && before.iter().all(|(_, value)| value != "4k7"), "{before:?}");
+    client.tool_calls.clear();
+    let code = "const out = kelvin.patch(kelvin.find({ref:'R*'}).slice(0, 13).map(p => ({ref: p.ref, value: '4k7'}))); return 'PATCHED ' + out.patched";
+    let patched = client.text("do", json!({ "code": code, "verify": "none" })).unwrap();
+    assert_eq!(client.tool_calls, ["do"], "one tool call and no search");
+    assert!(patched.contains("PATCHED 26"), "13 footprints and their 13 symbols: {patched}");
+    let after = listed(&client.text("do", json!({ "code": values, "verify": "none" })).unwrap());
+    let changed: Vec<&str> = before.iter().zip(&after).filter(|(was, now)| was != now).map(|(_, now)| now.1.as_str()).collect();
+    assert_eq!(changed, vec!["4k7"; 13], "{after:?}");
 }

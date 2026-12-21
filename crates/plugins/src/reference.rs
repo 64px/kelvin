@@ -155,6 +155,7 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
         "zones_at" => "kelvin.board.zonesAt",
         "mark" | "release" | "rewind" => "kelvin.attempt",
         "commands" => "kelvin.commands",
+        "intent" => "kelvin.intent",
         "help" => "kelvin.help",
         "outline" => "kelvin.board.outline",
         "selection" => "kelvin.selection",
@@ -540,7 +541,7 @@ mod tests {
             ("Row", "kelvin.find(), kelvin.near()"),
             ("Report", "kelvin.inspect(), kelvin.drc(), kelvin.erc()"),
             ("Violation", "kelvin.inspect(), kelvin.drc(), kelvin.erc()"),
-            ("Diff", "kelvin.apply(), kelvin.tryCopper(), kelvin.tryLabels()"),
+            ("Diff", "kelvin.apply(), kelvin.patch(), kelvin.tryCopper(), kelvin.tryLabels()"),
             ("Polygon", "kelvin.board.outline()"),
         ] {
             let about = &sdk_entry(&docs, &format!("type:{name}")).unwrap().about;

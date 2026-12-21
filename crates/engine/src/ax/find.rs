@@ -78,7 +78,7 @@ impl Kind {
 
     pub fn fields(self) -> (&'static [&'static str], &'static [&'static str]) {
         match self {
-            Kind::Part => (&["ref", "value", "x", "y", "side"], &["footprint", "angle", "rot", "pads", "dnp", "id", "x1", "y1", "x2", "y2", "sheet_path", "models", "courtyard"]),
+            Kind::Part => (&["ref", "value", "x", "y", "side"], &["footprint", "angle", "rot", "pads", "dnp", "id", "x1", "y1", "x2", "y2", "sheet_path", "models", "courtyard", "locked"]),
             Kind::Power => (&["ref", "value", "sheet", "x", "y", "id"], &["lib", "unit", "dnp", "footprint"]),
             Kind::Symbol => (&["ref", "value", "sheet", "x", "y"], &["lib", "unit", "dnp", "id", "footprint"]),
             Kind::Pad => (&["pad", "net", "x", "y"], &["ref", "side", "type", "layers", "id", "w", "h", "shape", "drill"]),
@@ -659,6 +659,7 @@ fn parts(board: &Board, names: &Names, filter: &Filter, with_courtyard: bool) ->
                 ("rot", Cell::Number(footprint.orient.degrees())),
                 ("pads", Cell::Count(footprint.pads.len())),
                 ("dnp", Cell::Flag(footprint.is_dnp())),
+                ("locked", Cell::Flag(footprint.locked)),
                 ("id", Cell::Text(footprint.uuid.to_string())),
                 ("x1", Cell::Number(mm(bbox.left().into()))),
                 ("y1", Cell::Number(mm(bbox.top().into()))),

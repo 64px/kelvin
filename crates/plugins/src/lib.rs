@@ -10,6 +10,7 @@ mod facade;
 mod guest;
 mod heap;
 mod host;
+pub mod intent;
 mod invoke;
 mod logs;
 mod manifest;
@@ -85,4 +86,10 @@ mod tests_zones_at;
 mod tests_build;
 
 #[cfg(test)]
+mod tests_layout;
+
+#[cfg(test)]
 mod tests_setup;
+
+#[cfg(test)]
+mod tests_patch;

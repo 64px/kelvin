@@ -177,7 +177,11 @@ impl Engine {
         if steps > 1 {
             self.fold_undo_from(from, &format!("Agent run ({steps} steps)"));
         }
+        let author = self.undo.last().map(|entry| entry.author.clone());
         let applied = self.undo().ok_or(RunUndoError::Nothing)?;
+        if let Some(author) = author {
+            self.credit_newest_edit(author);
+        }
         Ok(RunUndone { applied, steps, stopped_at })
     }
 

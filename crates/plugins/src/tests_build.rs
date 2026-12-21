@@ -62,7 +62,7 @@ fn resolving_parts_keeps_pin_65_and_flags_a_wrong_package_without_guessing() {
 
 const BOARD: &str = "(kicad_pcb\n\t(version 20260206)\n\t(generator \"pcbnew\")\n\t(generator_version \"10.0\")\n\t(general (thickness 1.6))\n\t(paper \"A4\")\n\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n\t(net 0 \"\")\n)\n";
 
-fn project(name: &str) -> (PathBuf, Engine) {
+pub(crate) fn project(name: &str) -> (PathBuf, Engine) {
     let dir = crate::testing::scratch(name);
     std::fs::write(dir.join("t.kicad_pro"), "{}\n").unwrap();
     std::fs::write(dir.join("t.kicad_sch"), SCHEMATIC).unwrap();

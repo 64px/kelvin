@@ -98,7 +98,7 @@ pub struct FirstRun {
     imported: Vec<Part>,
     pressed: Option<Instant>,
     keys_came: bool,
-    held_bar: crate::shell::agentbar::Bar,
+    held_bar: Box<crate::shell::agentbar::Bar>,
     phase: Phase,
     preview: boards::Preview,
     thumbs: boards::Thumbs,

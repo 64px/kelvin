@@ -9,7 +9,7 @@ mod view_tests;
 mod views;
 mod window;
 
-use look::Look;
+pub(super) use look::Look;
 use sheet::{SheetFrame, render_sheet, sheet_frame};
 use views::{Side, render_3d, render_library};
 use window::{Target, framed_sheet, mark_inside, not_attached, violation_mark};

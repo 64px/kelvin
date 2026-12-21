@@ -7,12 +7,14 @@ mod coverage;
 mod library;
 mod paging;
 mod saved;
+mod grid;
 mod spatial;
 pub(crate) mod narrow;
 mod scoped;
 mod wires;
 mod holes;
 mod shapes;
+mod stale;
 
 fn copied(project: &str, stem: &str) -> PathBuf {
     copied_from(&format!("demos/{project}"), stem, project)

@@ -157,6 +157,7 @@ impl Engine {
             self.dirty_zones.extend(damaged);
         }
         let dirty = runs::Dirty::between(dirty_before, self.dirty_zones.clone());
+        self.edits.note(self.revision, Some(tx.author.clone()), &tx.label, &diff);
         match self.undo.last_mut() {
             Some(previous) if append_undo => {
                 previous.pickers.extend(pickers);
@@ -389,6 +390,7 @@ impl Engine {
         let diff = self.diff(&pickers);
         self.record(&pickers, &diff);
         let description = format!("{verb} {}", entry.label);
+        self.edits.note(self.revision, None, &description, &diff);
         let entry = Entry { pickers, ..entry };
         if redo { self.undo.push(entry) } else { self.redo.push(entry) }
         Applied { revision: self.revision, description, diff, output: Vec::new() }

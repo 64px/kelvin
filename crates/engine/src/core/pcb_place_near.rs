@@ -33,6 +33,11 @@ use super::args::Anchor;
 use super::design::Design;
 use super::pcb_route_pair::{anchor_point, named_footprint};
 
+pub(super) mod converge;
+pub(super) mod layout;
+#[cfg(test)]
+mod layout_tests;
+
 const GRID: i32 = 250_000;
 const REACH_STEPS: i32 = 120;
 const SILK_DETOUR: i64 = 4_000_000;
@@ -134,6 +139,10 @@ pub(super) fn target(board: &Board, value: &Value) -> Result<Target, CommandErro
     let footprint = named_footprint(board, "near", symbol)?;
     let net = footprint.pads.iter().find(|pad| pad.number == pin).map_or(0, |pad| pad.net);
     Ok(Target { name: text.to_string(), at, footprint: Some(footprint.uuid), net })
+}
+
+pub(super) fn point_target(at: V2) -> Target {
+    Target { name: format!("[{}, {}]", at.x, at.y), at, footprint: None, net: 0 }
 }
 
 struct Area {
