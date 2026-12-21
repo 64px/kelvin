@@ -203,6 +203,24 @@ Plans: `~/kelvin-build/022/incremental-drc/speed-plan.md` and `memory-plan.md`. 
 
 - When a zone has the same fill on another layer (the same outlines after conversion, an up-to-date triangulation), the new entry takes that layer's `Arc<ShapePolySet>` instead of triangulating a copy. Each layer keeps its own `ZoneLayers` (a `ZoneLayer` carries its layer). Triangulation is a function of the poly, so the shared poly equals the one a fresh run would build. held_bytes counts a shared poly once. Numbers: pending PC run.
 
+### Outside-input audit and digest (drc-formal's finding: fix the class)
+
+Every input that a check reads from outside the `Board` and the `Source` (path, in-memory project, rules text, rules file name, wanted options), found by reading `DrcBoard::new`, `BoardSettings::load`, `prepare` and every provider:
+
+| Input | Read at | In the digest as |
+| --- | --- | --- |
+| `.kicad_pro` on disk (net class assignment, project via drills), and the legacy `.pro` when it is missing | `pcb/text_vars.rs:37` (`set_project`, called by `incremental/mod.rs:184`) | bytes of both files, or a missing mark |
+| `.kicad_prl` visible layers | `drc/job.rs:126` `visible_layers`, from `BoardSettings::load` `job.rs:149` | bytes |
+| Drawing sheet file named by the project | `drc/job.rs:349` `board_drawing_sheet` (`drawing_sheet_file` `job.rs:344` expands it with the process environment) | bytes of the resolved file; for an embedded sheet the board's data hash |
+| Footprint library rows: user settings `fp-lib-table`, project `fp-lib-table`, `kicad_common.json` variables, process environment, `KIPRJMOD` | `drc/library_parity.rs:28` `FootprintLibraries::load`, from `job.rs:150` | the resolved rows (`Debug`) |
+| Library footprint files and whether the library folder exists | `drc/library_parity.rs:82` `read_footprint`, `:43` `dir.is_dir()` | for every (library, footprint) that a board footprint names: the lookup result and the file's bytes |
+| Process environment (text variables, sheet path, library rows) | `drc/misc.rs:153`, `job.rs:346`, `library_parity.rs:33` | every variable, sorted |
+| Fonts | `font/mod.rs:47`, `font/fontconfig.rs:61` | not needed: loaded once per process |
+| Tuning profiles, design settings, net settings, severities, rules | the in-memory project and rules text | already in `Key` |
+
+- `incremental/outside.rs` hashes all of it (blake3) at the start of each check; a base whose digest differs takes `Fallback::OutsideChanged`, a full check. This also covers the narrowed providers of today (copper, edge, disallow, connection width, zone connections, slivers), which read the net classes that `set_project` takes from disk.
+- Test `a_change_on_disk_to_an_input_outside_the_board_forces_a_full_check_equal_to_the_reference`: on a scratch copy of multinetclasses_drc with a project drawing sheet and a project library table, it changes the project file, the local settings, the drawing sheet and a library footprint on disk between two checks, and for each expects `Full(OutsideChanged)` and equality with the full check. The environment cannot change safely inside a test process (`set_var` is unsafe in edition 2024), so `the_outside_digest_changes_with_any_environment_variable_and_not_with_their_order` tests the digest function with its variable list. Break-checks: pending PC run (each input removed from the digest in turn).
+
 ### drc-formal's conditions, recorded for the steps that need them
 
 - M1 (zone queries on the STR `ZoneLayer` index): teardrop zones have an empty index (`ZoneLayer::new` returns early), footprint zones have no `ZoneLayer`, a `ZoneLayer` is one outline (visit every outline of the zone layer), the triangulation must be the same (checked here by `Arc::ptr_eq` of the `ZoneLayer`'s fill with `ExprBoard::zone_fill`, else the R-tree), scan every candidate, fall back to an R-tree built in KiCad's insertion order when two candidates tie at the minimum actual with different positions, or when two overlapping (actual <= 0) candidates differ in position.

@@ -252,3 +252,41 @@ fn incremental_checks_after_random_edits_equal_full_checks() {
     }
     assert_eq!(mismatches, 0, "{mismatches} of {edits} incremental checks differ from the full check");
 }
+
+#[test]
+fn a_change_on_disk_to_an_input_outside_the_board_forces_a_full_check_equal_to_the_reference() {
+    use super::incremental::Fallback;
+    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: false };
+    let path = corpus("qa/data/pcbnew", "multinetclasses_drc");
+    let dir = path.parent().unwrap().to_path_buf();
+    let project_path = path.with_extension("kicad_pro");
+    let mut project: Value = std::fs::read_to_string(&project_path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_else(|| json!({}));
+    project["pcbnew"]["page_layout_descr_file"] = json!("sheet.kicad_wks");
+    std::fs::write(&project_path, project.to_string()).unwrap();
+    std::fs::write(dir.join("sheet.kicad_wks"), "(kicad_wks (version 20231118) (generator \"pl_editor\") (setup (textsize 1.5 1.5) (left_margin 10) (right_margin 10) (top_margin 10) (bottom_margin 10)))").unwrap();
+    let board = crate::pcb::parse_board(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let linked = board.footprints.iter().find(|footprint| !footprint.fpid.library.is_empty()).expect("a footprint names its library");
+    let (library, item) = (linked.fpid.library.clone(), linked.fpid.item.clone());
+    std::fs::create_dir_all(dir.join("local.pretty")).unwrap();
+    std::fs::write(dir.join("fp-lib-table"), format!("(fp_lib_table (version 7) (lib (name \"{library}\") (type \"KiCad\") (uri \"${{KIPRJMOD}}/local.pretty\") (options \"\") (descr \"\")))")).unwrap();
+    let footprint_file = dir.join("local.pretty").join(format!("{item}.kicad_mod"));
+    std::fs::write(&footprint_file, format!("(footprint \"{item}\" (version 20241229) (generator \"pcbnew\") (layer \"F.Cu\"))")).unwrap();
+    let engine = Engine::open(&path).unwrap();
+    let changes: [(&str, Box<dyn Fn()>); 4] = [
+        ("project file", Box::new(|| {
+            let mut project: Value = serde_json::from_str(&std::fs::read_to_string(&project_path).unwrap()).unwrap();
+            project["net_settings"]["netclass_patterns"] = json!([{ "netclass": "Default", "pattern": "*" }]);
+            std::fs::write(&project_path, project.to_string()).unwrap();
+        })),
+        ("local settings", Box::new(|| std::fs::write(path.with_extension("kicad_prl"), "{\"board\": {\"visible_layers\": \"00000000_00000000_00000000_00000001\"}}").unwrap())),
+        ("drawing sheet", Box::new(|| std::fs::write(dir.join("sheet.kicad_wks"), "(kicad_wks (version 20231118) (generator \"pl_editor\") (setup (textsize 2 2)))").unwrap())),
+        ("library footprint", Box::new(|| std::fs::write(&footprint_file, format!("(footprint \"{item}\" (version 20241229) (generator \"pcbnew\") (layer \"B.Cu\"))")).unwrap())),
+    ];
+    for (input, change) in changes {
+        let (_, base, _) = incremental(&engine, wanted, None);
+        change();
+        let (got, _, taken) = incremental(&engine, wanted, Some(&base));
+        assert_eq!(taken, Taken::Full(Fallback::OutsideChanged), "{input}");
+        assert_eq!(got.listed, reference(&engine, wanted).listed, "{input}");
+    }
+}

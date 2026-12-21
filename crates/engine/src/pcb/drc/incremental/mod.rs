@@ -1,6 +1,7 @@
 mod diff;
 mod fills;
 mod merge;
+mod outside;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -95,6 +96,7 @@ pub struct Checked {
     caches: Arc<RunCaches>,
     live_triangulations: ZoneTriangulations,
     duplicated: HashSet<Kiid>,
+    outside: blake3::Hash,
 }
 
 impl Checked {
@@ -129,6 +131,7 @@ pub enum Fallback {
     ManyZones,
     FillUnsettled,
     Limits,
+    OutsideChanged,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,15 +167,17 @@ type UseRun<'a, T> = Box<dyn FnOnce(&ReportContext, &DrcEngine, &[Violation]) ->
 
 pub fn check<'a, T>(source: &Source, live: Arc<Board>, wanted: Wanted, base: Option<&Checked>, progress: Option<&ProgressReporter>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation]) -> T + 'a) -> Result<Outcome<T>, Refused> {
     let key = Key::of(source, wanted);
+    let outside = outside::outside_digest(source.path, &live, source.project, std::env::vars_os());
     let mut use_run: Option<UseRun<'a, T>> = Some(Box::new(use_run));
     let fallback = match base.filter(|base| base.key == key) {
+        Some(base) if base.outside != outside => Fallback::OutsideChanged,
         Some(base) => match update(source, &live, wanted, base, progress, &mut use_run)? {
             Ok(outcome) => return Ok(outcome),
             Err(fallback) => fallback,
         },
         None => Fallback::NoBase,
     };
-    full(source, live, wanted, key, base, fallback, progress, &mut use_run)
+    full(source, live, wanted, (key, outside), base, fallback, progress, &mut use_run)
 }
 
 fn prepare(board: &mut Board, path: &Path) {
@@ -181,7 +186,7 @@ fn prepare(board: &mut Board, path: &Path) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn full<T>(source: &Source, live: Arc<Board>, wanted: Wanted, key: Key, base: Option<&Checked>, fallback: Fallback, progress: Option<&ProgressReporter>, use_run: &mut Option<UseRun<T>>) -> Result<Outcome<T>, Refused> {
+fn full<T>(source: &Source, live: Arc<Board>, wanted: Wanted, (key, outside): (Key, blake3::Hash), base: Option<&Checked>, fallback: Fallback, progress: Option<&ProgressReporter>, use_run: &mut Option<UseRun<T>>) -> Result<Outcome<T>, Refused> {
     let board_uuid = base.map_or_else(Kiid::random, |base| base.board_uuid);
     let caches = base.map(|base| base.caches.clone()).unwrap_or_default();
     let live_triangulations = base.map_or_else(|| live.zone_triangulations.clone(), |base| base.live_triangulations.clone());
@@ -205,7 +210,7 @@ fn full<T>(source: &Source, live: Arc<Board>, wanted: Wanted, key: Key, base: Op
     checked.zone_triangulations = ran.triangulations;
     let cancelled = progress.is_some_and(ProgressReporter::is_cancelled);
     let duplicated = duplicated_uuids(&live);
-    let checked = (!cancelled).then(|| Checked { key, live, checked: Arc::new(checked), noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid, caches, live_triangulations, duplicated });
+    let checked = (!cancelled).then(|| Checked { key, live, checked: Arc::new(checked), noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid, caches, live_triangulations, duplicated, outside });
     Ok(Outcome { result, checked, taken: Taken::Full(fallback), filled })
 }
 
@@ -297,7 +302,7 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
         return Ok(Err(Fallback::ReachGrows));
     }
     checked.zone_triangulations = ran.triangulations;
-    let checked = Checked { key: base.key.clone(), live: live.clone(), checked: Arc::new(checked), noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid: base.board_uuid, caches: base.caches.clone(), live_triangulations, duplicated: live_duplicated };
+    let checked = Checked { key: base.key.clone(), live: live.clone(), checked: Arc::new(checked), noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid: base.board_uuid, caches: base.caches.clone(), live_triangulations, duplicated: live_duplicated, outside: base.outside };
     Ok(Ok(Outcome { result, checked: Some(checked), taken: Taken::Updated { refilled, examined: ran.examined }, filled: None }))
 }
 
