@@ -19,9 +19,13 @@ pub(super) fn wanted() -> Wanted {
 }
 
 pub(super) fn synthetic(name: &str, items: &str) -> PathBuf {
+    synthetic_on(name, HEAD, items)
+}
+
+fn synthetic_on(name: &str, head: &str, items: &str) -> PathBuf {
     let folder = crate::test_ref::scratch(&format!("formal-{name}"));
     let path = folder.join(format!("{name}.kicad_pcb"));
-    std::fs::write(&path, format!("{HEAD}{items})\n")).unwrap();
+    std::fs::write(&path, format!("{head}{items})\n")).unwrap();
     let project = corpus("demos/pic_programmer", "pic_programmer").with_extension("kicad_pro");
     std::fs::copy(project, path.with_extension("kicad_pro")).unwrap();
     path
@@ -457,7 +461,7 @@ fn item_local_the_width_and_length_findings_of_one_track_change_and_the_others_k
     assert_eq!(widths[4], ones(&[2, 3, 4]));
 }
 
-const HOLE_RULES: &str = "(version 1)\n(rule \"hole\" (constraint hole_size (min 0.5mm)))\n(rule \"via\" (constraint via_diameter (min 0.9mm)))\n(rule \"ring\" (constraint annular_width (min 0.15mm)))\n(rule \"vb\" (condition \"A.NetName == 'B'\") (constraint via_diameter (min 1.2mm)))\n(rule \"hb\" (condition \"A.NetName == 'B'\") (constraint hole_size (min 0.6mm)))\n";
+const HOLE_RULES: &str = "(version 1)\n(rule \"hole\" (constraint hole_size (min 0.5mm)))\n(rule \"via\" (constraint via_diameter (min 0.9mm)))\n(rule \"ring\" (constraint annular_width (min 0.25mm)))\n(rule \"vb\" (condition \"A.NetName == 'B'\") (constraint via_diameter (min 1.2mm)))\n(rule \"hb\" (condition \"A.NetName == 'B'\") (constraint hole_size (min 0.6mm)))\n";
 
 fn hole_footprint(n: u32, at: (f64, f64)) -> String {
     format!(
@@ -488,7 +492,7 @@ fn item_local_the_hole_and_ring_findings_of_pads_and_vias_keep_their_order_when_
     let rows = |numbers: &[u32]| numbers.iter().map(|&n| vec![n]).collect::<Vec<_>>();
     assert_eq!(of("ViaDiameter"), [rows(&[12]), rows(&[11, 12]), rows(&[11, 12]), rows(&[11, 12]), rows(&[11, 12])]);
     assert_eq!(of("DrillOutOfRange"), [rows(&[23, 33, 11, 12]), rows(&[23, 33, 11, 12]), rows(&[23, 33, 11, 12]), rows(&[23, 33, 11, 12]), rows(&[23, 11, 12])]);
-    assert_eq!(of("AnnularWidth"), [rows(&[22, 32]), rows(&[22, 32]), rows(&[22, 32]), rows(&[22, 32]), rows(&[22])]);
+    assert_eq!(of("AnnularWidth"), [rows(&[12, 22, 32]), rows(&[12, 22, 32]), rows(&[12, 22, 32]), rows(&[12, 22, 32]), rows(&[12, 22])]);
 }
 
 #[test]
@@ -502,7 +506,7 @@ fn item_local_the_ring_of_a_pad_changes_when_only_the_other_pad_of_its_number_in
         item_id(33)
     );
     let path = synthetic("item-ring", &format!("{OUTLINE}{footprint}"));
-    with_rules(&path, HOLE_RULES);
+    with_rules(&path, &HOLE_RULES.replace("annular_width (min 0.25mm)", "annular_width (min 0.15mm)"));
     let edits = [moves(&item_id(33), "20mm", "0mm"), moves(&item_id(33), "-20mm", "0mm")];
     let steps = agree("item ring", &path, &edits);
     all_updated("item ring", &steps);
@@ -648,7 +652,7 @@ fn mirrored_text_footprint(n: u32, at: (f64, f64)) -> String {
 #[ignore = "release: flipping a footprint changes the mirroring findings of its own texts and leaves those of the other footprint"]
 fn item_local_a_footprint_flip_changes_the_mirroring_finding_of_its_own_text_only() {
     let items = format!("{OUTLINE}{}{}", mirrored_text_footprint(40, (110.0, 100.0)), mirrored_text_footprint(50, (130.0, 100.0)));
-    let path = synthetic("item-flip", &items);
+    let path = synthetic_on("item-flip", &HEAD.replace("(25 \"Edge.Cuts\" user)", "(5 \"F.SilkS\" user) (7 \"B.SilkS\" user) (25 \"Edge.Cuts\" user)"), &items);
     let flip = |n: u32| json!({ "command": "board_item.flip", "args": { "ids": [format!("id:{}", item_id(n))] } });
     let steps = agree("item flip", &path, &[flip(40), flip(40)]);
     all_updated("item flip", &steps);
@@ -656,4 +660,31 @@ fn item_local_a_footprint_flip_changes_the_mirroring_finding_of_its_own_text_onl
     show("item flip", &steps.iter().map(kinds).collect::<Vec<_>>());
     assert_eq!(kinds(&steps[0]), (vec![vec![51]], vec![vec![41]]));
     assert_eq!(kinds(&steps[1]), (vec![vec![41], vec![51]], vec![]));
+}
+
+fn sized_text_footprint(n: u32, at: (f64, f64)) -> String {
+    format!(
+        "  (footprint \"X\" (layer \"F.Cu\") (uuid \"{}\") (at {} {})\n    (property \"Reference\" \"J{n}\" (at 0 -3 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 0.5 0.5) (thickness 0.1))))\n  )\n",
+        item_id(n),
+        at.0,
+        at.1,
+        item_id(n + 1)
+    )
+}
+
+#[test]
+#[ignore = "release: text height findings of a board text and of two footprint fields come in the order of the geometry walk, whichever of them is edited, and a text that breaks again goes back before the fields"]
+fn item_local_text_findings_keep_the_order_of_the_geometry_walk_when_a_board_text_breaks_again() {
+    let board_text = format!("  (gr_text \"HI\" (at 100 120) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 0.5 0.5) (thickness 0.1))))\n", item_id(61));
+    let items = format!("{OUTLINE}{board_text}{}{}", sized_text_footprint(62, (110.0, 100.0)), sized_text_footprint(64, (130.0, 100.0)));
+    let path = synthetic("item-text-order", &items);
+    with_rules(&path, "(version 1)\n(rule \"t\" (constraint text_height (min 1.0mm)))\n");
+    let height = |n: u32, nm: i64| sets(&item_id(n), "Height", json!(nm));
+    let edits = [height(61, 1_500_000), height(61, 500_000), height(63, 1_500_000), height(63, 500_000)];
+    let steps = agree("item text order", &path, &edits);
+    all_updated("item text order", &steps);
+    let heights: Vec<Vec<Vec<u32>>> = steps.iter().map(|step| coded(&step.order, "TextHeight")).collect();
+    show("item text order", &heights);
+    let rows = |numbers: &[u32]| numbers.iter().map(|&n| vec![n]).collect::<Vec<_>>();
+    assert_eq!(heights, [rows(&[63, 65]), rows(&[61, 63, 65]), rows(&[61, 65]), rows(&[61, 63, 65])]);
 }

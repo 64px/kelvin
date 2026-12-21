@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 use crate::geom::vector2d::V2;
+use crate::pcb::connectivity::ConnectivityData;
+use crate::pcb::net_settings::NetSettings;
 use crate::pcb::layer::{B_CU, F_CU, IN1_CU};
 
 const LAYER_IDS: [i32; 3] = [F_CU.0, B_CU.0, IN1_CU.0];
@@ -22,7 +24,15 @@ fn identity(found: &[Noted]) -> Vec<(u8, i32, Vec<Kiid>, i32)> {
 }
 
 fn plan(zones: HashSet<Kiid>, layers: Lset, nets: HashSet<i32>, zone_order: HashMap<Kiid, usize>) -> Plan {
-    Plan { changed: HashSet::new(), dirty: Vec::new(), near_items: HashSet::new(), near: Vec::new(), nets, layers, zones, zone_order, nets_whole: false }
+    Plan { changed: HashSet::new(), near: Vec::new(), nets, layers, zones, zone_order, nets_whole: false, duplicated: HashSet::new() }
+}
+
+fn with_empty_board(test: impl FnOnce(&ExprBoard)) {
+    let mut board = Board::default();
+    let connectivity = ConnectivityData::build(&mut board);
+    let design = BoardDesignSettings::load(None, &board);
+    let net_settings = NetSettings::default();
+    test(&ExprBoard::new(&board, &design, &net_settings, &connectivity));
 }
 
 struct Dice {
@@ -97,10 +107,12 @@ fn an_update_lists_zone_pair_and_sliver_findings_in_the_order_of_a_full_run() {
         let fresh = emit(&after, &zones, |a, b| touched.contains(&a) || touched.contains(&b), |layer| layers.contains(&layer));
         let wanted = identity(&emit(&after, &zones, |_, _| true, |_| true));
         let edit = plan(touched.iter().map(|&zone| zones[zone]).collect(), Lset::of(&layers.iter().map(|&layer| PcbLayerId(layer)).collect::<Vec<_>>()), HashSet::new(), zone_order.clone());
-        let kept = old.iter().filter(|found| !edit.replaces(found)).count();
-        interleaved += usize::from(kept > 0 && !fresh.is_empty());
-        let merged = edit.merge(&old, fresh).expect("zone pairs and slivers have an order key");
-        assert_eq!(identity(&merged), wanted, "round {round}: touched zones {touched:?}, layers {layers:?}");
+        with_empty_board(|expr| {
+            let kept = old.iter().filter(|found| !edit.replaces(found, expr)).count();
+            interleaved += usize::from(kept > 0 && !fresh.is_empty());
+            let merged = edit.merge(&old, fresh, expr).expect("zone pairs and slivers have an order key");
+            assert_eq!(identity(&merged), wanted, "round {round}: touched zones {touched:?}, layers {layers:?}");
+        });
     }
     assert!(interleaved > 200, "the rounds keep some findings and take some: {interleaved}");
 }
@@ -114,8 +126,10 @@ fn a_kept_and_a_fresh_finding_of_one_provider_without_an_order_key_make_the_merg
     let edit = plan(HashSet::new(), Lset::default(), HashSet::from([5]), HashMap::new());
     let old = vec![kept.clone(), replaced];
     let fresh_width = noted(width, DrcCode::ConnectionWidth, &[item], F_CU.0, 3, &[5]);
-    assert!(edit.merge(&old, vec![fresh_width]).is_none(), "the kept finding of net 7 and the fresh one of net 5 have no common order");
-    let fresh_other = noted(connections, DrcCode::ConnectionWidth, &[item], F_CU.0, 4, &[5]);
-    let merged = edit.merge(&old, vec![fresh_other]).expect("the fresh finding belongs to another provider");
-    assert_eq!(identity(&merged), identity(&[kept, noted(connections, DrcCode::ConnectionWidth, &[item], F_CU.0, 4, &[5])]));
+    with_empty_board(|expr| {
+        assert!(edit.merge(&old, vec![fresh_width], expr).is_none(), "the kept finding of net 7 and the fresh one of net 5 have no common order");
+        let fresh_other = noted(connections, DrcCode::ConnectionWidth, &[item], F_CU.0, 4, &[5]);
+        let merged = edit.merge(&old, vec![fresh_other], expr).expect("the fresh finding belongs to another provider");
+        assert_eq!(identity(&merged), identity(&[kept, noted(connections, DrcCode::ConnectionWidth, &[item], F_CU.0, 4, &[5])]));
+    });
 }
