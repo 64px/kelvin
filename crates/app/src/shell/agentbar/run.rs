@@ -97,13 +97,16 @@ fn at_gap() {
 
 impl Turns {
     fn write(self: &Arc<Self>, line: String) -> std::io::Result<()> {
-        if self.stdin.lock().unwrap_or_else(PoisonError::into_inner).is_none() {
-            return Err(std::io::ErrorKind::BrokenPipe.into());
+        {
+            let stdin = self.stdin.lock().unwrap_or_else(PoisonError::into_inner);
+            if stdin.is_none() {
+                return Err(std::io::ErrorKind::BrokenPipe.into());
+            }
+            self.busy.store(true, Ordering::SeqCst);
+            *self.since.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
         }
         #[cfg(test)]
         at_gap();
-        self.busy.store(true, Ordering::SeqCst);
-        *self.since.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
         let turns = self.clone();
         std::thread::Builder::new().name("kelvin-agent-prompt".into()).spawn(move || {
             if let Some(stdin) = turns.stdin.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
@@ -115,10 +118,11 @@ impl Turns {
 
     fn close_when_idle(this: &Weak<Self>, after: Duration) -> bool {
         let Some(turns) = this.upgrade() else { return false };
+        let mut stdin = turns.stdin.lock().unwrap_or_else(PoisonError::into_inner);
         if turns.busy.load(Ordering::SeqCst) || turns.since.lock().unwrap_or_else(PoisonError::into_inner).elapsed() < after {
             return true;
         }
-        turns.stdin.lock().unwrap_or_else(PoisonError::into_inner).take();
+        stdin.take();
         false
     }
 }
