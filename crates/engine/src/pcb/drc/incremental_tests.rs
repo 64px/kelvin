@@ -246,6 +246,5 @@ fn incremental_checks_after_random_edits_equal_full_checks() {
         mismatches += tally.mismatches;
         edits += tally.edits;
     }
-    eprintln!("total: {edits} edits, {mismatches} mismatches");
-    assert_eq!(mismatches, 0);
+    assert_eq!(mismatches, 0, "{mismatches} of {edits} incremental checks differ from the full check");
 }

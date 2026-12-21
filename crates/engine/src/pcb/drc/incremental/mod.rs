@@ -94,7 +94,8 @@ impl Checked {
         self.live = live;
     }
 
-    pub fn held_bytes(&self) -> usize {
+    #[cfg(test)]
+    pub(super) fn held_bytes(&self) -> usize {
         let fill_bytes = |zone: &super::super::zone::Zone| zone.fills.values().flat_map(|fill| &fill.outlines).map(|chain| chain.points.len() * std::mem::size_of::<crate::geom::V2>()).sum::<usize>();
         let fills: usize = self.checked.zones.iter().zip(self.live.zones.iter()).filter(|(a, b)| a.fills != b.fills).map(|(zone, _)| fill_bytes(zone)).sum();
         let violations: usize = self.noted.iter().map(|noted| std::mem::size_of::<Noted>() + noted.violation.message.len() + noted.violation.items.len() * std::mem::size_of::<Kiid>() + noted.nets.len() * 4).sum();
