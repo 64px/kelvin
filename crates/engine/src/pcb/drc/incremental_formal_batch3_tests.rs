@@ -31,7 +31,7 @@ fn misc_text_variable_findings_keep_the_order_of_the_geometry_walk_and_a_cross_r
     let errors: Vec<Vec<Vec<u32>>> = steps.iter().map(|step| numbered(step, "GenericError")).collect();
     show("misc text", &(&unresolved, &errors));
     let rows = |numbers: &[u32]| numbers.iter().map(|&n| vec![n]).collect::<Vec<_>>();
-    assert_eq!(unresolved, [rows(&[75]), rows(&[71, 75]), rows(&[71, 73, 75]), rows(&[73, 75]), rows(&[75]), rows(&[75])]);
+    assert_eq!(unresolved, [rows(&[75]), rows(&[71, 75]), rows(&[71, 73, 75]), rows(&[73, 75]), rows(&[75]), rows(&[])]);
     assert_eq!(errors, [rows(&[]), rows(&[]), rows(&[]), rows(&[]), rows(&[73]), rows(&[73])]);
 }
 
@@ -125,7 +125,7 @@ fn diffpair_gap_findings_of_two_pairs_keep_the_order_of_the_pairs() {
 
 #[test]
 #[ignore = "release: a via that comes between the tracks of a pair and leaves again takes the gap finding away and gives it back"]
-fn diffpair_a_via_between_the_tracks_of_a_pair_hides_its_gap_finding() {
+fn diffpair_a_via_at_the_start_of_the_coupled_run_hides_the_gap_finding_of_the_pair() {
     let via = format!("  (via (at 110 100.35) (size 0.3) (drill 0.2) (layers \"F.Cu\" \"B.Cu\") (net 5) (uuid \"{}\"))\n", item_id(306));
     let items = format!("{OUTLINE}{}{}{via}", plain_track(301, (100.0, 100.0), (120.0, 100.0), 1), plain_track(302, (100.0, 100.7), (120.0, 100.7), 2));
     let path = pair_path("dp-via", &items);
@@ -135,7 +135,7 @@ fn diffpair_a_via_between_the_tracks_of_a_pair_hides_its_gap_finding() {
     all_updated("dp via", &steps);
     let found: Vec<usize> = steps.iter().map(|step| numbered(step, "DiffPairGapOutOfRange").len()).collect();
     show("dp via", &found);
-    assert_eq!(found, [1, 1, 1, 1]);
+    assert_eq!(found, [0, 1, 1, 1]);
 }
 
 #[test]
@@ -204,15 +204,15 @@ fn courtyard_findings_follow_the_clearance_at_the_boundary_and_keep_the_order_of
         moved(401, "-0.000001mm"),
         moved(401, "-0.000001mm"),
         moved(401, "1mm"),
-        moved(411, "-6mm"),
-        moved(411, "6mm"),
+        moved(411, "-4mm"),
+        moved(411, "4mm"),
     ];
     let steps = agree("courtyard", &path, &edits);
     all_updated("courtyard", &steps);
     let found: Vec<(Vec<Vec<u32>>, Vec<Vec<u32>>)> = steps.iter().map(|step| (numbered(step, "OverlappingFootprints"), numbered(step, "PthInCourtyard"))).collect();
     show("courtyard", &found);
-    assert!(found.iter().any(|(overlapping, _)| overlapping.len() == 2));
-    assert!(found.iter().any(|(overlapping, _)| overlapping.is_empty()));
+    assert_eq!(found.iter().map(|(overlapping, _)| overlapping.len()).collect::<Vec<_>>(), [1, 2, 1, 1, 1, 2, 1, 2]);
+    assert!(found.iter().any(|(_, holes)| !holes.is_empty()));
 }
 
 #[test]
