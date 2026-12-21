@@ -108,9 +108,9 @@ impl Checked {
         let fills: usize = self.checked.zones.iter().zip(self.live.zones.iter()).filter(|(a, b)| a.fills != b.fills).map(|(zone, _)| fill_bytes(zone)).sum();
         let violations: usize = self.noted.iter().map(|noted| std::mem::size_of::<Noted>() + noted.violation.message.len() + noted.violation.items.len() * std::mem::size_of::<Kiid>() + noted.nets.len() * 4).sum();
         let triangulated = |held: &ZoneTriangulations| {
-            let live: std::collections::HashMap<(usize, i32), Arc<crate::geom::shape_poly_set::ShapePolySet>> = self.live.zone_triangulations.entries().into_iter().map(|(key, _, poly)| (key, poly)).collect();
+            let live: std::collections::HashMap<(usize, i32), Arc<crate::geom::shape_poly_set::ShapePolySet>> = self.live.zone_triangulations.entries().into_iter().collect();
             let layers: std::collections::HashMap<(usize, i32), usize> = held.zone_layer_bytes().into_iter().collect();
-            held.entries().into_iter().filter(|(key, _, poly)| live.get(key).is_none_or(|shared| !Arc::ptr_eq(shared, poly))).map(|(key, source, poly)| poly.heap_bytes() + layers.get(&key).copied().unwrap_or(0) + source.iter().map(|(points, _)| points.capacity() * std::mem::size_of::<crate::geom::V2>()).sum::<usize>()).sum::<usize>()
+            held.entries().into_iter().filter(|(key, poly)| live.get(key).is_none_or(|shared| !Arc::ptr_eq(shared, poly))).map(|(key, poly)| poly.heap_bytes() + layers.get(&key).copied().unwrap_or(0)).sum::<usize>()
         };
         fills + violations + self.renetted.len() * std::mem::size_of::<Renet>() + self.caches.held_bytes() + triangulated(&self.checked.zone_triangulations) + triangulated(&self.live_triangulations)
     }
