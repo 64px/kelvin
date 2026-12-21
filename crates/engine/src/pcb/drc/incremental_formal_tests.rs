@@ -3,7 +3,11 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use crate::core::Engine;
+use crate::core::checks::DrcInput;
+use crate::kiid::Kiid;
+use crate::libeval::drc_rule::DrcConstraintType;
 use crate::libeval::units::EdaUnits;
+use crate::pcb::layer::F_CU;
 
 use super::incremental::{Checked, Taken, Wanted};
 use super::incremental_tests::{Run, apply, corpus, in_order, incremental, reference};
@@ -21,6 +25,19 @@ pub(super) fn synthetic(name: &str, items: &str) -> PathBuf {
     let project = corpus("demos/pic_programmer", "pic_programmer").with_extension("kicad_pro");
     std::fs::copy(project, path.with_extension("kicad_pro")).unwrap();
     path
+}
+
+fn clearance_between(path: &PathBuf, a: &str, b: &str) -> i32 {
+    let engine = Engine::open(path).unwrap();
+    let (a, b) = (Kiid::parse(a).unwrap(), Kiid::parse(b).unwrap());
+    let outcome = DrcInput::new(&engine)
+        .unwrap()
+        .check_after_edit(None, wanted(), None, |context, checker, _| match (context.board.item_by_uuid(&a), context.board.item_by_uuid(&b)) {
+            (Some(first), Some(second)) => checker.eval_rules(context.board, DrcConstraintType::Clearance, Some(first), Some(second), F_CU).value.min(),
+            _ => -1,
+        })
+        .unwrap();
+    outcome.result
 }
 
 fn with_rules(path: &PathBuf, rules: &str) {
@@ -121,6 +138,7 @@ fn the_second_track_on_a_big_free_pad_is_flagged_in_either_order_after_the_first
     }
 }
 
+const EPSILON: i32 = 500;
 const WIDE_RULE: &str = "(version 1)\n(rule \"wide\" (constraint clearance (min 3mm)))\n";
 
 fn two_tracks() -> String {
@@ -129,26 +147,28 @@ fn two_tracks() -> String {
 }
 
 #[test]
-#[ignore = "release: the radius of the near scope is tight, a rule of 3 mm is the largest clearance, the probe track goes to 3 mm plus and minus 1 nm"]
+#[ignore = "release: the radius of the near scope is tight: a rule of 3 mm is the largest clearance, a violation needs a gap under 3 mm minus the 500 nm epsilon, the probe track goes to that gap plus and minus 1 nm"]
 fn a_track_at_the_largest_clearance_gives_a_finding_only_below_it_and_the_update_sees_it() {
     let path = synthetic("wide-clearance", &two_tracks());
     with_rules(&path, WIDE_RULE);
     let probe = "ffffffff-0000-4000-8000-000000000002";
+    let anchor = "ffffffff-0000-4000-8000-000000000001";
+    assert_eq!(clearance_between(&path, anchor, probe), 3_000_000, "the rule sets the clearance of the pair");
     let width = 250_000;
     let mut at = 25_000_000 - 0;
     let mut edits = Vec::new();
     let mut expected = Vec::new();
-    for gap in [3_000_001, 3_000_000, 2_999_999, 3_000_001, 2_999_998, 2_999_999, 3_000_000, 2_000_000] {
+    for gap in [3_000_001, 2_999_501, 2_999_500, 2_999_499, 2_999_501, 2_999_499, 2_999_500, 2_000_000] {
         let target = 100_000_000 + width + gap;
         let now = 125_000_000;
         let delta = target - if edits.is_empty() { now } else { at };
         at = target;
         edits.push(moves(probe, "0mm", &format!("{}mm", f64::from(delta) / 1e6)));
-        expected.push(usize::from(gap < 3_000_000));
+        expected.push(usize::from(gap < 3_000_000 - EPSILON));
     }
     let steps = agree("probe at the 3 mm clearance", &path, &edits);
-    let seen: Vec<usize> = steps.iter().map(|step| step.markers).collect();
-    assert_eq!(seen, expected, "one clearance finding exactly when the gap is below 3 mm: {:?}", steps.iter().map(|step| step.taken).collect::<Vec<_>>());
+    let seen: Vec<usize> = steps.iter().map(|step| step.markers - steps[0].markers).collect();
+    assert_eq!(seen, expected, "one clearance finding exactly when the gap is below the 3 mm clearance minus the 500 nm epsilon: {:?}", steps.iter().map(|step| step.taken).collect::<Vec<_>>());
 }
 
 #[test]

@@ -16,7 +16,7 @@ DRC = "crates/engine/src/pcb/drc/incremental/"
 MUTATIONS = {
     "reach-without-slack": [
         (DRC + "mod.rs", "const EXACT_REACH: i32 = 1_000_000;", "const EXACT_REACH: i32 = 0;"),
-        (DRC + "mod.rs", "        .saturating_add(EXACT_REACH)\n", "        .saturating_sub(2)\n"),
+        (DRC + "mod.rs", "        .saturating_add(EXACT_REACH)\n", "        .saturating_sub(600)\n"),
     ],
     "renets-not-in-nets": [
         (DRC + "merge.rs", "            nets.insert(renet.was);\n            nets.insert(renet.now);\n", ""),

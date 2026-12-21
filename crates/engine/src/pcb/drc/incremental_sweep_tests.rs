@@ -170,7 +170,8 @@ fn gap_edits(path: &Path, wanted: Wanted, about: &str, anchors: usize, until: In
         record(tally, about, "gap net", taken, &got, &full);
         base = checked;
         let mut offset = FAR;
-        for gap in [clearance + 1, clearance, clearance - 1, clearance + 1, (clearance - 1).max(0), 0] {
+        let edge = clearance - 500;
+        for gap in [edge + 1, edge, edge - 1, edge + 1, (edge - 1).max(0), 0] {
             let target = width + gap;
             let delta = target - offset;
             offset = target;
@@ -178,7 +179,7 @@ fn gap_edits(path: &Path, wanted: Wanted, about: &str, anchors: usize, until: In
             if apply(&mut engine, moves(&probe.to_string(), &dx, &dy)).is_err() {
                 break;
             }
-            follow(&engine, wanted, &mut base, about, &format!("gap {}{}", if gap == clearance { "at " } else if gap > clearance { "above " } else { "below " }, clearance), tally);
+            follow(&engine, wanted, &mut base, about, &format!("gap {}{}", if gap == edge { "at " } else if gap > edge { "above " } else { "below " }, clearance), tally);
         }
     }
 }
