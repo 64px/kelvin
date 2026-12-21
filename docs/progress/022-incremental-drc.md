@@ -178,6 +178,13 @@ Plans: `~/kelvin-build/022/incremental-drc/speed-plan.md` and `memory-plan.md`. 
 - held_bytes per part: jetson 26.8 MB (fills 4.57, findings 0.06, checked triangulations 21.73 with their `ZoneLayer` indexes, narrow spots 0.46, texts 0, segments 0); video 5.74 MB (0.95 / 0.06 / 4.73 / 0); pic_programmer 0.54 MB (0.08 / 0.02 / 0.43 / 0). The rise from 24.1 MB is the `ZoneLayer` indexes (about 6.9 MB on jetson), held before and counted now (M7a).
 - Back-to-back on jetson, 20 edits: 14 updated, median 4.38 s against 7.89 s full on the same edits (0.56).
 
+### Verification of M1, M2, M3a, M3c, M3d (one PC run on e9f26b3b18, debug, seat-app5)
+
+- `cargo check --workspace --all-targets` 0; engine tests (drc, checks, zone_fill, connectivity, ax::scene, cache, shape_poly_set, geom tests, polygon triangulation) 280 passed.
+- Break-checks, each fails as it should: M1 without the minimum-tie fallback (a probe returns a different position) and without the overlap-tie fallback (a different position at actual 0); M2 with `reach <= min` and with `a.x < ref.b.x`; M3a with one merge for a closed outline; M3c widening without the earlier triangles.
+- drc-compare with the tie counter: 301 equal, 0 different, 6 no oracle. 1,127 queries on the corpus fell back to the R-tree on an order-dependent tie (most on large planes: jetson zone 0 layer 0: 202, zone 2 layer 2: 181, zone 15 layers 4 to 10: 459), and the results stayed equal to KiCad's, so the fallback is exercised. drc-formal read M1 and M2 against the code and found them exact (2026-12-21 11:07).
+- Gates: comments 0, dup-fn 0, swallow 0, test-bar 0; dead-pub 1 (`set_triangles` became test-only) and file-size 1 (algo.rs grew to 1,128 lines, 1,109 listed), both fixed in 495d4f1576 (the triangulation cache moved to `connectivity/algo/triangulations.rs`, algo.rs now 1,026 lines and its listing lowered to that).
+
 ### Memory step 2 (M1): zone queries on the shared `ZoneLayer` index
 
 - `drc/zone_query.rs`: `CopperZone` replaces `copper_zone_tree`. A board zone queries its `ZoneLayer` STR indexes when every copper layer passes three checks: the `ZoneLayer`'s fill is `Arc::ptr_eq` with `ExprBoard::zone_fill` (the triangulation the R-tree would index), the triangle count of all its `ZoneLayer`s equals the fill's (every outline is visited, no triangle is missing), and no `ZoneLayer` is a teardrop (`indexed_triangles` is `None` for an unindexed teardrop). Otherwise (teardrop zones, footprint zones, any mismatch) it builds the R-tree of the old code once per run, in the same insertion order. `RunCaches::zone_trees` is deleted.
