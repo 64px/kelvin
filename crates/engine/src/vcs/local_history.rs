@@ -13,6 +13,7 @@ use super::{Git, Repo, VcsError};
 pub(super) const AUTHOR_NAME: &str = "KiCad";
 pub(super) const AUTHOR_EMAIL: &str = "noreply@kicad.org";
 const STALE_LOCK_SECONDS: u64 = 300;
+const LOCK_ATTEMPTS: usize = 4;
 const LOCKED: &str = "History repository is locked";
 const BACKUPS_SUFFIX: &str = "-backups";
 
@@ -53,21 +54,24 @@ pub(super) struct HistoryLock {
 impl HistoryLock {
     pub(super) fn acquire(history: &Path) -> Result<HistoryLock, String> {
         let path = history.join(".repo.lock");
-        let age = std::fs::metadata(&path).and_then(|meta| meta.modified()).ok().and_then(|time| time.elapsed().ok());
-        if age.is_some_and(|age| age > Duration::from_secs(STALE_LOCK_SECONDS)) {
-            break_stale_lock(&path);
+        for _ in 0..LOCK_ATTEMPTS {
+            let age = std::fs::metadata(&path).and_then(|meta| meta.modified()).ok().and_then(|time| time.elapsed().ok());
+            if age.is_some_and(|age| age > Duration::from_secs(STALE_LOCK_SECONDS)) && !break_stale_lock(&path) {
+                continue;
+            }
+            let Some(lock) = HistoryLock::hold(path.clone())? else { continue };
+            #[cfg(windows)]
+            if swap_lock_path(history).try_exists().unwrap_or(true) {
+                return Err(LOCKED.to_string());
+            }
+            return Ok(lock);
         }
-        let lock = HistoryLock::hold(path)?;
-        #[cfg(windows)]
-        if swap_lock_path(history).try_exists().unwrap_or(true) {
-            return Err(LOCKED.to_string());
-        }
-        Ok(lock)
+        Err(LOCKED.to_string())
     }
 
     #[cfg(windows)]
     pub(super) fn for_recovery(history: &Path) -> Result<HistoryLock, String> {
-        Self::hold(swap_lock_path(history))
+        Self::hold(swap_lock_path(history))?.ok_or_else(|| LOCKED.to_string())
     }
 
     // Forced by Windows: a directory with an open file inside cannot be renamed, so the lock of a swap stands beside it.
@@ -83,7 +87,7 @@ impl HistoryLock {
         Ok(self)
     }
 
-    fn hold(path: PathBuf) -> Result<HistoryLock, String> {
+    fn hold(path: PathBuf) -> Result<Option<HistoryLock>, String> {
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(windows)]
@@ -93,28 +97,46 @@ impl HistoryLock {
             options.access_mode(FILE_GENERIC_WRITE | DELETE).share_mode(FILE_SHARE_READ).custom_flags(FILE_FLAG_DELETE_ON_CLOSE);
         }
         let handle = options.open(&path).map_err(|_| LOCKED.to_string())?;
-        // Forced by file systems without flock: a failed claim leaves the lock to the age rule alone.
         #[cfg(not(windows))]
-        let _ = handle.try_lock();
-        Ok(HistoryLock {
+        match handle.try_lock() {
+            Err(std::fs::TryLockError::WouldBlock) => return Err(LOCKED.to_string()),
+            // Forced by file systems without flock: a failed claim leaves the lock to the age rule alone.
+            Err(std::fs::TryLockError::Error(_)) => {}
+            Ok(()) => {
+                if !is_the_file_at(&handle, &path) {
+                    return Ok(None);
+                }
+            }
+        }
+        Ok(Some(HistoryLock {
             _handle: handle,
             #[cfg(not(windows))]
             path,
-        })
+        }))
     }
 }
 
-fn break_stale_lock(path: &Path) {
+#[cfg(not(windows))]
+fn is_the_file_at(open: &std::fs::File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let (Ok(open), Ok(at_path)) = (open.metadata(), std::fs::metadata(path)) else { return false };
+    (open.dev(), open.ino()) == (at_path.dev(), at_path.ino())
+}
+
+fn break_stale_lock(path: &Path) -> bool {
     #[cfg(not(windows))]
     {
-        let Ok(probe) = std::fs::File::open(path) else { return };
-        if matches!(probe.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
-            return;
+        let Ok(probe) = std::fs::File::open(path) else { return true };
+        match probe.try_lock() {
+            Err(std::fs::TryLockError::WouldBlock) => return true,
+            Ok(()) if !is_the_file_at(&probe, path) => return false,
+            _ => {}
         }
         let _ = std::fs::remove_file(path);
     }
     #[cfg(windows)]
     let _ = std::fs::remove_file(path);
+    true
 }
 
 #[cfg(not(windows))]

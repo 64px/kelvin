@@ -20,13 +20,24 @@ break-nobackup | RecoveryProtocol | KeepsWhatItReplaces | Break=nobackup | viola
 break-tagold | RecoveryProtocol | NoFalseSaved | Break=tagold Unix=FALSE | violated
 break-frommem | RecoveryProtocol | NoFalseSaved | Break=frommem Unix=FALSE | violated
 break-noteafter | RecoveryProtocol | OfferSound | Break=noteafter Unix=FALSE | violated
-lock-unix | HistoryLock | Exclusion | Unix=TRUE | violated
-lock-unix-ownerdrop | HistoryLock | Exclusion | Unix=TRUE Break=ownerdrop | violated
-lock-unix-live | HistoryLock | Exclusion | Unix=TRUE Break=live | ok
-lock-unix-live-holder | HistoryLock | HolderHasFile | Unix=TRUE Break=both | ok
-lock-win | HistoryLock | Exclusion | Unix=FALSE | ok
-break-winshare | HistoryLock | Exclusion | Unix=FALSE Break=winshare | violated
 fixed-restore-keeps-the-offer | RecoveryProtocol | RestoreKeepsOffer | Unix=FALSE Fixes={"detachedbackup"} | ok
 fixed-partial-save-keeps-drafts | RecoveryProtocol | PartialSaveKeepsDrafts | Unix=FALSE Fixes={"atomicdraft"} | ok
 fixed-draft-needs-no-mark | RecoveryProtocol | DraftNeedsNoMark | Unix=TRUE Fixes={"keepbase"} | ok
 fixed-lostwork-all | RecoveryProtocol | NoLostWork | Unix=TRUE Fixes={"detachedbackup","atomicdraft","keepbase"} | ok
+finding-lock-race-unix | HistoryLock | Exclusion | Unix=TRUE | violated
+finding-lock-race-unix-file | HistoryLock | HolderHasFile | Unix=TRUE | violated
+finding-lock-race-orphan | HistoryLock | Exclusion | Unix=TRUE Orphan=TRUE MaxTime=2 | violated
+finding-lock-removes-foreign-file | HistoryLock | RemovesOnlyOwn | Unix=TRUE | violated
+break-lock-noflock | HistoryLock | Exclusion | Unix=TRUE Break=noflock | violated
+fixed-lock-verify | HistoryLock | Exclusion | Unix=TRUE Break=verify | ok
+fixed-lock-verify-file | HistoryLock | HolderHasFile | Unix=TRUE Break=verify | ok
+fixed-lock-verify-removes | HistoryLock | RemovesOnlyOwn | Unix=TRUE Break=verify | ok
+fixed-lock-verify-orphan | HistoryLock | Exclusion | Unix=TRUE Orphan=TRUE MaxTime=2 Break=verify | ok
+fixed-lock-verify-orphan-removes | HistoryLock | RemovesOnlyOwn | Unix=TRUE Orphan=TRUE MaxTime=2 Break=verify | ok
+break-verify-without-a | HistoryLock | Exclusion | Unix=TRUE Break=v-no-a | violated
+break-verify-without-b | HistoryLock | Exclusion | Unix=TRUE Break=v-no-b | violated
+break-verify-without-c | HistoryLock | HolderHasFile | Unix=TRUE Break=v-no-c | violated
+break-verify-without-c-removes | HistoryLock | RemovesOnlyOwn | Unix=TRUE Break=v-no-c | violated
+lock-win | HistoryLock | Exclusion | Unix=FALSE | ok
+lock-win-file | HistoryLock | HolderHasFile | Unix=FALSE | ok
+break-winshare | HistoryLock | Exclusion | Unix=FALSE Break=winshare | violated
