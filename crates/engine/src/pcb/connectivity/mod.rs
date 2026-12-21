@@ -163,10 +163,14 @@ impl ConnectivityData {
         let _building = crate::pcb::drc::phase::phase("connectivity: build keeping nets");
         let mut data = ConnectivityData::default();
         data.algo.build(board.board());
-        data.algo.keep_nets = true;
-        data.propagate_nets(board);
-        data.algo.keep_nets = false;
+        data.propagate_keeping_nets(board);
         data
+    }
+
+    pub fn propagate_keeping_nets(&mut self, board: &mut impl NetTarget) {
+        self.algo.keep_nets = true;
+        self.propagate_nets(board);
+        self.algo.keep_nets = false;
     }
 
     pub fn build_before_ratsnest(board: &mut impl NetTarget) -> (ConnectivityData, StaleNetRefs) {

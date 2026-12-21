@@ -287,7 +287,15 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
     } else {
         let _refilling = phase("incremental: refill");
         let propagating = phase("incremental: propagate");
-        ConnectivityData::build_before_ratsnest(&mut board);
+        let kept = base.connectivity.lock().expect("no thread panics while it holds the carried connectivity").take().and_then(|data| carry_connectivity_of_unique_items(data, &base.checked, &board));
+        let propagated = match kept {
+            Some(mut data) => {
+                data.propagate_nets_before_ratsnest(&mut board);
+                data
+            }
+            None => ConnectivityData::build_before_ratsnest(&mut board).0,
+        };
+        let before = board.clone();
         drop(propagating);
         live_triangulations = board.zone_triangulations.clone();
         same_zones = fills::carry(&mut board, &base.checked, &base.live, live);
@@ -298,7 +306,7 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
         let diffing = phase("incremental: refill diff");
         let Some(edit) = changes(&base.checked, &board, &same_zones, &base.duplicated) else { return Ok(Err(Fallback::BoardWide)) };
         drop(diffing);
-        let refilled_zones = fills::refill(&mut board, &base.checked, source, &edit, base.reach, progress);
+        let refilled_zones = fills::refill(&mut board, &base.checked, source, &edit, base.reach, progress, Some((propagated, before)));
         if progress.is_some_and(ProgressReporter::is_cancelled) {
             return Err(Refused::Cancelled);
         }

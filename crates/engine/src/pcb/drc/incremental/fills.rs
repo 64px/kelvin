@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
+use crate::core::carry_connectivity_of_unique_items;
+
 use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
 use crate::progress_reporter::ProgressReporter;
@@ -7,6 +9,7 @@ use crate::project::project_file::ProjectFile;
 
 use super::super::super::board::Board;
 use super::super::super::board_bbox::zone_bbox;
+use super::super::super::connectivity::ConnectivityData;
 use super::super::super::design_settings::BoardDesignSettings;
 use super::super::super::item::Drawing;
 use super::super::super::layer::Lset;
@@ -90,7 +93,7 @@ pub(super) fn zones_to_refill(board: &Board, edit: &Changes, reach: i32) -> Hash
     wanted
 }
 
-pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: &Changes, reach: i32, progress: Option<&ProgressReporter>) -> Option<HashSet<Kiid>> {
+pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: &Changes, reach: i32, progress: Option<&ProgressReporter>, mut propagated: Option<(ConnectivityData, Board)>) -> Option<HashSet<Kiid>> {
     let mut wanted = zones_to_refill(board, edit, reach);
     if wanted.is_empty() {
         return Some(HashSet::new());
@@ -105,7 +108,11 @@ pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: 
         zones.sort_unstable();
         *board = assembled.clone();
         let quiet = ProgressReporter::new(0);
-        let report = fill_board_zones_subset_keeping_nets(board, source.path, source.project, &zones, progress.unwrap_or(&quiet), source.rules, source.rules_file);
+        let carried = propagated.take().and_then(|(data, before)| {
+            let _carrying = super::super::phase::phase("incremental: carry connectivity to the refill");
+            carry_connectivity_of_unique_items(data, &before, board)
+        });
+        let report = fill_board_zones_subset_keeping_nets(board, source.path, source.project, &zones, progress.unwrap_or(&quiet), source.rules, source.rules_file, carried);
         if report.rules_error.is_some() || !report.refill_converged || progress.is_some_and(ProgressReporter::is_cancelled) {
             return None;
         }

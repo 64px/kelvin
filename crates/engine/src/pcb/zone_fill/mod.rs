@@ -120,10 +120,17 @@ pub fn fill_board_zones_subset_with_progress(board: &mut Board, path: &Path, pro
     with_rules_texts(memo::Pass::Whole, board, path, project, rules_text, rules_name, |board, rules| fill(board, &FillRules { progress: Some(progress), ..*rules }, zones))
 }
 
-pub fn fill_board_zones_subset_keeping_nets(board: &mut Board, path: &Path, project: Option<&ProjectFile>, zones: &[u32], progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
+#[allow(clippy::too_many_arguments)]
+pub fn fill_board_zones_subset_keeping_nets(board: &mut Board, path: &Path, project: Option<&ProjectFile>, zones: &[u32], progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str, carried: Option<ConnectivityData>) -> FillReport {
     with_rules_texts(memo::Pass::Partial, board, path, project, rules_text, rules_name, |board, rules| match validate_rules(board, rules) {
         Ok(()) => {
-            let connectivity = ConnectivityData::build_keeping_nets(board);
+            let connectivity = match carried {
+                Some(mut connectivity) => {
+                    connectivity.propagate_keeping_nets(board);
+                    connectivity
+                }
+                None => ConnectivityData::build_keeping_nets(board),
+            };
             fill_with_connectivity(board, &FillRules { progress: Some(progress), ..*rules }, zones, Some(connectivity))
         }
         Err(error) => FillReport::refusing(&error),
