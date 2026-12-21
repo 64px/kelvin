@@ -600,7 +600,7 @@ mod refill_tests {
     }
 
     fn pour(engine: &Engine) -> Zone {
-        engine.design().board.as_ref().unwrap().1.zones[0].clone()
+        Zone::clone(&engine.design().board.as_ref().unwrap().1.zones[0])
     }
 
     #[test]
