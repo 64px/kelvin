@@ -6,7 +6,7 @@ jar=${TLA2TOOLS:-$HOME/kelvin-build/tools/tla2tools.jar}
 out=${OUT:-$HOME/kelvin-build/022/fv-save/tlc}
 mkdir -p "$out"
 : > "$out/summary.txt"
-grep -v '^#' "$here/matrix.txt" | grep "${1:-.}" | while IFS='|' read -r name model inv consts expected; do
+grep -v "^#" "${MATRIX:-$here/matrix.txt}" | grep "${1:-.}" | while IFS='|' read -r name model inv consts expected; do
   name=$(echo $name); model=$(echo $model); inv=$(echo $inv); expected=$(echo $expected)
   cfg="$out/$name.cfg"
   grep -v '^INVARIANT' "$here/$model.cfg" > "$cfg"

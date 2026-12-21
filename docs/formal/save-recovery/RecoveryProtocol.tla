@@ -274,7 +274,7 @@ ACommit ==
     /\ LET tree == Overlay(CurTree, st.snap)
            fresh == IF Tip = 0 THEN \E f \in SnapFiles : st.snap[f] # Disk[f] ELSE tree # CurTree
        IN st' = [st EXCEPT !.commits = IF fresh THEN Append(@, tree) ELSE @, !.pc = "a_unlock",
-                           !.shadowed = FALSE, !.unmarked = @ \/ MarkAnc = 0,
+                           !.unmarked = @ \/ MarkAnc = 0,
                            !.draft = [f \in Files |-> IF st.snap[f] # NIL /\ st.draft[f].c # st.snap[f] THEN [c |-> st.snap[f], dv |-> st.sdver[f], saved |-> FALSE] ELSE @[f]]]
 
 AUnlock == /\ st.pc = "a_unlock" /\ st' = [st EXCEPT !.lock = "free", !.pc = "a_moved"]
