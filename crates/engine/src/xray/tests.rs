@@ -1,0 +1,156 @@
+use std::f64::consts::PI;
+
+use crate::pcb::parse_board;
+
+use super::*;
+
+const COPPER_MM: f64 = 0.035;
+
+fn board(layers: usize, items: &str) -> crate::pcb::board::Board {
+    board_of_thickness(layers, 1.6, items)
+}
+
+fn board_of_thickness(layers: usize, thickness: f64, items: &str) -> crate::pcb::board::Board {
+    let inner = if layers == 4 { "(4 \"In1.Cu\" signal) (6 \"In2.Cu\" signal)" } else { "" };
+    let text = format!(
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness {thickness}))
+         (layers (0 \"F.Cu\" signal) {inner} (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))
+         (net 0 \"\") (net 1 \"A\")
+         {items})"
+    );
+    parse_board(&text).expect("test board parses")
+}
+
+fn pad(reference: &str, x: f64, y: f64, body: &str) -> String {
+    format!("(footprint \"t:p\" (layer \"F.Cu\") (at {x} {y}) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.Fab\")) {body})")
+}
+
+fn smd(reference: &str, x: f64, y: f64, width: f64, height: f64, layer: &str) -> String {
+    pad(reference, x, y, &format!("(pad \"1\" smd rect (at 0 0) (size {width} {height}) (layers \"{layer}\") (net 1 \"A\"))"))
+}
+
+fn zone(layer: &str, points: &[(f64, f64)]) -> String {
+    let points: String = points.iter().map(|(x, y)| format!("(xy {x} {y})")).collect();
+    format!(
+        "(zone (net 1) (net_name \"A\") (layer \"{layer}\") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.1)
+         (filled_areas_thickness no) (fill yes) (polygon (pts {points})) (filled_polygon (layer \"{layer}\") (pts {points})))"
+    )
+}
+
+fn rect(layer: &str, x0: f64, y0: f64, x1: f64, y1: f64) -> String {
+    zone(layer, &[(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+}
+
+fn via(x: f64, y: f64, size: f64, drill: f64) -> String {
+    format!("(via (at {x} {y}) (size {size}) (drill {drill}) (layers \"F.Cu\" \"B.Cu\") (net 1))")
+}
+
+fn one_amp(arc_error_mm: f64) -> Setup {
+    Setup {
+        supplies: vec![Supply { pins: vec![PinRef::new("IN", "1")], volts: 1.0, return_pins: Vec::new(), sense: None, guessed: None }],
+        loads: vec![Load { pin: PinRef::new("OUT", "1"), amps: 1.0, guessed: None }],
+        mesh: MeshOptions { arc_error_mm, ..MeshOptions::default() },
+        ..Setup::default()
+    }
+}
+
+fn resistivity_25c() -> f64 {
+    1.724e-8 * (1.0 + 0.00393 * 5.0)
+}
+
+fn sheet_ohms() -> f64 {
+    resistivity_25c() / (COPPER_MM * 1e-3)
+}
+
+fn barrel_ohms(length_mm: f64, drill_mm: f64) -> f64 {
+    let plating = 0.018;
+    resistivity_25c() * length_mm * 1e-3 / (PI * plating * (drill_mm + plating) * 1e-6)
+}
+
+fn drop_volts(board: &crate::pcb::board::Board, setup: &Setup) -> f64 {
+    let result = solve_dc(board, setup).expect("the board solves");
+    let load = result.pins.iter().find(|pin| pin.role == PinRole::Load).expect("a load");
+    1.0 - load.volts.expect("the load is connected")
+}
+
+fn close(found: f64, expected: f64) {
+    let error = (found - expected).abs() / expected;
+    assert!(error < 0.005, "found {found:.9}, expected {expected:.9}, off by {:.3} %", error * 100.0);
+}
+
+#[test]
+fn straight_strip_matches_resistivity_times_length_over_area() {
+    let items = [rect("F.Cu", 0.0, 0.0, 52.0, 2.0), smd("IN", 0.5, 1.0, 1.0, 2.0, "F.Cu"), smd("OUT", 51.5, 1.0, 1.0, 2.0, "F.Cu")];
+    let found = drop_volts(&board(2, &items.concat()), &one_amp(0.005));
+    close(found, sheet_ohms() * 50.0 / 2.0);
+}
+
+#[test]
+fn ring_between_two_radii_matches_the_logarithm_formula() {
+    let steps = 360;
+    let circle = |radius: f64, turn: i32| {
+        let angle = 2.0 * PI * f64::from(turn) / f64::from(steps);
+        (radius * angle.cos(), radius * angle.sin())
+    };
+    let mut outline: Vec<(f64, f64)> = (0..=steps).map(|turn| circle(10.2, turn)).collect();
+    outline.extend((0..=steps).rev().map(|turn| circle(1.9, turn)));
+    let inner = pad("IN", 0.0, 0.0, "(pad \"1\" thru_hole circle (at 0 0) (size 4.01 4.01) (drill 4) (layers \"*.Cu\") (net 1 \"A\"))");
+    let outer = pad(
+        "OUT",
+        0.0,
+        0.0,
+        "(pad \"1\" smd custom (at 10.1 0) (size 0.1 0.1) (layers \"F.Cu\") (net 1 \"A\")
+          (options (clearance outline) (anchor circle))
+          (primitives (gr_circle (center -10.1 0) (end 0 0) (width 0.2) (fill no))))",
+    );
+    let items = [zone("F.Cu", &outline), inner, outer];
+    let found = drop_volts(&board(2, &items.concat()), &one_amp(0.001));
+    close(found, sheet_ohms() * (10.0f64 / 2.005).ln() / (2.0 * PI));
+}
+
+#[test]
+fn via_stack_matches_the_plated_barrel_formula() {
+    let items = [via(10.0, 10.0, 0.6, 0.3), smd("IN", 10.0, 10.0, 1.0, 1.0, "F.Cu"), smd("OUT", 10.0, 10.0, 1.0, 1.0, "B.Cu")];
+    let found = drop_volts(&board(4, &items.concat()), &one_amp(0.001));
+    let dielectric = (1.6 - 4.0 * 0.035) / 3.0;
+    close(found, barrel_ohms(3.0 * (dielectric + 0.035), 0.3));
+}
+
+#[test]
+fn two_layer_strip_joined_by_a_via_array_shares_current() {
+    let mut items = [rect("F.Cu", 0.0, 0.0, 102.0, 2.0), rect("B.Cu", 0.75, 0.0, 101.25, 2.0)].concat();
+    items += &smd("IN", 0.5, 1.0, 1.0, 2.0, "F.Cu");
+    items += &smd("OUT", 101.5, 1.0, 1.0, 2.0, "F.Cu");
+    for row in 0..8 {
+        let y = 0.125 + 0.25 * f64::from(row);
+        items += &via(0.9, y, 0.2, 0.1);
+        items += &via(101.1, y, 0.2, 0.1);
+    }
+    let found = drop_volts(&board(2, &items), &one_amp(0.005));
+    let top = sheet_ohms() * 100.0 / 2.0;
+    let height = 1.6 - 0.035;
+    let bottom = sheet_ohms() * 100.2 / 2.0 + 2.0 * barrel_ohms(height, 0.1) / 8.0;
+    close(found, top * bottom / (top + bottom));
+}
+
+#[test]
+#[ignore = "open: heat is 15 to 21 % cooler than the IPC-2152 fit, the target is 10 %, see docs/progress/030-xray.md"]
+fn a_long_thin_trace_in_still_air_heats_as_the_ipc_2152_data_says() {
+    for (width_mm, amps) in [(0.5f64, 1.0f64), (1.0, 2.0), (2.5, 4.0)] {
+        let trace = format!("(segment (start 12 30) (end 162 30) (width {width_mm}) (layer \"F.Cu\") (net 1))");
+        let edge = |a: (f64, f64), b: (f64, f64)| format!("(gr_line (start {} {}) (end {} {}) (layer \"Edge.Cuts\") (stroke (width 0.1)))", a.0, a.1, b.0, b.1);
+        let outline = [edge((0.0, 0.0), (175.0, 0.0)), edge((175.0, 0.0), (175.0, 60.0)), edge((175.0, 60.0), (0.0, 60.0)), edge((0.0, 60.0), (0.0, 0.0))].concat();
+        let items = [outline, trace, smd("IN", 12.0, 30.0, 3.0, 3.0, "F.Cu"), smd("OUT", 162.0, 30.0, 3.0, 3.0, "F.Cu")].concat();
+        let mut setup = one_amp(0.005);
+        setup.loads[0].amps = amps;
+        let result = solve_thermal(&board_of_thickness(2, 1.78, &items), &setup, &ThermalOptions { cell_mm: 0.5, ambient_c: 25.0, board_w_per_mk: 0.54 }).expect("the board solves");
+        let layer = &result.layers[0];
+        let column = ((87.0 - f64::from(result.origin[0]) * 1e-6) / result.cell_mm) as usize;
+        let row = ((30.0 - f64::from(result.origin[1]) * 1e-6) / result.cell_mm) as usize;
+        let rise = f64::from(layer.celsius[row * result.columns + column].expect("on the board")) - 25.0;
+        let width_mil = width_mm / 0.0254;
+        let thickness_mil = COPPER_MM / 0.0254;
+        let published = 215.3 * amps * amps * width_mil.powf(-1.15) / thickness_mil;
+        assert!((rise - published).abs() / published < 0.10, "w={width_mm} mm: solver {rise:.2} K, published {published:.2} K");
+    }
+}

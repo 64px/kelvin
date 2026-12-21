@@ -1,0 +1,110 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct PinRef {
+    pub reference: String,
+    pub pad: String,
+}
+
+impl PinRef {
+    pub fn new(reference: &str, pad: &str) -> PinRef {
+        PinRef { reference: reference.to_string(), pad: pad.to_string() }
+    }
+}
+
+impl TryFrom<String> for PinRef {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<PinRef, String> {
+        let (reference, pad) = text.split_once('.').ok_or_else(|| format!("a pin is written PART.PAD, not `{text}`"))?;
+        Ok(PinRef::new(reference, pad))
+    }
+}
+
+impl From<PinRef> for String {
+    fn from(pin: PinRef) -> String {
+        pin.to_string()
+    }
+}
+
+impl std::fmt::Display for PinRef {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "{}.{}", self.reference, self.pad)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Supply {
+    pub pins: Vec<PinRef>,
+    pub volts: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub return_pins: Vec<PinRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sense: Option<PinRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guessed: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Load {
+    pub pin: PinRef,
+    pub amps: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guessed: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Link {
+    pub part: String,
+    pub a: Vec<PinRef>,
+    pub b: Vec<PinRef>,
+    pub ohms: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guessed: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Copper {
+    pub resistivity_20c: f64,
+    pub per_kelvin: f64,
+    pub temperature_c: f64,
+    pub via_plating_mm: f64,
+}
+
+impl Default for Copper {
+    fn default() -> Copper {
+        Copper { resistivity_20c: 1.724e-8, per_kelvin: 0.00393, temperature_c: 25.0, via_plating_mm: 0.018 }
+    }
+}
+
+impl Copper {
+    pub fn resistivity(&self, celsius: f64) -> f64 {
+        self.resistivity_20c * (1.0 + self.per_kelvin * (celsius - 20.0))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MeshOptions {
+    pub max_edge_mm: f64,
+    pub min_angle_deg: f64,
+    pub arc_error_mm: f64,
+}
+
+impl Default for MeshOptions {
+    fn default() -> MeshOptions {
+        MeshOptions { max_edge_mm: 1.0, min_angle_deg: 25.0, arc_error_mm: 0.005 }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Setup {
+    pub supplies: Vec<Supply>,
+    pub loads: Vec<Load>,
+    pub links: Vec<Link>,
+    pub copper: Copper,
+    pub mesh: MeshOptions,
+}

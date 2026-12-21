@@ -1,0 +1,35 @@
+mod copper;
+mod grid;
+mod mesh;
+mod network;
+mod setup;
+mod thermal;
+#[cfg(test)]
+mod tests;
+
+pub use network::{DcResult, LayerField, PinResult, PinRole, ViaResult, solve_dc};
+pub use thermal::{HotSpot, ThermalLayer, ThermalOptions, ThermalResult, solve_thermal};
+pub use setup::{Copper, Link, Load, MeshOptions, PinRef, Setup, Supply};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum XrayError {
+    UnknownPin(PinRef),
+    NotOnCopper(PinRef),
+    NoSupply,
+    Mesh { net: String, layer: String, reason: String },
+    Solve(String),
+}
+
+impl std::fmt::Display for XrayError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            XrayError::UnknownPin(pin) => write!(out, "the board has no pin {pin}"),
+            XrayError::NotOnCopper(pin) => write!(out, "pin {pin} touches no copper"),
+            XrayError::NoSupply => write!(out, "no supply pin is set, so there is nothing to solve"),
+            XrayError::Mesh { net, layer, reason } => write!(out, "cannot mesh net {net} on {layer}: {reason}"),
+            XrayError::Solve(reason) => write!(out, "the solver failed: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for XrayError {}
