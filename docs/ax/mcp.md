@@ -65,7 +65,7 @@ Each call gets one line back: `{"ok": value}` or `{"error": "message"}`. For mos
 
 One call runs at a time on a connection. During a call, any line but a cancel is dropped and answered with `a call is already waiting; cancel it first`, ahead of the first call's reply. `{"cancel": true}` has no reply of its own. A call that waits for review, waits its turn or runs beside the frame is answered with `{"error": "cancelled by the client"}`. A change that was already applied stays. While no call is waiting, a line that is not JSON ends the session.
 
-Other errors a client can meet: `the app closed`, `the app has no project open`, `the user stopped this agent in Kelvin; it can do nothing more` and `unknown tool: <name>`. With no project open the text goes on with the design the session was last served: ``the app has no project open; this session last served `Board V2` (<path>). Ask the person to open a project: calls follow the design that is open``.
+Other errors a client can meet: `the app closed`, `the app has no project open`, `the user stopped this agent in Kelvin; it can do nothing more` and `unknown tool: <name>`. With no project open the text goes on with the design the session was last served: ``the app has no project open; this session last served `Board V2` (<path>). Ask the person to open a project: calls follow the design that is open``. When a dialog is open, the text names it instead: ``the app has no project open; Kelvin is asking 'Recover unsaved changes', and the person must answer it in the app first``. While a project loads it reads ``the app is opening `<file>`; repeat the call``.
 
 ### Names the app answers
 
