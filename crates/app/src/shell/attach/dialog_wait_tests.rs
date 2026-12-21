@@ -83,16 +83,19 @@ fn a_held_call_gets_its_usual_answer_and_no_note_once_the_person_has_answered() 
 }
 
 #[test]
-fn a_call_made_after_the_dialog_closed_runs() {
+fn a_call_made_after_the_dialog_closed_runs_and_the_note_of_the_held_one_is_gone() {
     let (project, directory) = stale_autosave("recovery-after");
     let mut s = State::blank();
     let listening = attached(&mut s);
     let opened = project.clone();
     s.check_autosave(&directory, move |s, _| s.install(open::open(&opened, s.look(), None).unwrap()));
+    let held = call(&mut s, "summary");
+    assert!(held.try_recv().is_err() && listening.token.held_for(1).is_some());
     answer_every_dialog(&mut s);
     let answer = call(&mut s, "summary");
     assert!(answer.try_recv().expect("answered at once").unwrap()["text"].as_str().unwrap().contains("parts: 63"));
     assert_eq!(listening.token.held_for(1), None);
+    assert!(held.try_recv().expect("the held call is answered by the switch").is_err());
 }
 
 #[test]
