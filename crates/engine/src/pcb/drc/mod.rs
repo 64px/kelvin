@@ -61,6 +61,8 @@ pub mod zone_query;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod incremental_formal_tests;
+#[cfg(test)]
 mod incremental_tests;
 #[cfg(test)]
 mod tests_clearance;

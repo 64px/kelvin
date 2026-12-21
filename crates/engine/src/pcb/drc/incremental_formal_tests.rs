@@ -1,0 +1,118 @@
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
+
+use crate::core::Engine;
+use crate::libeval::units::EdaUnits;
+
+use super::incremental::{Checked, Taken, Wanted};
+use super::incremental_tests::{Run, apply, corpus, in_order, incremental, reference};
+
+const HEAD: &str = "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\")\n  (general (thickness 1.6))\n  (paper \"A4\")\n  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n  (setup (pad_to_mask_clearance 0))\n  (net 0 \"\")\n  (net 1 \"A\")\n  (net 2 \"B\")\n";
+
+pub(super) fn wanted() -> Wanted {
+    Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true }
+}
+
+pub(super) fn synthetic(name: &str, items: &str) -> PathBuf {
+    let folder = crate::test_ref::scratch(&format!("formal-{name}"));
+    let path = folder.join(format!("{name}.kicad_pcb"));
+    std::fs::write(&path, format!("{HEAD}{items})\n")).unwrap();
+    let project = corpus("demos/pic_programmer", "pic_programmer").with_extension("kicad_pro");
+    std::fs::copy(project, path.with_extension("kicad_pro")).unwrap();
+    path
+}
+
+pub(super) fn moves(uuid: &str, dx: &str, dy: &str) -> Value {
+    json!({ "command": "item.move", "args": { "ids": [format!("id:{uuid}")], "dx": dx, "dy": dy } })
+}
+
+pub(super) fn deletes(uuid: &str) -> Value {
+    json!({ "command": "item.delete", "args": { "ids": [format!("id:{uuid}")] } })
+}
+
+pub(super) fn sets(uuid: &str, property: &str, value: Value) -> Value {
+    json!({ "command": "item.set", "args": { "id": format!("id:{uuid}"), "property": property, "value": value } })
+}
+
+pub(super) fn differs(got: &Run, full: &Run) -> Option<String> {
+    if got.listed != full.listed {
+        let only_got: Vec<&String> = got.listed.0.iter().filter(|row| !full.listed.0.contains(row)).collect();
+        let only_full: Vec<&String> = full.listed.0.iter().filter(|row| !got.listed.0.contains(row)).collect();
+        return Some(format!("only incremental {only_got:#?}; only full {only_full:#?}; summaries {} / {}", got.listed.1, full.listed.1));
+    }
+    let (merged, exact) = (in_order(&got.markers, &got.board), in_order(&full.markers, &full.board));
+    (merged != exact).then(|| format!("misordered {merged:#?} / {exact:#?}"))
+}
+
+pub(super) struct Step {
+    pub(super) taken: Taken,
+    pub(super) difference: Option<String>,
+    pub(super) markers: usize,
+}
+
+pub(super) fn walk_edits(path: &PathBuf, edits: &[Value], wanted: Wanted) -> Vec<Step> {
+    let mut engine = Engine::open(path).unwrap();
+    let (_, first, _) = incremental(&engine, wanted, None);
+    let mut base: Checked = first;
+    let mut steps = Vec::new();
+    for (index, edit) in edits.iter().enumerate() {
+        apply(&mut engine, edit.clone()).unwrap_or_else(|error| panic!("edit {index} {edit}: {error}"));
+        let (got, checked, taken) = incremental(&engine, wanted, Some(&base));
+        let full = reference(&engine, wanted);
+        steps.push(Step { taken, difference: differs(&got, &full), markers: full.listed.0.len() });
+        base = checked;
+    }
+    steps
+}
+
+fn agree(about: &str, path: &PathBuf, edits: &[Value]) -> Vec<Step> {
+    let steps = walk_edits(path, edits, wanted());
+    for (index, step) in steps.iter().enumerate() {
+        assert!(step.difference.is_none(), "{about}, edit {index} {}: {:?}: {}", edits[index], step.taken, step.difference.as_deref().unwrap_or_default());
+    }
+    steps
+}
+
+const ZONE: &str = "  (zone (net 1) (net_name \"A\") (layer \"F.Cu\") (uuid \"cccccccc-0000-4000-8000-0000000000a1\") (hatch edge 0.5)\n    (connect_pads (clearance 0.5)) (min_thickness 0.25) (filled_areas_thickness no)\n    (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))\n    (polygon (pts (xy 95 95) (xy 115 95) (xy 115 115) (xy 95 115))))\n";
+const OUTLINE: &str = "  (gr_rect (start 90 90) (end 190 140) (stroke (width 0.1) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \"cccccccc-0000-4000-8000-0000000000a0\"))\n";
+const PAD_FOOTPRINT: &str = "  (footprint \"X\" (layer \"F.Cu\") (uuid \"cccccccc-0000-4000-8000-0000000000f1\") (at 180 100)\n    (property \"Reference\" \"J1\" (at 0 -3 0) (layer \"F.SilkS\") (uuid \"cccccccc-0000-4000-8000-0000000000f2\") (effects (font (size 1 1) (thickness 0.15))))\n    (pad \"1\" smd rect (at 0 0) (size 2 2) (layers \"F.Cu\" \"F.Mask\") (net 1 \"A\") (uuid \"cccccccc-0000-4000-8000-0000000000f3\"))\n  )\n";
+const CHAIN: [&str; 2] = [
+    "  (segment (start 100 100) (end 140 100) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"cccccccc-0000-4000-8000-0000000000b1\"))\n",
+    "  (segment (start 140 100) (end 180 100) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"cccccccc-0000-4000-8000-0000000000b2\"))\n",
+];
+
+#[test]
+#[ignore = "release: locality of the zone fill, a zone kept alive only by a pad 65 mm away through a chain of tracks"]
+fn a_zone_kept_by_a_far_pad_through_a_track_chain_loses_its_fill_when_the_pad_goes() {
+    let items = format!("{OUTLINE}{ZONE}{}{}{PAD_FOOTPRINT}", CHAIN[0], CHAIN[1]);
+    let path = synthetic("chain-anchor", &items);
+    let edits = [deletes("cccccccc-0000-4000-8000-0000000000f1")];
+    let steps = agree("pad deleted", &path, &edits);
+    eprintln!("chain anchor: {:?}", steps.iter().map(|step| (step.taken, step.markers)).collect::<Vec<_>>());
+    let path = synthetic("chain-middle", &items);
+    let edits = [deletes("cccccccc-0000-4000-8000-0000000000b2")];
+    agree("chain track deleted", &path, &edits);
+}
+
+fn free_pad_items(first: usize) -> String {
+    let tracks = [
+        "  (segment (start 90 100) (end 100.5 100) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"dddddddd-0000-4000-8000-000000000001\"))\n",
+        "  (segment (start 130 100) (end 119.5 100) (width 0.25) (layer \"F.Cu\") (net 2) (uuid \"dddddddd-0000-4000-8000-000000000002\"))\n",
+    ];
+    let pad = "  (footprint \"X\" (layer \"F.Cu\") (uuid \"dddddddd-0000-4000-8000-0000000000f1\") (at 110 100)\n    (property \"Reference\" \"J1\" (at 0 -12 0) (layer \"F.SilkS\") (uuid \"dddddddd-0000-4000-8000-0000000000f2\") (effects (font (size 1 1) (thickness 0.15))))\n    (pad \"1\" thru_hole circle (at 0 0) (size 20 20) (drill 0.8) (layers \"*.Cu\" \"*.Mask\") (net 3 \"unconnected-(J1-Pad1)\") (pintype \"free\") (uuid \"dddddddd-0000-4000-8000-0000000000f3\"))\n  )\n";
+    let order = if first == 0 { [tracks[0], tracks[1]] } else { [tracks[1], tracks[0]] };
+    format!("  (net 3 \"unconnected-(J1-Pad1)\")\n{OUTLINE}{pad}{}{}", order[0], order[1])
+}
+
+#[test]
+#[ignore = "release: locality of the free pad claim, two tracks 20 mm apart on one 20 mm free pad"]
+fn the_second_track_on_a_big_free_pad_is_flagged_in_either_order_after_the_first_changes() {
+    for first in 0..2 {
+        let path = synthetic(&format!("free-pad-{first}"), &free_pad_items(first));
+        let (a, b) = ("dddddddd-0000-4000-8000-000000000001", "dddddddd-0000-4000-8000-000000000002");
+        let edits = [moves(a, "0mm", "0.05mm"), sets(a, "Net", json!("B")), sets(a, "Net", json!("A")), deletes(a), sets(b, "Net", json!("A")), moves(b, "0mm", "-0.05mm")];
+        let steps = agree(&format!("free pad, first {first}"), &path, &edits);
+        eprintln!("free pad {first}: {:?}", steps.iter().map(|step| (step.taken, step.markers)).collect::<Vec<_>>());
+    }
+}

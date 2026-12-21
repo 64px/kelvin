@@ -19,7 +19,7 @@ use super::report::ReportContext;
 
 const MORE_KINDS: [&str; 2] = ["move a zone corner", "re-route a track"];
 
-fn corpus(folder: &str, stem: &str) -> PathBuf {
+pub(super) fn corpus(folder: &str, stem: &str) -> PathBuf {
     let source = crate::test_ref::reference(&format!("kicad/{folder}"));
     let dir = crate::test_ref::scratch(&format!("incremental-{stem}"));
     for entry in std::fs::read_dir(&source).unwrap().flatten() {
@@ -56,15 +56,15 @@ fn more_call(kind: &str, board: &Board, dice: &mut Dice) -> Option<Value> {
     }
 }
 
-type Listed = (Vec<String>, String);
+pub(super) type Listed = (Vec<String>, String);
 
-struct Run {
-    markers: DrcMarkers,
-    board: String,
-    listed: Listed,
+pub(super) struct Run {
+    pub(super) markers: DrcMarkers,
+    pub(super) board: String,
+    pub(super) listed: Listed,
 }
 
-fn in_order(markers: &DrcMarkers, board: &str) -> Vec<String> {
+pub(super) fn in_order(markers: &DrcMarkers, board: &str) -> Vec<String> {
     markers.violations().iter().map(|violation| format!("{:?} {} {:?}", violation.code, violation.serialize(), violation.position).replace(board, "BOARD")).collect()
 }
 
@@ -81,7 +81,7 @@ fn listed(context: &ReportContext, markers: &DrcMarkers) -> Run {
     Run { markers: markers.clone(), board, listed: (rows, summary) }
 }
 
-fn reference(engine: &Engine, wanted: Wanted) -> Run {
+pub(super) fn reference(engine: &Engine, wanted: Wanted) -> Run {
     let mut input = DrcInput::new(engine).unwrap();
     if wanted.refill {
         input.refill_zones_reporting(&ProgressReporter::new(0));
@@ -90,7 +90,7 @@ fn reference(engine: &Engine, wanted: Wanted) -> Run {
     input.run(options, None, |context, checker, violations, parity| listed(context, &DrcMarkers::new(context, checker, violations, parity))).unwrap()
 }
 
-fn incremental(engine: &Engine, wanted: Wanted, base: Option<&Checked>) -> (Run, Checked, Taken) {
+pub(super) fn incremental(engine: &Engine, wanted: Wanted, base: Option<&Checked>) -> (Run, Checked, Taken) {
     let sequential = std::env::var_os("KELVIN_DRC_SEQUENTIAL").map(|_| ProgressReporter::new(super::run::phase_count()));
     let outcome = DrcInput::new(engine).unwrap().check_after_edit(base, wanted, sequential.as_ref(), |context, checker, violations| listed(context, &DrcMarkers::new(context, checker, violations, false))).unwrap();
     (outcome.result, outcome.checked.expect("an uncancelled check gives a base"), outcome.taken)
@@ -111,7 +111,7 @@ struct Tally {
     held_bytes: usize,
 }
 
-fn apply(engine: &mut Engine, call: Value) -> Result<(), String> {
+pub(super) fn apply(engine: &mut Engine, call: Value) -> Result<(), String> {
     let calls = if call.is_array() { call } else { json!([call]) };
     let calls: Vec<crate::core::Call> = serde_json::from_value(calls).unwrap();
     let calls = engine.ax().resolve(&calls).map_err(|error| error.to_string())?;
