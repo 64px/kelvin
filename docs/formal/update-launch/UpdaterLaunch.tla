@@ -14,15 +14,17 @@ CONSTANTS
     MaxPrep,      \* downloads
     FromDurable,  \* TRUE: retire syncs its record before the move (the code does not today)
     PartSynced,   \* TRUE: the download syncs each chunk of the .part file (the code only flushes)
+    Prefilled,    \* TRUE: three versions are installed, the newest is pending, and a copy of the oldest is already open
     Break         \* "none" is the code; any other name is one deliberate change, see matrix.txt
 
 Apps == 1..MaxApps
 Ls == 1..MaxLaunch
 Ids == 1..MaxRet
 First == CHOOSE v \in Vs : \A w \in Vs : v <= w
+Last == CHOOSE v \in Vs : \A w \in Vs : w <= v
 
 NoRet == [home |-> FALSE, ver |-> 0, from |-> "none", unit |-> "none", usr |-> FALSE]
-NoApp == [st |-> "free", ver |-> 0, kind |-> "gui", watched |-> FALSE, broken |-> FALSE, joined |-> FALSE, okd |-> FALSE, tdone |-> FALSE, idone |-> FALSE, pdone |-> FALSE]
+NoApp == [st |-> "free", ver |-> 0, kind |-> "gui", watched |-> FALSE, broken |-> FALSE, joined |-> FALSE, okd |-> FALSE, forg |-> "done", tdone |-> FALSE, idone |-> FALSE, pdone |-> FALSE]
 NoLa == [pc |-> "off", snap |-> <<>>, i |-> 1, watch |-> TRUE, child |-> 0, w |-> "run"]
 Idle == [k |-> "none", a |-> 0, pc |-> "", v |-> 0, id |-> 0, todo |-> {}, vs |-> <<>>, ctx |-> "", claimed |-> 0]
 PrIdle == [a |-> 0, v |-> 0, pc |-> "off", dur |-> FALSE]
@@ -45,21 +47,27 @@ VARIABLES fs, ap, la, ik, tk, pr, g
 \* g           counters and the two ghosts lost and back
 
 Init ==
-    /\ fs = [app |-> [v \in Vs |-> IF v = First THEN "full" ELSE "none"], usr |-> [v \in Vs |-> FALSE],
-             mk |-> [v \in Vs |-> {}], refd |-> {}, fld |-> [v \in Vs |-> FALSE],
+    /\ fs = [app |-> [v \in Vs |-> IF v = First \/ Prefilled THEN "full" ELSE "none"], usr |-> [v \in Vs |-> FALSE],
+             mk |-> [v \in Vs |-> IF Prefilled /\ v = Last THEN {"pending"} ELSE IF Prefilled /\ v # First THEN {"ok"} ELSE {}], refd |-> {}, fld |-> [v \in Vs |-> FALSE],
              unit |-> [v \in Vs |-> "none"], frm |-> [v \in Vs |-> FALSE], rdy |-> [v \in Vs |-> FALSE],
              inc |-> [v \in Vs |-> "none"], incd |-> [v \in Vs |-> FALSE],
              ret |-> [i \in Ids |-> NoRet], pend |-> <<>>, ex |-> [v \in Vs |-> FALSE]]
-    /\ ap = [a \in Apps |-> NoApp]
+    /\ ap = [a \in Apps |-> IF Prefilled /\ a = 1 THEN [NoApp EXCEPT !.st = "run", !.ver = First, !.joined = TRUE, !.tdone = TRUE] ELSE NoApp]
     /\ la = [l \in Ls |-> NoLa]
     /\ ik = Idle
     /\ tk = Idle
     /\ pr = PrIdle
-    /\ g = [napp |-> 0, nla |-> 0, ncr |-> 0, nusr |-> 0, nprep |-> 0, lost |-> FALSE, back |-> FALSE, dmg |-> FALSE]
+    /\ g = [napp |-> IF Prefilled THEN 1 ELSE 0, nla |-> 0, ncr |-> 0, nusr |-> 0, nprep |-> 0, lost |-> FALSE, back |-> FALSE, dmg |-> FALSE,
+            opened |-> IF Prefilled THEN {v \in Vs : v # First /\ v # Last} ELSE {}]
 
 \* ---------------------------------------------------------------- helpers
 
-Standing(m) == IF "bad" \in m THEN "Bad" ELSE IF "ok" \in m THEN "Confirmed" ELSE IF "pending" \in m THEN "Pending" ELSE "Trusted"
+Standing(m) ==
+    IF Break = "oldmarks" /\ "bad" \in m THEN "Bad"
+    ELSE IF "ok" \in m THEN "Confirmed"
+    ELSE IF "bad" \in m THEN "Bad"
+    ELSE IF "pending" \in m THEN "Pending"
+    ELSE "Trusted"
 Good(s) == s \in {"Trusted", "Confirmed"}
 Runnable(v) == fs.app[v] # "none"
 Cands == {v \in Vs : Runnable(v)}
@@ -210,6 +218,27 @@ LRefuse(l) ==
     LET c == la[l].snap[la[l].i]
     IN /\ la[l].pc = "refuse"
        /\ fs' = [fs EXCEPT !.refd = @ \cup {c.v}]
+       /\ la' = IF Break = "oldmarks" THEN [la EXCEPT ![l].pc = "pick", ![l].i = @ + 1] ELSE [la EXCEPT ![l].pc = "recheck"]
+       /\ UNCHANGED <<ap, ik, tk, pr, g>>
+
+\* layout.rs mark_bad after refuse: an ok that landed meanwhile takes back the bad mark and the refusal
+LRecheck(l) ==
+    LET c == la[l].snap[la[l].i]
+    IN /\ la[l].pc = "recheck"
+       /\ la' = IF "ok" \in fs.mk[c.v] THEN [la EXCEPT ![l].pc = "undo_bad"] ELSE [la EXCEPT ![l].pc = "pick", ![l].i = @ + 1]
+       /\ UNCHANGED <<fs, ap, ik, tk, pr, g>>
+
+LUndoBad(l) ==
+    LET c == la[l].snap[la[l].i]
+    IN /\ la[l].pc = "undo_bad"
+       /\ fs' = [fs EXCEPT !.mk[c.v] = @ \ {"bad"}]
+       /\ la' = [la EXCEPT ![l].pc = "undo_ref"]
+       /\ UNCHANGED <<ap, ik, tk, pr, g>>
+
+LUndoRef(l) ==
+    LET c == la[l].snap[la[l].i]
+    IN /\ la[l].pc = "undo_ref"
+       /\ fs' = [fs EXCEPT !.refd = @ \ {c.v}]
        /\ la' = [la EXCEPT ![l].pc = "pick", ![l].i = @ + 1]
        /\ UNCHANGED <<ap, ik, tk, pr, g>>
 
@@ -246,7 +275,21 @@ AppJoinGivesUp(a) ==
 AppOk(a) ==
     /\ ap[a].st = "run" /\ ~ap[a].okd /\ ap[a].kind = "gui"
     /\ fs' = IF ap[a].watched THEN [fs EXCEPT !.mk[ap[a].ver] = @ \cup {"ok"}] ELSE fs
-    /\ ap' = [ap EXCEPT ![a].okd = TRUE]
+    /\ ap' = [ap EXCEPT ![a].okd = TRUE, ![a].forg = IF ap[a].watched /\ Break # "oldmarks" THEN "bad" ELSE "done"]
+    /\ g' = IF ap[a].watched THEN [g EXCEPT !.opened = @ \cup {ap[a].ver}] ELSE g
+    /\ UNCHANGED <<la, ik, tk, pr>>
+
+\* layout.rs confirm after the ok mark: forgive takes back a bad mark, then the refusal
+AppForgiveBad(a) ==
+    /\ Alive(a) /\ ap[a].forg = "bad"
+    /\ fs' = [fs EXCEPT !.mk[ap[a].ver] = @ \ {"bad"}]
+    /\ ap' = [ap EXCEPT ![a].forg = "refd"]
+    /\ UNCHANGED <<la, ik, tk, pr, g>>
+
+AppForgiveRefd(a) ==
+    /\ Alive(a) /\ ap[a].forg = "refd"
+    /\ fs' = [fs EXCEPT !.refd = @ \ {ap[a].ver}]
+    /\ ap' = [ap EXCEPT ![a].forg = "done"]
     /\ UNCHANGED <<la, ik, tk, pr, g>>
 
 AppExit(a) ==
@@ -453,11 +496,12 @@ SettleCheck ==
        /\ tk' = [tk EXCEPT !.pc = IF fs.ret[i].usr /\ Break # "nocheck" THEN "s_put" ELSE "s_rm_a"]
        /\ UNCHANGED <<fs, ap, la, ik, pr, g>>
 
-\* swap::remove(home): remove_dir_all deletes the record first, then the unit folder entry by entry
+\* side.rs condemn: the unit folder is renamed to deleting and removed entry by entry while the record stays; Break "recordfirst" is the code before
+\* (swap::remove(home) deleted the record first, then the unit folder)
 SettleRemoveA ==
     LET i == tk.id
     IN /\ tk.k = "td" /\ tk.pc = "s_rm_a"
-       /\ fs' = [fs EXCEPT !.ret[i].from = IF Break = "unitlast" THEN @ ELSE "none", !.ret[i].unit = "part"]
+       /\ fs' = [fs EXCEPT !.ret[i].from = IF Break = "recordfirst" THEN "none" ELSE @, !.ret[i].unit = "part"]
        /\ g' = [g EXCEPT !.lost = @ \/ fs.ret[i].usr]
        /\ tk' = [tk EXCEPT !.pc = "s_rm_b"]
        /\ UNCHANGED <<ap, la, ik, pr>>
@@ -615,8 +659,8 @@ Next ==
     \/ UserLaunch \/ UserCli
     \/ \E v \in Vs : UserFile(v)
     \/ \E l \in Ls : LSnap(l) \/ LNone(l) \/ LPick(l) \/ LClear(l) \/ LSpawn(l) \/ LWait(l) \/ LChkOk(l) \/ LChkFwd(l) \/ LChkWin(l)
-                     \/ LFailedStart(l) \/ LMarkBad(l) \/ LRefuse(l) \/ CrashLauncher(l)
-    \/ \E a \in Apps : AppForward(a) \/ AppWindow(a) \/ AppBrokenStop(a) \/ AppJoin(a) \/ AppJoinGivesUp(a) \/ AppOk(a) \/ AppExit(a) \/ CrashApp(a)
+                     \/ LFailedStart(l) \/ LMarkBad(l) \/ LRefuse(l) \/ LRecheck(l) \/ LUndoBad(l) \/ LUndoRef(l) \/ CrashLauncher(l)
+    \/ \E a \in Apps : AppForward(a) \/ AppWindow(a) \/ AppBrokenStop(a) \/ AppJoin(a) \/ AppJoinGivesUp(a) \/ AppOk(a) \/ AppForgiveBad(a) \/ AppForgiveRefd(a) \/ AppExit(a) \/ CrashApp(a)
     \/ \E a \in Apps, v \in Vs : PrepStart(a, v) \/ InstallStart(a, v)
     \/ PrepGone \/ PDownload \/ PVerify \/ PForgetFrom \/ PForgetUnit \/ PForgetUnit2 \/ PExtract \/ PSync \/ PRename \/ PWriteFrom \/ PReady
     \/ ICheck \/ IUnit \/ IMark \/ IMove \/ ISync \/ IForget \/ IRelaunch
@@ -646,6 +690,10 @@ SpawnedFolderPresent == \A a \in Apps : Alive(a) => fs.app[ap[a].ver] # "none"
 LauncherFailsOnlyWhenNothingStarts == \A l \in Ls : la[l].pc = "failed" => ~KnownGoodStartable
 
 NoFalseRefusal == ~g.dmg
+
+OpenedNotBad == \A v \in g.opened : Standing(fs.mk[v]) # "Bad"
+
+BadIsReachable == ~(\E v \in Vs, i \in Ids : v \notin g.opened /\ "bad" \in fs.mk[v] /\ v \in fs.refd /\ fs.app[v] = "none" /\ fs.ret[i].home /\ fs.ret[i].ver = v)
 
 NoOrphanContent == \A i \in Ids : (fs.ret[i].home /\ fs.ret[i].unit # "none" /\ fs.ret[i].from # "ok") => (tk.k = "td" /\ tk.id = i)
 

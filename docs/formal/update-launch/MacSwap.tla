@@ -41,7 +41,7 @@ Init ==
     /\ stage = [ex |-> FALSE, ver |-> 0, c |-> "none", sealed |-> TRUE]
     /\ jr = [ex |-> FALSE, ver |-> 0, old |-> 0]
     /\ jyoung = FALSE
-    /\ prev = [i \in Ents |-> NoEnt]
+    /\ prev = [i \in Ents |-> IF i = 1 THEN [ex |-> TRUE, ver |-> 0, sealed |-> TRUE] ELSE NoEnt]
     /\ dl = TRUE
     /\ wl = "none" /\ bl = "none"
     /\ ip = Gone /\ hp = Gone /\ rp = Gone
