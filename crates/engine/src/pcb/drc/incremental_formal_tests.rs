@@ -356,14 +356,14 @@ fn flashing(name: &str, items: &str, edits: &[Value], expected: &[(usize, usize)
 
 #[test]
 #[ignore = "release: a via and a plated pad are flashed on a layer only by a zone of their net, so the zone's net decides their copper there"]
-fn a_via_and_a_pad_gain_and_lose_their_copper_when_the_net_of_the_zone_changes() {
+fn flashing_a_via_and_a_pad_gain_and_lose_their_copper_when_the_net_of_the_zone_changes() {
     let zone = flash_id(1);
     flashing("flash-net", &flash_board(""), &[sets(&zone, "Net", json!("B")), sets(&zone, "Net", json!("A"))], &[(1, 1), (0, 0), (1, 1)], true);
 }
 
 #[test]
 #[ignore = "release: a higher priority zone of another net over a via takes away the zone connection of the via, and the pad beside it keeps it"]
-fn a_via_loses_its_copper_when_a_zone_of_another_net_over_it_gets_the_higher_priority() {
+fn flashing_a_via_loses_its_copper_when_a_zone_of_another_net_over_it_gets_the_higher_priority() {
     let (cover, board) = (flash_id(2), flash_id(1));
     let items = flash_board_with(1, &flash_zone(2, 2, 0, false, "F.Cu", [98.0, 98.0, 102.0, 102.0]));
     let edits = [sets(&cover, "Priority", json!(2)), sets(&cover, "Priority", json!(0)), sets(&cover, "Priority", json!(2)), sets(&board, "Priority", json!(3))];
@@ -372,7 +372,7 @@ fn a_via_loses_its_copper_when_a_zone_of_another_net_over_it_gets_the_higher_pri
 
 #[test]
 #[ignore = "release: a pour keepout over a pad takes away its zone connection, and lifting the keepout gives it back"]
-fn a_pad_loses_its_copper_while_a_pour_keepout_covers_it() {
+fn flashing_a_pad_loses_its_copper_while_a_pour_keepout_covers_it() {
     let area = flash_id(41);
     let items = flash_board(&flash_rule_area(41, [108.0, 108.0, 112.0, 112.0]));
     let edits = [sets(&area, "Keep Out Zone Fills", json!(true)), sets(&area, "Keep Out Zone Fills", json!(false))];
@@ -381,7 +381,7 @@ fn a_pad_loses_its_copper_while_a_pour_keepout_covers_it() {
 
 #[test]
 #[ignore = "release: the zone that covers a via moves away and back, so the old and the new box of the zone both decide"]
-fn a_via_follows_a_zone_of_another_net_that_moves_off_it_and_back() {
+fn flashing_a_via_follows_a_zone_of_another_net_that_moves_off_it_and_back() {
     let cover = flash_id(2);
     let items = flash_board(&flash_zone(2, 2, 1, false, "F.Cu", [98.0, 98.0, 102.0, 102.0]));
     let edits = [moves(&cover, "0mm", "25mm"), moves(&cover, "0mm", "-25mm")];
@@ -390,14 +390,14 @@ fn a_via_follows_a_zone_of_another_net_that_moves_off_it_and_back() {
 
 #[test]
 #[ignore = "release: deleting the zone that covers a via changes the zone count and gives the via its copper"]
-fn a_via_gains_its_copper_when_the_zone_of_another_net_over_it_is_deleted() {
+fn flashing_a_via_gains_its_copper_when_the_zone_of_another_net_over_it_is_deleted() {
     let items = flash_board(&flash_zone(2, 2, 1, false, "F.Cu", [98.0, 98.0, 102.0, 102.0]));
     flashing("flash-delete", &items, &[deletes(&flash_id(2))], &[(0, 1), (1, 1)], true);
 }
 
 #[test]
 #[ignore = "release: a via without a net takes the net of a track that now touches it, so its zone connection on the other side changes although the via itself is unchanged"]
-fn a_via_takes_a_net_from_a_track_that_touches_it_and_is_flashed_by_the_zone_on_the_back() {
+fn flashing_a_via_takes_a_net_from_a_track_that_touches_it_and_is_flashed_by_the_zone_on_the_back() {
     let (track, via) = (flash_id(51), flash_via(FLASH_VIA, (100.0, 100.0), 0.4, 0));
     let items = format!(
         "{OUTLINE}{}{via}{}{}{}",
@@ -440,7 +440,7 @@ const TRACK_RULES: &str = "(version 1)\n(rule \"w\" (constraint track_width (min
 
 #[test]
 #[ignore = "release: an edit of one track changes its width and length findings, the findings of its neighbours stay, in track order, and a renet changes only the rule of that track"]
-fn the_width_and_length_findings_of_one_track_change_and_the_others_keep_their_places() {
+fn item_local_the_width_and_length_findings_of_one_track_change_and_the_others_keep_their_places() {
     let items = format!("{OUTLINE}{}{}{}{}", item_track(1, 100.0, 1, 0.2, 2.0), item_track(2, 102.0, 1, 0.2, 2.0), item_track(3, 104.0, 1, 0.2, 2.0), item_track(4, 106.0, 1, 0.2, 2.0));
     let path = synthetic("item-tracks", &items);
     with_rules(&path, TRACK_RULES);
@@ -477,7 +477,7 @@ fn hole_via(n: u32, x: f64, size: f64) -> String {
 
 #[test]
 #[ignore = "release: hole size, via diameter and annular width findings of pads and vias come pads first then vias, and an edit of one item or one footprint changes only its own findings"]
-fn the_hole_and_ring_findings_of_pads_and_vias_keep_their_order_when_one_item_or_footprint_changes() {
+fn item_local_the_hole_and_ring_findings_of_pads_and_vias_keep_their_order_when_one_item_or_footprint_changes() {
     let items = format!("{OUTLINE}{}{}{}{}", hole_footprint(20, (120.0, 100.0)), hole_footprint(30, (140.0, 100.0)), hole_via(11, 100.0, 1.0), hole_via(12, 105.0, 0.8));
     let path = synthetic("item-holes", &items);
     with_rules(&path, HOLE_RULES);
@@ -493,7 +493,7 @@ fn the_hole_and_ring_findings_of_pads_and_vias_keep_their_order_when_one_item_or
 
 #[test]
 #[ignore = "release: a pad whose ring is measured to a covering pad of the same number in its footprint changes its finding when only the other pad moves"]
-fn the_ring_of_a_pad_changes_when_only_the_other_pad_of_its_number_in_the_footprint_moves() {
+fn item_local_the_ring_of_a_pad_changes_when_only_the_other_pad_of_its_number_in_the_footprint_moves() {
     let footprint = format!(
         "  (footprint \"X\" (layer \"F.Cu\") (uuid \"{}\") (at 120 100)\n    (property \"Reference\" \"J1\" (at 0 -3 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 1 1) (thickness 0.15))))\n    (pad \"1\" thru_hole circle (at 0 0) (size 1.0 1.0) (drill 0.8) (layers \"*.Cu\" \"*.Mask\") (uuid \"{}\"))\n    (pad \"1\" thru_hole circle (at 0.8 0) (size 3.0 3.0) (drill 0.4) (layers \"*.Cu\" \"*.Mask\") (uuid \"{}\"))\n  )\n",
         item_id(30),
@@ -517,7 +517,7 @@ fn lib_footprint(n: u32) -> String {
 
 #[test]
 #[ignore = "release: library parity stops at 199 findings, so removing one footprint brings the next unreported footprint into the list"]
-fn the_library_findings_stay_at_the_cap_and_the_next_footprint_enters_when_an_earlier_one_goes() {
+fn item_local_the_library_findings_stay_at_the_cap_and_the_next_footprint_enters_when_an_earlier_one_goes() {
     let items: String = (0..205).map(lib_footprint).collect();
     let path = synthetic("item-library", &format!("{OUTLINE}{items}"));
     let edits = [deletes(&item_id(1003)), deletes(&item_id(1004)), moves(&item_id(1005), "1mm", "0mm")];
@@ -552,7 +552,7 @@ fn edge_findings(steps: &[Step], track: u32) -> Vec<usize> {
 
 #[test]
 #[ignore = "release: a mounting hole pad moves toward a track that does not change, and the edge finding between the hole and the track comes and goes with it"]
-fn a_hole_pad_that_moves_toward_a_clean_track_gives_the_track_an_edge_finding() {
+fn near_a_hole_pad_that_moves_toward_a_clean_track_gives_the_track_an_edge_finding() {
     let pad = format!("(pad \"\" np_thru_hole oval (at 0 0) (size 1 3) (drill oval 1 3) (layers \"*.Cu\" \"*.Mask\") (uuid \"{}\"))", item_id(74));
     let items = format!("{OUTLINE}{}{}", plain_track(71, (140.0, 100.0), (144.0, 100.0), 1), edge_pad_footprint(72, (120.0, 100.0), &pad));
     let path = synthetic("edge-npth", &items);
@@ -565,7 +565,7 @@ fn a_hole_pad_that_moves_toward_a_clean_track_gives_the_track_an_edge_finding() 
 
 #[test]
 #[ignore = "release: a castellated pad moves over the point where a track that does not change is too near the board edge, and the finding goes away and comes back"]
-fn a_castellated_pad_that_moves_over_a_clean_tracks_edge_finding_hides_and_shows_it() {
+fn near_a_castellated_pad_that_moves_over_a_clean_tracks_edge_finding_hides_and_shows_it() {
     let pad = format!("(pad \"1\" thru_hole oval (at 0 0) (size 1.6 8) (drill oval 1.2 8) (layers \"*.Cu\" \"*.Mask\") (property pad_prop_castellated) (uuid \"{}\"))", item_id(78));
     let items = format!("{OUTLINE}{}{}", plain_track(75, (90.3, 100.0), (90.3, 104.0), 1), edge_pad_footprint(76, (90.0, 125.0), &pad));
     let path = synthetic("edge-castellated", &items);
@@ -582,7 +582,7 @@ fn clearance_pairs(steps: &[Step]) -> Vec<Vec<Vec<u32>>> {
 
 #[test]
 #[ignore = "release: a track that does not change keeps or loses its clearance finding with a track that moves, whichever of the two has the smaller uuid"]
-fn a_clean_track_gets_and_loses_its_clearance_finding_with_a_moving_track_in_either_uuid_order() {
+fn near_a_clean_track_gets_and_loses_its_clearance_finding_with_a_moving_track_in_either_uuid_order() {
     for (stay, mover) in [(81, 82), (83, 80)] {
         let items = format!("{OUTLINE}{}{}", plain_track(stay, (100.0, 100.0), (110.0, 100.0), 1), plain_track(mover, (100.0, 105.0), (110.0, 105.0), 2));
         let path = synthetic(&format!("near-{stay}"), &items);
@@ -600,7 +600,7 @@ fn far_tracks() -> String {
 
 #[test]
 #[ignore = "release: a track that does not change and has two colliding neighbours reports the first of them in the visit order of the track tree, which far edits reshape; with every track error reported its two findings keep their order"]
-fn a_clean_track_with_two_colliding_neighbours_follows_the_tree_after_far_edits_and_deletes() {
+fn near_a_clean_track_with_two_colliding_neighbours_keeps_its_findings_after_far_edits_and_deletes() {
     let items = format!("{OUTLINE}{}{}{}{}", plain_track(91, (100.0, 100.0), (110.0, 100.0), 1), plain_track(92, (100.0, 100.3), (105.0, 100.3), 2), plain_track(93, (105.0, 99.7), (110.0, 99.7), 2), far_tracks());
     let far = |n: u32, dx: &str, dy: &str| moves(&item_id(n), dx, dy);
     let edits = [far(200, "0mm", "7mm"), far(213, "-3mm", "0mm"), far(221, "0mm", "-5mm"), far(205, "11mm", "0mm"), far(230, "0mm", "2mm"), far(217, "6mm", "0mm"), deletes(&item_id(209)), far(231, "0mm", "-4mm"), deletes(&item_id(222)), far(227, "-8mm", "0mm"), deletes(&item_id(92)), deletes(&item_id(91))];
@@ -622,7 +622,7 @@ fn a_clean_track_with_two_colliding_neighbours_follows_the_tree_after_far_edits_
 
 #[test]
 #[ignore = "release: a pad and a via that do not change get and lose a clearance finding with a track that moves toward them and away"]
-fn a_clean_pad_and_a_clean_via_get_and_lose_a_clearance_finding_with_a_moving_track() {
+fn near_a_clean_pad_and_a_clean_via_get_and_lose_a_clearance_finding_with_a_moving_track() {
     let via = format!("  (via (at 130 100) (size 0.8) (drill 0.4) (layers \"F.Cu\" \"B.Cu\") (net 1) (uuid \"{}\"))\n", item_id(85));
     let items = format!("{OUTLINE}{}{via}{}{}", pad_footprint(1, (110, 100), (1, "A")), plain_track(86, (100.0, 105.0), (120.0, 105.0), 2), plain_track(87, (125.0, 105.0), (135.0, 105.0), 2));
     let path = synthetic("near-pad-via", &items);
@@ -632,4 +632,28 @@ fn a_clean_pad_and_a_clean_via_get_and_lose_a_clearance_finding_with_a_moving_tr
     let counts: Vec<(usize, usize)> = steps.iter().map(|step| (coded(&step.order, "Clearance").iter().filter(|numbers| numbers.contains(&86)).count(), coded(&step.order, "Clearance").iter().filter(|numbers| numbers.contains(&87)).count())).collect();
     show("near pad via", &counts);
     assert_eq!(counts, [(1, 0), (0, 0), (0, 1), (0, 0)]);
+}
+
+fn mirrored_text_footprint(n: u32, at: (f64, f64)) -> String {
+    format!(
+        "  (footprint \"X\" (layer \"F.Cu\") (uuid \"{}\") (at {} {})\n    (property \"Reference\" \"J{n}\" (at 0 -3 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 1 1) (thickness 0.15)) (justify mirror)))\n  )\n",
+        item_id(n),
+        at.0,
+        at.1,
+        item_id(n + 1)
+    )
+}
+
+#[test]
+#[ignore = "release: flipping a footprint changes the mirroring findings of its own texts and leaves those of the other footprint"]
+fn item_local_a_footprint_flip_changes_the_mirroring_finding_of_its_own_text_only() {
+    let items = format!("{OUTLINE}{}{}", mirrored_text_footprint(40, (110.0, 100.0)), mirrored_text_footprint(50, (130.0, 100.0)));
+    let path = synthetic("item-flip", &items);
+    let flip = |n: u32| json!({ "command": "board_item.flip", "args": { "ids": [format!("id:{}", item_id(n))] } });
+    let steps = agree("item flip", &path, &[flip(40), flip(40)]);
+    all_updated("item flip", &steps);
+    let kinds = |step: &Step| (coded(&step.order, "MirroredTextOnFrontLayer"), coded(&step.order, "NonmirroredTextOnBackLayer"));
+    show("item flip", &steps.iter().map(kinds).collect::<Vec<_>>());
+    assert_eq!(kinds(&steps[0]), (vec![vec![51]], vec![vec![41]]));
+    assert_eq!(kinds(&steps[1]), (vec![vec![41], vec![51]], vec![]));
 }
