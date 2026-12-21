@@ -216,18 +216,19 @@ fn bulk_unit(unit: &Path, version: &str) {
     target::write_inventory(unit).unwrap();
 }
 
-#[test]
-fn crash_child_settle() {
-    let Ok(home) = std::env::var(SETTLE_HOME) else { return };
-    let home = PathBuf::from(home);
+fn settle_in_child(home: &Path) {
     let state = home.parent().unwrap().to_path_buf();
     let root = state.parent().unwrap().to_path_buf();
     let install = Install { unit: root.join(layout::app_folder_name("0.3.0")), root, state };
-    settle(&install, &home, "0.1.1");
+    settle(&install, home, "0.1.1");
 }
 
 #[test]
 fn a_kill_in_the_middle_of_deleting_a_retired_folder_leaves_nothing_that_the_next_cleanup_cannot_remove() {
+    if let Ok(home) = std::env::var(SETTLE_HOME) {
+        settle_in_child(Path::new(&home));
+        return;
+    }
     for (name, remaining) in [("first", 39), ("last", 2)] {
         let directory = scratch(&format!("settle-{name}"));
         let install = fake_install(&directory, OLD);
@@ -239,7 +240,7 @@ fn a_kill_in_the_middle_of_deleting_a_retired_folder_leaves_nothing_that_the_nex
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("from"), record("0.1.1", &id)).unwrap();
         bulk_unit(&home.join("unit"), "0.1.1");
-        let test = format!("{}::crash_child_settle", module_path!().split_once("::").unwrap().1);
+        let test = format!("{}::a_kill_in_the_middle_of_deleting_a_retired_folder_leaves_nothing_that_the_next_cleanup_cannot_remove", module_path!().split_once("::").unwrap().1);
         let mut child = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", &test, "--nocapture", "--test-threads=1"]).env(SETTLE_HOME, &home).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
         let started = std::time::Instant::now();
         while !["unit", "deleting"].iter().any(|folder| std::fs::read_dir(home.join(folder).join("share").join(BULK)).is_ok_and(|entries| entries.count() <= remaining)) {
