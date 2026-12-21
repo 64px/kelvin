@@ -31,18 +31,57 @@ fn a_connected_pin_without_a_copper_pad_refuses_the_whole_board_before_placement
 const CREATE_LOCAL_FOO: &str = r#"kelvin.lib.create({library:"Local", register:true, brief:true, name:"Foo", reference:"J",
   package:{type:"connector", rows:1, columns:2, pitch:2.54, body:[5.08,2.54], pad:[1.7,1.7], drill:1.0},
   pins:[{number:1,name:"A",type:"passive"},{number:2,name:"B",type:"passive"}]})"#;
+const CREATE_LOCAL_BAR: &str = r#"kelvin.lib.create({library:"Local", register:true, brief:true, name:"Bar", reference:"J",
+  package:{type:"connector", rows:1, columns:3, pitch:2.54, body:[7.62,2.54], pad:[1.7,1.7], drill:1.0},
+  pins:[{number:1,name:"A",type:"passive"},{number:2,name:"B",type:"passive"},{number:3,name:"C",type:"passive"}]})"#;
+const BUILD_FOO: &str = r#"kelvin.build({parts: [{ref: "J1", symbol: "Local:Foo", footprint: "Local:Foo"}]})"#;
+
+fn files_under(dir: &std::path::Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                found.insert(path.clone(), std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    found
+}
 
 #[test]
-fn issue_40_a_script_builds_from_the_library_it_created_and_a_preview_says_the_part_is_not_there_yet() {
-    let (_dir, mut engine) = project("build-own-library-apply");
-    let script = format!(r#"{CREATE_LOCAL_FOO}; return kelvin.build({{parts: [{{ref: "J1", symbol: "Local:Foo", footprint: "Local:Foo"}}]}})"#);
-    let built = value(go(&mut engine, &script, Mode::Apply));
-    assert_eq!(built["placed"], 1, "{built}");
-
+fn issue_40_a_preview_builds_from_the_library_it_created_and_a_second_create_adds_to_it() {
     let (_dir, mut engine) = project("build-own-library-preview");
-    let planned = value(go(&mut engine, &format!("return {CREATE_LOCAL_FOO}"), Mode::Preview));
-    let notes = planned["notes"].to_string();
-    assert!(notes.contains("preview writes nothing") && notes.contains("Local:Foo"), "{planned}");
+    let script = format!(
+        r#"const foo = {CREATE_LOCAL_FOO};
+        const bar = {CREATE_LOCAL_BAR};
+        const again = (() => {{ try {{ {CREATE_LOCAL_FOO}; return "created twice"; }} catch (e) {{ return e.cause; }} }})();
+        const built = kelvin.build({{parts: [{{ref: "J1", symbol: "Local:Foo", footprint: "Local:Foo"}}, {{ref: "J2", symbol: "Local:Bar", footprint: "Local:Bar"}}]}});
+        return {{foo_created: foo.library_created, bar_created: bar.library_created, notes: bar.notes, again, placed: built.placed, local: kelvin.lib.libraries({{kind: "symbol", match: "Local"}}).libraries.map(row => row.count)}}"#
+    );
+    let reply = value(go(&mut engine, &script, Mode::Preview));
+    assert_eq!(reply["foo_created"], true, "{reply}");
+    assert_eq!(reply["bar_created"], false, "{reply}");
+    assert!(reply["again"].as_str().unwrap().contains("Local:Foo already exists"), "{reply}");
+    assert_eq!(reply["placed"], 2, "{reply}");
+    assert_eq!(reply["local"], json!([2]), "{reply}");
+    assert!(!reply["notes"].to_string().contains("preview writes nothing"), "{reply}");
+}
+
+#[test]
+fn issue_40_a_preview_leaves_the_project_folder_byte_identical_and_its_library_ends_with_the_run() {
+    let (dir, mut engine) = project("build-own-library-leaves-nothing");
+    let before = files_under(&dir);
+    let preview = value(go(&mut engine, &format!("{CREATE_LOCAL_FOO}; return {BUILD_FOO}"), Mode::Preview));
+    assert_eq!(preview["placed"], 1, "{preview}");
+    assert_eq!(files_under(&dir), before);
+
+    let later = error(go(&mut engine, &format!("return {BUILD_FOO}"), Mode::Preview));
+    assert!(later.contains("Local"), "{later}");
+    assert_eq!(files_under(&dir), before);
 }
 
 #[test]

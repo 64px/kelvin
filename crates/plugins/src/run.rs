@@ -390,6 +390,7 @@ impl Session {
             Mode::Park if !diff.is_empty() => parked = Some(engine.park_draft(draft)),
             Mode::Apply | Mode::Park | Mode::Preview => engine.abort_draft(draft),
         }
+        engine.unstage_libraries();
         if taken_back && let Some(withdrawn) = self.state.outputs.withdraw() {
             self.state.logs.warn(withdrawn);
         }
