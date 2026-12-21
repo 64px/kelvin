@@ -377,7 +377,7 @@ impl Design {
         let footprints = slots(List::Footprints, board.footprints.len()).zip(board.footprints.iter().map(|footprint| BoardRef::Footprint(footprint)));
         let drawings = slots(List::Drawings, board.drawings.len()).zip(board.drawings.iter().map(BoardRef::Drawing));
         let tracks = slots(List::Tracks, board.tracks.len()).zip(board.tracks.iter().map(BoardRef::Track));
-        let zones = slots(List::Zones, board.zones.len()).zip(board.zones.iter().map(BoardRef::Zone));
+        let zones = slots(List::Zones, board.zones.len()).zip(board.zones.iter().map(|zone| BoardRef::Zone(zone)));
         let points = slots(List::Points, board.points.len()).zip(board.points.iter().map(BoardRef::Point));
         let groups = slots(List::Groups, board.groups.len()).zip(board.groups.iter().map(BoardRef::Group));
         let generators = slots(List::Generators, board.generators.len()).zip(board.generators.iter().map(BoardRef::Generator));
@@ -472,7 +472,7 @@ impl Design {
                     List::Footprints => BoardItem::Footprint(Footprint::clone(&board.footprints[index])),
                     List::Drawings => BoardItem::Drawing(board.drawings[index].clone()),
                     List::Tracks => BoardItem::Track(board.tracks[index].clone()),
-                    List::Zones => BoardItem::Zone(board.zones[index].clone()),
+                    List::Zones => BoardItem::Zone(crate::pcb::zone::Zone::clone(&board.zones[index])),
                     List::Points => BoardItem::Point(board.points[index].clone()),
                     List::Groups => BoardItem::Group(board.groups[index].clone()),
                     List::Generators => BoardItem::Generator(board.generators[index].clone()),

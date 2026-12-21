@@ -26,7 +26,6 @@ use crate::pcb::item::Drawing;
 use crate::pcb::item_bbox::{drawing_bbox, track_bbox};
 use crate::pcb::layer::{EDGE_CUTS, MARGIN, PcbLayerId};
 use crate::pcb::track::BoardTrack;
-use crate::pcb::zone::Zone;
 
 use super::Slots;
 use super::check::{Found, GLOBAL_CODES, REGION_SKIPS, canonical_order, collect, is_maintained, maintained_codes, reach_needed};
@@ -664,12 +663,12 @@ fn changes(old: &Board, new: &Board, unique: bool) -> Option<Diff> {
     }
     if !crate::pcb::shared::Shared::all_ptr_eq(&old.zones, &new.zones) {
         for (was, now) in paired(&old.zones, &new.zones, unique, |zone| zone.uuid, |a, b| a == b)? {
-            let full = [was, now].into_iter().flatten().any(|zone: &Zone| zone.is_rule_area || zone.layers.seq().into_iter().any(outline_layer));
+            let full = [was, now].into_iter().flatten().any(|zone| zone.is_rule_area || zone.layers.seq().into_iter().any(outline_layer));
             before.extend(was.map(|zone| zone.uuid));
             after.extend(now.map(|zone| zone.uuid));
             let items = [was, now].into_iter().flatten().map(|zone| zone.uuid).collect();
-            let nets = Some([was, now].into_iter().flatten().map(|zone: &Zone| zone.net).collect());
-            changes.push(Change { nets, boxes: [was, now].into_iter().flatten().map(zone_bbox).collect(), items, part_or_zone: true, full, touch: Touch::ANYTHING });
+            let nets = Some([was, now].into_iter().flatten().map(|zone| zone.net).collect());
+            changes.push(Change { nets, boxes: [was, now].into_iter().flatten().map(|zone| zone_bbox(zone)).collect(), items, part_or_zone: true, full, touch: Touch::ANYTHING });
         }
     }
     if !std::ptr::eq(&*old.drawings, &*new.drawings) {

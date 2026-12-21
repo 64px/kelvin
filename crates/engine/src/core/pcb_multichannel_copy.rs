@@ -595,7 +595,7 @@ impl<'a> Context<'a> {
         }
 
         if !target.scratch {
-            let mut zone = target_zone.clone();
+            let mut zone = Zone::clone(target_zone);
             zone.outline = vec![new_outline];
             plan.zones.insert(target.zone, zone);
         }

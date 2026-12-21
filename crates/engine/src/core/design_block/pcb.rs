@@ -304,7 +304,7 @@ pub(super) fn parsed_appended(board: &Board, block: &Board) -> Result<(Vec<Board
         .map(|footprint| BoardRef::Footprint(footprint))
         .chain(block.drawings.iter().map(BoardRef::Drawing))
         .chain(block.tracks.iter().map(BoardRef::Track))
-        .chain(block.zones.iter().map(BoardRef::Zone))
+        .chain(block.zones.iter().map(|zone| BoardRef::Zone(zone)))
         .chain(block.points.iter().map(BoardRef::Point))
         .chain(block.groups.iter().map(BoardRef::Group))
         .chain(block.generators.iter().map(BoardRef::Generator));
@@ -355,7 +355,7 @@ pub(super) fn layout(block: &DesignBlock) -> Result<serde_json::Value, CommandEr
         .map(|footprint| BoardRef::Footprint(footprint))
         .chain(loaded.drawings.iter().map(BoardRef::Drawing))
         .chain(loaded.tracks.iter().map(BoardRef::Track))
-        .chain(loaded.zones.iter().map(BoardRef::Zone))
+        .chain(loaded.zones.iter().map(|zone| BoardRef::Zone(zone)))
         .chain(loaded.points.iter().map(BoardRef::Point))
         .chain(loaded.groups.iter().map(BoardRef::Group))
         .chain(loaded.generators.iter().map(BoardRef::Generator))

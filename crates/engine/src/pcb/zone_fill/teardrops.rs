@@ -17,7 +17,7 @@ pub(crate) fn identify_t_fillets(board: &mut Board, path: &Path, project: &Proje
     let (text, name) = super::rules_file_text(path);
     update_board_teardrops(&mut rebuilt, path, project, text.as_deref(), &name, &Default::default())?;
     let key = |zone: &Zone| (zone.first_layer(), zone.net, zone.outline.iter().map(|chain| chain.points.clone()).collect::<Vec<_>>());
-    let mut fillets: std::collections::HashSet<_> = rebuilt.zones.iter().filter(|zone| zone.t_junction).map(key).collect();
+    let mut fillets: std::collections::HashSet<_> = rebuilt.zones.iter().filter(|zone| zone.t_junction).map(|zone| key(zone)).collect();
     for zone in board.zones.iter_mut().filter(|zone| zone.teardrop_type == TeardropType::TrackEnd) {
         zone.t_junction = fillets.remove(&key(zone));
     }

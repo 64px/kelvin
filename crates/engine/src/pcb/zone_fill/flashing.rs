@@ -154,6 +154,7 @@ pub(super) fn reevaluate_flashing(board: &mut Board, board_cu: Lset, memo: Optio
     let jobs: Vec<(&Zone, PcbLayerId)> = board
         .zones
         .iter()
+        .map(|zone| &**zone)
         .filter(|zone| !zone.is_rule_area)
         .flat_map(|zone| zone.layers.seq().into_iter().map(move |layer| (zone, layer)))
         .filter(|(zone, layer)| wanted.contains(&(zone.net, *layer)))

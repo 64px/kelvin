@@ -140,12 +140,6 @@ fn footprint_index(board: &Board, footprint: &Footprint) -> Option<usize> {
     board.footprints.iter().position(|candidate| std::ptr::eq(&**candidate, footprint))
 }
 
-fn index_in<T>(items: &[T], item: &T) -> Option<usize> {
-    let offset = (item as *const T as usize).checked_sub(items.as_ptr() as usize)?;
-    let index = offset / std::mem::size_of::<T>().max(1);
-    items.get(index).filter(|found| std::ptr::eq(*found, item)).map(|_| index)
-}
-
 fn par_map<T: Sync, R: Send>(items: &[T], threads: usize, work: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let threads = threads.min(items.len());
     if threads <= 1 {
@@ -407,7 +401,7 @@ impl PickGeometry {
     }
 
     fn zone_area(&self, board: &Board, zone: &Zone) -> f64 {
-        match index_in(&board.zones, zone).and_then(|index| self.zone_areas.get(index)) {
+        match board.zones.iter().position(|item| std::ptr::eq(&**item, zone)).and_then(|index| self.zone_areas.get(index)) {
             Some(cell) => *cell.get_or_init(|| zone_coverage_area(zone)),
             None => zone_coverage_area(zone),
         }
