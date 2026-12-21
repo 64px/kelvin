@@ -122,6 +122,32 @@ fn a_history_being_swapped_can_be_renamed_and_keeps_other_writers_out() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn a_history_lock_that_a_live_holder_has_kept_past_the_stale_limit_is_not_taken_by_a_second_process() {
+    use super::local_history::HistoryLock;
+    let temp = Temp::new();
+    let history = temp.path().join(".history");
+    std::fs::create_dir_all(&history).unwrap();
+    let holder = HistoryLock::acquire(&history).unwrap();
+    modified_at(&history, ".repo.lock", -301);
+    assert!(HistoryLock::acquire(&history).is_err(), "a second process took the lock while its holder still ran");
+    drop(holder);
+    assert!(!history.join(".repo.lock").exists());
+    drop(HistoryLock::acquire(&history).expect("the released lock must not block"));
+}
+
+#[test]
+fn a_history_lock_left_by_a_holder_that_died_is_broken_after_the_stale_limit() {
+    use super::local_history::HistoryLock;
+    let temp = Temp::new();
+    let history = temp.path().join(".history");
+    write(&history, ".repo.lock", "");
+    assert!(HistoryLock::acquire(&history).is_err(), "a fresh lock blocks");
+    modified_at(&history, ".repo.lock", -301);
+    drop(HistoryLock::acquire(&history).expect("a lock older than the limit with no live holder must be broken"));
+}
+
 #[test]
 fn a_fresh_lock_blocks_a_snapshot() {
     let temp = Temp::new();

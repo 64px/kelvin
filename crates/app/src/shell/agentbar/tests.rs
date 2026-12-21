@@ -855,7 +855,7 @@ fn a_new_conversation_does_not_reuse_the_warm_agent() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-fn python() -> &'static str {
+pub(super) fn python() -> &'static str {
     if cfg!(windows) { "python" } else { "python3" }
 }
 
