@@ -33,12 +33,24 @@ Lane brief: `~/kelvin-build/briefs/022-incremental-drc.md` (replaces row 10 `022
 - App: `crates/app/src/shell/checks/after_edit.rs` (`poll_after_edit` in `poll_shell`): starts after a finished edit when Checks is open, a design check ran before, no edit in progress (`engine.drafting()` or `tools::gesture_active`: a drag, a route, a drawing), no explicit run or fill, parity off; runs on the low-priority background pool with a cancel handle; a drag or draft that starts while it runs cancels it (the base is kept, the check runs again after the drag); the explicit Run cancels it too. The explicit Run without parity goes through `check_after_edit(None, ..)` and seeds the base; the fills it merges rebase the base (`checked_fills_merged`).
 - Deviation entry: `docs/deviations.md`, "The design checks update after each finished edit while Checks is open" (named for the orchestrator).
 
-## Gate numbers
+## Gate numbers (head 1a583a3800, seat-app5, debug build)
 
-- Smoke: pic_programmer 30 random edits, 0 mismatches (27 updated, 3 full: edge line, severity, undo).
+- Merge gates: `cargo check --workspace --all-targets` exit 0; `cargo xtask comments` 0, `dead-pub` 0, `dup-fn` 0, `swallow` 0, `test-bar` 0, `theme-check` 0. `021-size-check.py`: 0 over.
+- Differential test, full scale, default settings (refill on, first error per track), seed 0x2545f4914f6cdd1d; every edit compared marker for marker and in order with the Checks panel's full run (refill of every zone, then DRC):
 
-## Remaining
+| Board | Edits | Mismatches | Updated | Fell back to a full run |
+| --- | --- | --- | --- | --- |
+| pic_programmer | 300 | 0 | 258 | keepout 11, edge line 11, constraint 8, severity 8, undo 4 |
+| StickHub | 200 | 0 | 169 | keepout 9, edge line 6, constraint 5, severity 7, undo 4 |
+| video | 150 | 0 | 128 | keepout 4, edge line 6, constraint 4, severity 4, undo 4 |
+| zone_filler | 150 | 0 | 114 | keepout 8, edge line 5, move a field 7, move a footprint 10, turn a footprint 3, undo 3 |
+| intersectingzones | 150 | 0 | 118 | constraint 13, severity 13, undo 6 |
+| notched_zones | 150 | 0 | 139 | keepout 5, edge line 4, undo 2 |
+| solder_mask_bridge_test | 150 | 0 | 126 | keepout 6, edge line 4, constraint 5, severity 6, undo 3 |
+| multinetclasses_drc | 150 | 0 | 131 | keepout 5, edge line 3, constraint 4, severity 5, undo 2 |
+| jetson-agx-thor-baseboard | 20 | 0 | 17 | edge line 1, severity 1, undo 1 |
+| Total | 1,420 | 0 | 1,200 | 220 |
 
-- Full differential run (boards, edits, mismatches, fallbacks), jetson.
-- Timing (debug) per single-item edit: incremental against full, pic_programmer and jetson; memory of the base on jetson.
-- App test build and run; drag frame time.
+- Why the fallbacks (`diff::changes` refuses these by design): a keepout is a rule area and an edge line changes the outline; a constraint or severity change is a settings change; an undo falls back when it reverses one of those or changes the order of kept items; on zone_filler, footprint, field and turn edits touch footprints that hold a rule area or a drawing on an outline layer.
+- Break-checks: the set comparison failed with 21 mismatches on 3 boards before the net propagation fix (commit 31ef851705, the run-5 log); the order comparison fails on every update with the provider sort reversed in `Plan::merge`; the app test fails at its drag assert without the cancel, at its drag assert without the gesture guard, at its draft assert without the draft guard, and at "the finished edit starts a check" when the stamp test is always false.
+- Memory of the base (`held_bytes`: checked fills that differ from the live board plus the noted findings): jetson 4.65 MB at most over 20 edits; video 1.09 MB; others under 0.4 MB.

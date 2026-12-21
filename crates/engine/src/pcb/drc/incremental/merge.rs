@@ -7,7 +7,6 @@ use crate::kiid::Kiid;
 
 use super::super::super::component_class::ComponentClassSettings;
 use super::super::super::design_settings::BoardDesignSettings;
-use super::super::super::expr::ExprBoard;
 use super::super::code::DrcCode;
 use super::super::engine::{DrcEngine, ERROR_LIMIT, EXTENDED_ERROR_LIMIT};
 use super::super::registry::PROVIDERS;
@@ -49,7 +48,7 @@ pub(super) struct Plan {
 }
 
 impl Plan {
-    pub(super) fn of(edit: &Changes, base: &Checked, expr: &ExprBoard, renetted: &[Renet], reach: i32) -> Plan {
+    pub(super) fn of(edit: &Changes, base: &Checked, renetted: &[Renet], reach: i32) -> Plan {
         let reach = reach.max(base.reach);
         let renets = base.renetted.iter().chain(renetted);
         let mut changed = edit.items.clone();
@@ -62,9 +61,10 @@ impl Plan {
             nets.insert(renet.now);
         }
         let dirty: Vec<Box2I> = boxes.iter().map(|bbox| bbox.inflated_by(EXACT_REACH)).collect();
-        let near_items: HashSet<Kiid> = base.noted.iter().filter(|noted| scope(noted.violation.provider) == Scope::Near).flat_map(|noted| noted.violation.items.iter().copied()).collect();
+        let near_found: Vec<&Violation> = base.noted.iter().map(|noted| &noted.violation).filter(|violation| scope(violation.provider) == Scope::Near).collect();
+        let near_items: HashSet<Kiid> = near_found.iter().flat_map(|violation| violation.items.iter().copied()).collect();
         let mut near: Vec<Box2I> = dirty.iter().map(|bbox| bbox.inflated_by(reach)).collect();
-        near.extend(near_items.iter().filter_map(|uuid| expr.item_by_uuid(uuid)).map(|item| expr.bounding_box(item).inflated_by(reach)));
+        near.extend(near_found.iter().map(|violation| Box2I::by_corners(violation.position, violation.position).inflated_by(reach)));
         Plan { changed, dirty, near_items, near, nets }
     }
 

@@ -8,6 +8,7 @@ use crate::project::project_file::ProjectFile;
 use super::super::super::board::Board;
 use super::super::super::board_bbox::zone_bbox;
 use super::super::super::design_settings::BoardDesignSettings;
+use super::super::super::item::Drawing;
 use super::super::super::layer::Lset;
 use super::super::super::shared::Shared;
 use super::super::super::track::BoardTrack;
@@ -37,6 +38,22 @@ pub(super) fn carry(board: &mut Board, checked: &Board, old_live: &Board, new_li
         })
         .collect();
     board.zones = Shared::new(zones);
+}
+
+pub(super) fn carry_copper(board: &mut Board, checked: &Board, old_live: &Board, new_live: &Board) -> bool {
+    let copper = |drawings: &[Drawing]| drawings.iter().filter(|drawing| drawing.layer().is_copper()).cloned().collect::<Vec<Drawing>>();
+    let footprints_kept = old_live.footprints.len() == new_live.footprints.len()
+        && old_live.footprints.iter().zip(new_live.footprints.iter()).all(|(was, now)| std::ptr::eq(&**was, &**now) || **was == **now);
+    if !footprints_kept || old_live.tracks != new_live.tracks || old_live.zones != new_live.zones || copper(&old_live.drawings) != copper(&new_live.drawings) {
+        return false;
+    }
+    board.tracks = checked.tracks.clone();
+    board.zones = checked.zones.clone();
+    board.footprints = checked.footprints.clone();
+    let checked_copper: HashMap<Kiid, &Drawing> = checked.drawings.iter().filter(|drawing| drawing.layer().is_copper()).map(|drawing| (drawing.uuid(), drawing)).collect();
+    let drawings: Vec<Drawing> = board.drawings.iter().map(|drawing| checked_copper.get(&drawing.uuid()).map_or_else(|| drawing.clone(), |&kept| kept.clone())).collect();
+    board.drawings = Shared::new(drawings);
+    true
 }
 
 fn fill_changed(board: &Board, checked: &Board, zones: &[u32]) -> Vec<(Box2I, Lset)> {

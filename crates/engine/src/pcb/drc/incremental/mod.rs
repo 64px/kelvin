@@ -184,16 +184,18 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
             return Ok(None);
         }
         let _refilling = phase("incremental: refill");
-        ConnectivityData::build(&mut board);
-        fills::carry(&mut board, &base.checked, &base.live, live);
-        set_conditional_flashing_for_fills(&mut board, source.project);
-        let Some(edit) = changes(&base.checked, &board) else { return Ok(None) };
-        let refilled_zones = fills::refill(&mut board, &base.checked, source, &edit, base.reach, progress);
-        if progress.is_some_and(ProgressReporter::is_cancelled) {
-            return Err(Refused::Cancelled);
+        if !fills::carry_copper(&mut board, &base.checked, &base.live, live) {
+            ConnectivityData::build(&mut board);
+            fills::carry(&mut board, &base.checked, &base.live, live);
+            set_conditional_flashing_for_fills(&mut board, source.project);
+            let Some(edit) = changes(&base.checked, &board) else { return Ok(None) };
+            let refilled_zones = fills::refill(&mut board, &base.checked, source, &edit, base.reach, progress);
+            if progress.is_some_and(ProgressReporter::is_cancelled) {
+                return Err(Refused::Cancelled);
+            }
+            let Some(count) = refilled_zones else { return Ok(None) };
+            refilled = count;
         }
-        let Some(count) = refilled_zones else { return Ok(None) };
-        refilled = count;
     }
     let diffing = phase("incremental: checked diff");
     let Some(checked_edit) = changes(&base.checked, &board) else { return Ok(None) };
@@ -268,7 +270,7 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     let reach = reach(&checker, &expr);
     let exclusions = effective_exclusions(&expr);
     let options = RunOptions { units: wanted.units, report_all_track_errors: wanted.report_all_track_errors, test_footprints: false };
-    let plan = narrowing.map(|(edit, base)| Plan::of(edit, base, &expr, &renetted, reach));
+    let plan = narrowing.map(|(edit, base)| Plan::of(edit, base, &renetted, reach));
     if let Some(plan) = &plan {
         plan.apply(&mut checker);
     }
