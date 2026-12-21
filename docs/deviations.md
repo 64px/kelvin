@@ -239,6 +239,18 @@ Each lane edits only its own section, so that merges stay clean.
 - Outputs: when the swap succeeds, the trimmed history is the one that KiCad writes (`cargo xtask vcs` 21 of 21 against real `git`). No other file differs.
 - Decided: 2026-11-22 11:41, the orchestrator; the `Test:` line says why the rollback has no test.
 
+### Local history: a lock whose holder is alive is not stale
+
+- Lane: 022-suspect-bugs
+- Reason class: loses or corrupts work
+- KiCad source: `common/history_lock.cpp`, `HISTORY_LOCK_MANAGER::IsLockStale` and `BreakStaleLock` (lines 244 to 300), called from `acquireFileLock`
+- KiCad does: removes `.repo.lock` when its modification time is more than `HistoryLockStaleTimeout` (300 s) old, whoever holds it. The file is written once, so a restore that runs longer than 300 s (the pre-restore backup commit, the extraction and the copy of each file all run under the lock) loses the lock to the next process, and two processes then rewrite the project and the history at once.
+- Kelvin does: on macOS and Linux, `HistoryLock::hold` (`crates/engine/src/vcs/local_history.rs`) takes an exclusive `flock` on the lock file, and `break_stale_lock` removes an old file only when it can take that `flock` itself. The operating system drops the `flock` when the holder dies, so a lock left by a crashed holder is still broken after 300 s, and a lock of a running holder never is. On Windows nothing changes: the holder keeps the file open without delete sharing, so the removal of a live lock already fails. On a file system without `flock` the age rule stands alone, as in KiCad.
+- Why: with the exact port a long restore can have its lock taken while it still rewrites the project files.
+- Test: `a_history_lock_that_a_live_holder_has_kept_past_the_stale_limit_is_not_taken_by_a_second_process` (macOS and Linux) and `a_history_lock_left_by_a_holder_that_died_is_broken_after_the_stale_limit` (`crates/engine/src/vcs/tests_history.rs`).
+- Outputs: no file differs. A lock that is held makes the second process stop with "History repository is locked", the outcome of a fresh lock.
+- Decided: 2026-12-21, asked for by the orchestrator in the brief of lane 022-suspect-bugs.
+
 ### IPC API `InteractiveMoveItems`: a cancelled move
 
 - Lane: interchange

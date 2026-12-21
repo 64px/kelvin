@@ -45,7 +45,6 @@ pub struct LocalHistory {
 }
 
 pub(super) struct HistoryLock {
-    #[cfg(windows)]
     _handle: std::fs::File,
     #[cfg(not(windows))]
     path: PathBuf,
@@ -56,7 +55,7 @@ impl HistoryLock {
         let path = history.join(".repo.lock");
         let age = std::fs::metadata(&path).and_then(|meta| meta.modified()).ok().and_then(|time| time.elapsed().ok());
         if age.is_some_and(|age| age > Duration::from_secs(STALE_LOCK_SECONDS)) {
-            let _ = std::fs::remove_file(&path);
+            break_stale_lock(&path);
         }
         let lock = HistoryLock::hold(path)?;
         #[cfg(windows)]
@@ -93,14 +92,29 @@ impl HistoryLock {
             use windows_sys::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_DELETE_ON_CLOSE, FILE_GENERIC_WRITE, FILE_SHARE_READ};
             options.access_mode(FILE_GENERIC_WRITE | DELETE).share_mode(FILE_SHARE_READ).custom_flags(FILE_FLAG_DELETE_ON_CLOSE);
         }
-        let _handle = options.open(&path).map_err(|_| LOCKED.to_string())?;
+        let handle = options.open(&path).map_err(|_| LOCKED.to_string())?;
+        // Forced by file systems without flock: a failed claim leaves the lock to the age rule alone.
+        #[cfg(not(windows))]
+        let _ = handle.try_lock();
         Ok(HistoryLock {
-            #[cfg(windows)]
-            _handle,
+            _handle: handle,
             #[cfg(not(windows))]
             path,
         })
     }
+}
+
+fn break_stale_lock(path: &Path) {
+    #[cfg(not(windows))]
+    {
+        let Ok(probe) = std::fs::File::open(path) else { return };
+        if matches!(probe.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+            return;
+        }
+        let _ = std::fs::remove_file(path);
+    }
+    #[cfg(windows)]
+    let _ = std::fs::remove_file(path);
 }
 
 #[cfg(not(windows))]
