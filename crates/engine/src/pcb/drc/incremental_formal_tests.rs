@@ -89,7 +89,11 @@ pub(super) fn walk_edits(path: &PathBuf, edits: &[Value], wanted: Wanted) -> Vec
 }
 
 fn agree(about: &str, path: &PathBuf, edits: &[Value]) -> Vec<Step> {
-    let steps = walk_edits(path, edits, wanted());
+    agree_with(about, path, edits, wanted())
+}
+
+fn agree_with(about: &str, path: &PathBuf, edits: &[Value], wanted: Wanted) -> Vec<Step> {
+    let steps = walk_edits(path, edits, wanted);
     eprintln!("{about}: {:?}", steps.iter().map(|step| (step.taken, step.markers)).collect::<Vec<_>>());
     for (index, step) in steps.iter().enumerate() {
         assert!(step.difference.is_none(), "{about}, edit {index} {}: {:?}: {}", edits[index], step.taken, step.difference.as_deref().unwrap_or_default());
@@ -549,7 +553,7 @@ fn edge_findings(steps: &[Step], track: u32) -> Vec<usize> {
 #[test]
 #[ignore = "release: a mounting hole pad moves toward a track that does not change, and the edge finding between the hole and the track comes and goes with it"]
 fn a_hole_pad_that_moves_toward_a_clean_track_gives_the_track_an_edge_finding() {
-    let pad = format!("(pad \"\" np_thru_hole circle (at 0 0) (size 1 1) (drill 1) (layers \"*.Cu\" \"*.Mask\") (uuid \"{}\"))", item_id(74));
+    let pad = format!("(pad \"\" np_thru_hole oval (at 0 0) (size 1 3) (drill oval 1 3) (layers \"*.Cu\" \"*.Mask\") (uuid \"{}\"))", item_id(74));
     let items = format!("{OUTLINE}{}{}", plain_track(71, (140.0, 100.0), (144.0, 100.0), 1), edge_pad_footprint(72, (120.0, 100.0), &pad));
     let path = synthetic("edge-npth", &items);
     with_rules(&path, EDGE_RULES);
@@ -590,17 +594,30 @@ fn a_clean_track_gets_and_loses_its_clearance_finding_with_a_moving_track_in_eit
     }
 }
 
+fn far_tracks() -> String {
+    (0..40).map(|i| plain_track(200 + i, (100.0 + (i % 8) as f64 * 9.0, 115.0 + (i / 8) as f64 * 3.0), (104.0 + (i % 8) as f64 * 9.0, 115.0 + (i / 8) as f64 * 3.0), 2)).collect()
+}
+
 #[test]
-#[ignore = "release: two clearance findings of one track that does not change keep their order when the second neighbour moves away and back"]
-fn two_clearance_findings_of_one_clean_track_keep_their_order() {
-    let items = format!("{OUTLINE}{}{}{}", plain_track(91, (100.0, 100.0), (110.0, 100.0), 1), plain_track(92, (100.0, 100.3), (105.0, 100.3), 2), plain_track(93, (105.0, 99.7), (110.0, 99.7), 2));
-    let path = synthetic("near-two", &items);
-    let edits = [moves(&item_id(93), "0mm", "5mm"), moves(&item_id(93), "0mm", "-5mm"), moves(&item_id(92), "0mm", "5mm"), moves(&item_id(92), "0mm", "-5mm")];
-    let steps = agree("near two", &path, &edits);
-    all_updated("near two", &steps);
-    show("near two", &clearance_pairs(&steps));
-    let (first, second) = (vec![91, 92], vec![91, 93]);
-    assert_eq!(clearance_pairs(&steps), [vec![first.clone()], vec![first.clone(), second.clone()], vec![second.clone()], vec![first, second]]);
+#[ignore = "release: a track that does not change and has two colliding neighbours reports the first of them in the visit order of the track tree, which far edits reshape; with every track error reported its two findings keep their order"]
+fn a_clean_track_with_two_colliding_neighbours_follows_the_tree_after_far_edits_and_deletes() {
+    let items = format!("{OUTLINE}{}{}{}{}", plain_track(91, (100.0, 100.0), (110.0, 100.0), 1), plain_track(92, (100.0, 100.3), (105.0, 100.3), 2), plain_track(93, (105.0, 99.7), (110.0, 99.7), 2), far_tracks());
+    let far = |n: u32, dx: &str, dy: &str| moves(&item_id(n), dx, dy);
+    let edits = [far(200, "0mm", "7mm"), far(213, "-3mm", "0mm"), far(221, "0mm", "-5mm"), far(205, "11mm", "0mm"), far(230, "0mm", "2mm"), far(217, "6mm", "0mm"), deletes(&item_id(209)), far(231, "0mm", "-4mm"), deletes(&item_id(222)), far(227, "-8mm", "0mm"), deletes(&item_id(92)), deletes(&item_id(91))];
+    for report_all in [false, true] {
+        let name = format!("two neighbours, report all {report_all}");
+        let path = synthetic(&format!("near-two-{report_all}"), &items);
+        let steps = agree_with(&name, &path, &edits, Wanted { report_all_track_errors: report_all, ..wanted() });
+        all_updated(&name, &steps);
+        let pairs = clearance_pairs(&steps);
+        show(&name, &pairs);
+        let want = if report_all { 2 } else { 1 };
+        for (index, step) in pairs.iter().enumerate().take(10) {
+            assert_eq!(step.len(), want, "{name}, edit {index}");
+        }
+        assert_eq!(pairs[10], [vec![91, 93]]);
+        assert!(pairs[11].is_empty());
+    }
 }
 
 #[test]
