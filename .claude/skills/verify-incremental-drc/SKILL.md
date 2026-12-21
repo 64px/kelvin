@@ -14,7 +14,7 @@ Two forms of the property are checked, with different tools:
 - **Update equals full run** (engine): `crates/engine/src/pcb/drc/incremental/` decides what to rerun after an edit (`update`), reruns only that, and merges the old and fresh findings (`merge`). Checked by a TLA+ model (`IncrementalDrc.tla`), a provider-by-provider locality argument (`locality.md`), scenario tests, merge tests and a corpus differential against the real code.
 - **The panel never shows a stale result as current** (app): `crates/app/src/shell/checks/after_edit.rs`, `run.rs`, `zone_fill.rs`, `edit.rs` and `crates/engine/src/core/mod.rs` `hand_over_filled_board`. Checked by a TLA+ model (`AfterEdit.tla`).
 
-The agent's route check (`ax/scene.rs` with `ax/narrow.rs`) has its own narrowing of the same checks. It is covered by three scenarios that fail today (see "Known bugs").
+The agent's route check (`ax/scene.rs` with `ax/narrow.rs`) has its own narrowing of the same checks. It is covered by five scenarios in `ax/tests/narrow/formal.rs` (on main since the fix `b03b0ff2a3`; run `cargo te ax::tests::narrow::formal` once the branch holds main).
 
 ## Run it
 
@@ -45,13 +45,13 @@ A counterexample is a finding only after you replay it against the real code (a 
 | `IncrementalDrc.tla` | update equals full run, list and order, after up to 3 edits (exhaustive: 2 item slots, 2 zones, 7 cells) or 8 edits (random: 3 slots, 9 cells), rule sets 1 to 3; every deliberate break listed in `expected-model.txt` is caught or explained | `incremental/mod.rs` `check`, `update`, `Key`, `reach`; `incremental/diff.rs` `changes`; `incremental/fills.rs` refill and its spread; `incremental/merge.rs` `Plan::of` (nets closure, `nets_near`, `nets_whole`, layers), `scope`, `replaces`, `takes`, `merge` and its assertion; net propagation as `DrcBoard::finish_connectivity`; zone fill as `zone_fill` |
 | `AfterEdit.tla` | the panel's label is true, a stopped check hands its base back, a cancel keeps the shown findings, a stale result is never shown as current, the output of a Run is a full run | `app/src/shell/checks/after_edit.rs` (`after_edit_due`, job start and cancel, `collect_after_edit`), `edit.rs`, `run.rs` (`run_drc`, `updated_after_edit`), `zone_fill.rs` (`checked_fills_merged`), `core/mod.rs` (`hand_over_filled_board`) |
 | `locality.md` | for each of the 27 providers in `drc/registry.rs` `PROVIDERS`: what it reads (file and line), the radius beyond which an edit cannot change its findings, whether the incremental code covers it; plan obligations F1 to F12 | `drc/registry.rs`, each provider file named in the table, `drc/zone_query.rs`, `drc/copper_clearance.rs` `ZoneSegments` |
-| `incremental_formal_tests.rs` | seven scenarios pinned in the real code: a zone kept by a far pad, two tracks on one big free pad, a track at the largest clearance (violation edge is clearance minus 500 nm), a netless chain that loses its net, a kept narrow-connection finding sorted after a fresh unconnected-items finding, a net taken from a touching track, a narrow-connection finding that lists another net's track | the same files as the first row, plus the providers named in each test |
+| `incremental_formal_tests.rs` | 37 scenarios pinned in the real code (`verify.sh scenarios`; groups by name: `flashing_`, `item_local_`, `near_`, `batch3::` with `misc_`, `diffpair_`, `courtyard_`): the first nine are a zone kept by a far pad, two tracks on one big free pad, a track at the largest clearance (violation edge is clearance minus 500 nm), a netless chain that loses its net, a kept narrow-connection finding and more; the groups pin the narrowings of flashing, the item-local providers, edge and copper clearance, misc, diff pairs and courtyards. Each scenario asserts that incremental equals full in content and order at every step and that the findings toggle (non-vacuous) | the same files as the first row, plus the providers named in each test |
 | `incremental/merge_tests.rs` | the merge lists zone-pair and sliver findings in the loop order of a full run (400 random rounds); it refuses to mix kept and fresh findings of one provider without an order key | `incremental/merge.rs` `Plan::replaces`, `takes`, `order`, `merge` |
 | `incremental_sweep_tests.rs` | every corpus board under the size cap: single edits, probes at the violation edge, planted findings (also beside existing findings), batches, chains of eight edits each from the previous update's base, merge-then-edit; incremental equals full, list and order | `DrcInput::check_after_edit` as a whole |
-| `ax/tests/narrow/formal.rs` | the route check follows an edit of a track listed in a narrow-connection finding of another net (three scenarios, `#[ignore = "bug: ..."]` until the fix) | `ax/narrow.rs` `Narrowed::carries`, `ax/scene.rs` |
+| `ax/tests/narrow/formal.rs` | the route check follows an edit of a track listed in a narrow-connection finding of another net (five scenarios, run once the branch holds main) | `ax/narrow.rs` `Narrowed::carries`, `ax/scene.rs` |
 | `mutate.py` | the checks above catch one-line breaks of the real code | anchors in `incremental/mod.rs`, `merge.rs`, `fills.rs` |
 
-Sync commit: `SYNC_COMMIT`. Move this commit forward only after you have confirmed, by the maintenance steps below, that the verification describes the code at the new commit.
+Sync commit: `30456ad0d8`. Move this commit forward only after you have confirmed, by the maintenance steps below, that the verification describes the code at the new commit.
 
 ## When you change covered code
 
@@ -64,7 +64,7 @@ Sync commit: `SYNC_COMMIT`. Move this commit forward only after you have confirm
 
 ## Known bugs
 
-- The route check carries a narrow-connection (or starved-thermal) finding whose first item's net is not an edited net, though another item of its list is edited (`Narrowed::carries`). Three scenarios in `ax/tests/narrow/formal.rs` fail today: `cargo te narrow::formal -- --ignored`. Remove their `#[ignore]` with the fix.
+- None open. The route check carried a narrow-connection (or starved-thermal) finding whose first item's net is not an edited net, though another item of its list is edited (`Narrowed::carries`); fixed on main in `b03b0ff2a3`, pinned by `ax/tests/narrow/formal.rs`.
 
 ## What this does not cover
 
