@@ -85,12 +85,12 @@ fn claimant_process() {
                 if !lock.valid() && lock.is_locked_by_me() && !lock.held_by_other_process() {
                     take_over(&mut lock);
                 }
-                println!("claimant valid={}", lock.valid());
+                writeln!(std::io::stdout(), "claimant valid={}", lock.valid()).unwrap();
                 held.push(lock);
             }
             Some("release") => {
                 held.clear();
-                println!("claimant released={}", true);
+                writeln!(std::io::stdout(), "claimant released=true").unwrap();
             }
             _ => {}
         }
