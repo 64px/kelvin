@@ -250,3 +250,26 @@ fn a_narrow_connection_finding_that_lists_another_nets_track_survives_an_edit_of
         assert!(steps[0].order.iter().any(|row| row.starts_with("ConnectionWidth")), "{:#?}", steps[0].order);
     }
 }
+
+#[test]
+#[ignore = "release: a zone is refilled for a track of another net that comes within its clearance from outside its outline, where the track's own box does not meet the outline"]
+fn a_zone_is_refilled_for_a_track_of_another_net_that_comes_within_its_clearance_from_outside() {
+    let anchor = "  (segment (start 100 105) (end 110 105) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"cccccccc-0000-4000-8000-0000000000c1\"))\n";
+    let outside = "  (segment (start 96 130) (end 114 130) (width 0.25) (layer \"F.Cu\") (net 2) (uuid \"cccccccc-0000-4000-8000-0000000000c2\"))\n";
+    let path = synthetic("outside-track", &format!("{OUTLINE}{ZONE}{anchor}{outside}"));
+    let steps = agree("track moved beside the outline", &path, &[moves("cccccccc-0000-4000-8000-0000000000c2", "0mm", "-35.225mm")]);
+    assert!(matches!(steps[0].taken, Taken::Updated { refilled: 1, .. }), "{:?}", steps[0].taken);
+}
+
+#[test]
+#[ignore = "release: a copper sliver finding goes with the copper polygon that holds it and stays when another polygon on its layer changes"]
+fn a_copper_sliver_finding_goes_with_its_polygon_and_stays_with_the_others() {
+    let (sliver, other) = ("ceafb5a5-949b-47d2-af13-6d5cb962e056", "53555c8c-8370-4dd2-82cd-fb5fcf7d0670");
+    let base = reference(&Engine::open(&corpus("qa/data/pcbnew", "sliver")).unwrap(), wanted());
+    assert!(base.listed.0.iter().any(|row| row.contains("CopperSliver")), "the corpus board has a sliver finding, or the test proves nothing");
+    for (about, edit, remains) in [("sliver polygon deleted", deletes(sliver), false), ("other polygon moved", moves(other, "0.5mm", "0mm"), true), ("sliver polygon moved", moves(sliver, "0mm", "0.5mm"), true)] {
+        let steps = agree(about, &corpus("qa/data/pcbnew", "sliver"), &[edit]);
+        assert!(matches!(steps[0].taken, Taken::Updated { .. }), "{about}: {:?}", steps[0].taken);
+        assert_eq!(steps[0].order.iter().any(|row| row.starts_with("CopperSliver")), remains, "{about}: {:#?}", steps[0].order);
+    }
+}
