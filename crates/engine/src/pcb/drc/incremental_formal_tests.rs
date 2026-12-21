@@ -550,6 +550,19 @@ fn edge_pad_footprint(n: u32, at: (f64, f64), pad: &str) -> String {
 
 const EDGE_RULES: &str = "(version 1)\n(rule \"edge\" (constraint edge_clearance (min 0.5mm)))\n";
 
+#[test]
+#[ignore = "release: an edge clearance rule of 5 mm, the largest of the board, reaches a clean track 4.4 mm from a slot pad that moves toward it and away"]
+fn near_a_slot_pad_gives_a_clean_track_4_mm_away_an_edge_finding_under_a_wide_edge_rule() {
+    let pad = format!("(pad \"\" np_thru_hole oval (at 0 0) (size 1 3) (drill oval 1 3) (layers \"*.Cu\" \"*.Mask\") (uuid \"{}\"))", item_id(74));
+    let items = format!("{OUTLINE}{}{}", plain_track(71, (140.0, 100.0), (144.0, 100.0), 1), edge_pad_footprint(72, (120.0, 100.0), &pad));
+    let path = synthetic("edge-npth-wide", &items);
+    with_rules(&path, "(version 1)\n(rule \"edge\" (constraint edge_clearance (min 5mm)))\n");
+    let steps = agree("edge npth wide", &path, &[moves(&item_id(72), "15mm", "0mm"), moves(&item_id(72), "-15mm", "0mm"), moves(&item_id(72), "15mm", "0mm")]);
+    all_updated("edge npth wide", &steps);
+    show("edge npth wide", &edge_findings(&steps, 71));
+    assert_eq!(edge_findings(&steps, 71), [1, 0, 1]);
+}
+
 fn edge_findings(steps: &[Step], track: u32) -> Vec<usize> {
     steps.iter().map(|step| coded(&step.order, "EdgeClearance").iter().filter(|numbers| numbers.contains(&track)).count()).collect()
 }
@@ -691,3 +704,27 @@ fn item_local_text_findings_keep_the_order_of_the_geometry_walk_when_a_board_tex
 
 #[path = "incremental_formal_batch3_tests.rs"]
 mod batch3;
+
+fn two_text_footprint(n: u32, at: (f64, f64)) -> String {
+    format!(
+        "  (footprint \"X\" (layer \"F.Cu\") (uuid \"{}\") (at {} {})\n    (property \"Reference\" \"J{n}\" (at 0 -3 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 0.5 0.5) (thickness 0.1))))\n    (fp_text user \"T\" (at 0 3 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 0.5 0.5) (thickness 0.1))))\n  )\n",
+        item_id(n),
+        at.0,
+        at.1,
+        item_id(n + 1),
+        item_id(n + 2)
+    )
+}
+
+#[test]
+#[ignore = "release: the height findings of a footprint's field and of its own text come field first, text second, whichever of the two breaks again while the other is kept"]
+fn item_local_text_findings_of_a_footprint_list_its_field_before_its_text() {
+    let path = synthetic("item-two-texts", &format!("{OUTLINE}{}", two_text_footprint(81, (110.0, 100.0))));
+    with_rules(&path, "(version 1)\n(rule \"t\" (constraint text_height (min 1.0mm)))\n");
+    let height = |n: u32, nm: i64| sets(&item_id(n), "Height", json!(nm));
+    let steps = agree("item two texts", &path, &[height(82, 1_500_000), height(82, 500_000), height(83, 1_500_000), height(83, 500_000)]);
+    let heights: Vec<Vec<Vec<u32>>> = steps.iter().map(|step| coded(&step.order, "TextHeight")).collect();
+    show("item two texts", &heights);
+    let rows = |numbers: &[u32]| numbers.iter().map(|&n| vec![n]).collect::<Vec<_>>();
+    assert_eq!(heights, [rows(&[83]), rows(&[82, 83]), rows(&[82]), rows(&[82, 83])]);
+}

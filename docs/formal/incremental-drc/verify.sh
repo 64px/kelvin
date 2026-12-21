@@ -41,14 +41,14 @@ case "$1" in
   scenarios)
     $build_run "cargo te incremental_formal_tests -- --ignored --test-threads=1; cargo te incremental_tests -- --test-threads=4; cargo te merge::tests -- --test-threads=4" > "$out/scenarios.log" 2>&1
     grep -E "^test result|^failures:" -A3 "$out/scenarios.log" | head -20
-    grep -q "test result: ok. 37 passed" "$out/scenarios.log" || status=1
+    grep -q "test result: ok. 39 passed" "$out/scenarios.log" || status=1
     [ "$(grep -c '^test result: ok' "$out/scenarios.log")" = 3 ] || status=1
     ;;
   narrowing)
     $build_run "cargo te incremental_formal_tests::flashing_ -- --ignored --test-threads=1; cargo te incremental_formal_tests::item_local_ -- --ignored --test-threads=1; cargo te incremental_formal_tests::near_ -- --ignored --test-threads=1; cargo te incremental_formal_tests::batch3 -- --ignored --test-threads=1" > "$out/narrowing.log" 2>&1
     grep -E "^test result|^failures:" -A3 "$out/narrowing.log" | head -20
     [ "$(grep -c '^test result: ok. 6 passed' "$out/narrowing.log")" = 2 ] || status=1
-    [ "$(grep -c '^test result: ok. 5 passed' "$out/narrowing.log")" = 1 ] || status=1
+    [ "$(grep -c '^test result: ok. 7 passed' "$out/narrowing.log")" = 1 ] || status=1
     [ "$(grep -c '^test result: ok. 11 passed' "$out/narrowing.log")" = 1 ] || status=1
     ;;
   sweep)
