@@ -53,7 +53,6 @@ Each message is one JSON object on one line, ended by a line feed. A line that a
 | `token` | first | the token, a string |
 | `run` | first | the run ID that the app gave an agent it started (`KELVIN_AGENT_RUN`); `null` or absent otherwise |
 | `level` | first | `read`, `design`, `project` or `all`; lowers the level the person set and never raises it. A value that is not a string counts as none |
-| `held` | first | `true` when the client reads the `held` lines described under replies; the app sends none to a client that does not say so |
 | `tool` | call | a name from the lists below |
 | `args` | call | the tool's arguments, an object. `args.why` is shown to the person as the activity |
 | `cancel` | cancel | `true` |
@@ -63,8 +62,6 @@ The first line must arrive within 5 s. The app sends nothing back for a good one
 ### Replies and cancel
 
 Each call gets one line back: `{"ok": value}` or `{"error": "message"}`. For most of the named tools `value` is `{"text": "...", "png_base64": [...]}`, where `png_base64` can be absent. Engine queries and commands called by their own name, `apply_batch`, `preview_batch`, `redo`, `vcs` and `project` return the engine's own JSON.
-
-While a call has no design to run on because a dialog is open that the person must answer (for example `Recover unsaved changes` before the project opens), the app holds the call and sends `{"held": "Kelvin is asking 'Recover unsaved changes'; the person must answer it in the app"}` ahead of the reply, and `{"held": null}` when the dialog is gone. The client shows `state: waiting_on_person` for the job in that time. Once the dialog closes, the call is answered as usual.
 
 One call runs at a time on a connection. During a call, any line but a cancel is dropped and answered with `a call is already waiting; cancel it first`, ahead of the first call's reply. `{"cancel": true}` has no reply of its own. A call that waits for review, waits its turn or runs beside the frame is answered with `{"error": "cancelled by the client"}`. A change that was already applied stays. While no call is waiting, a line that is not JSON ends the session.
 

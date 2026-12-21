@@ -20,7 +20,6 @@ use super::{BoardChange, State, View};
 use crate::shell::feedback::Kind;
 
 mod bound;
-mod dialog_wait;
 pub(super) mod benchmark;
 #[cfg(test)]
 mod do_tests;
@@ -283,9 +282,6 @@ impl State {
         }
         self.agents.queued = queued;
         while self.agents.running.is_none() {
-            if self.hold_for_dialog() {
-                break;
-            }
             let Some(event) = self.agents.queued.pop_front() else { break };
             match event {
                 Event::Connected { session, name, run, level } => {
@@ -994,4 +990,4 @@ mod stale_tests;
 #[cfg(test)]
 mod project_tests;
 #[cfg(test)]
-mod dialog_wait_tests;
+mod no_design_tests;
