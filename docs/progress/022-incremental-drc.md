@@ -292,6 +292,14 @@ Every input that a check reads from outside the `Board` and the `Source` (path, 
 - Already in 1bb78da884: a partial refill does not age the fill memo (`Pass::Partial`, `end_partial_pass`), and flashing writes only changed overrides and reuses the `PolyContainmentIndex` memo.
 - 4-zone limit kept. Measured with the limit lifted (`MOST_REFILLED` 1000, seat-eng3): differential 10 % 0 mismatches on all 9 boards (notched_zones 14 of 15 updated); jetson all 20 edits 0 mismatches, but footprint move 7 zones 9.1 s, footprint turn 9 zones 19.2 s, via 15 zones 23.7 s against a median full run of 7.33 s. The spread fixpoint refills the growing set again on each pass; one full refill with a warm memo is faster. Reverted.
 - Flashing on jetson (per incremental call, 79 ms): `set` 9 ms, query lists 26 ms, index lookups on memo hits about 20 ms, reach tests 30 ms. The query lists and reach tests now run in parallel (order kept by rayon's collect): queries 26 -> 3.6 ms, reaches 30 -> 2.3 ms on jetson (seat-eng3, while the milestone suite ran on seat-app5). Engine tests 52 + 1 passed; differential 10 % 0 mismatches on all 9 boards.
+- Milestone at c613d153bd (seat-app5): `cargo check --workspace --all-targets` 0 errors; drc-compare 301 equal, 0 different, 6 no oracle; differential 10 % 0 mismatches on all 9 boards with refill on (seat-eng3), refill off and every track error.
+
+### Commit 6 (narrowing), batches sent to drc-formal, code uncommitted until their scenarios pass
+
+- Batch 1 (`Scope::Items`, radius 0, kept by item, ordered by KiCad's geometry iteration rank; hole_size ranks pads before vias): track_width, via_diameter, hole_size, annular_width, track_segment_length, text_dims, text_mirroring, disallow. disallow checks only changed items through `examine_local_items` (core/checks does not set it).
+- Batch 2A: edge_clearance (`Scope::Edge`): a finding is kept when its item (the last of [edge source, item]) is outside the near region on the new board; radius stays the reach (NPTH edge sources, castellated holes).
+- Batch 2B: copper_clearance no longer re-examines everything within reach of each old finding's position; it re-examines the dirty region inflated by reach plus the bboxes of the track and pad items of old non-pair findings (a kept finding is not exact: R-tree visit order decides the first collision and the order inside a unit). All non-pair copper findings are still replaced.
+- Status: differential 10 % 0 mismatches on all 9 boards for batch 1 + 2A and for + 2B (seat-eng3).
 
 ### drc-formal's conditions, recorded for the steps that need them
 
