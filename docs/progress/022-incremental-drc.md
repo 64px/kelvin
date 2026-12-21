@@ -174,7 +174,9 @@ Plans: `~/kelvin-build/022/incremental-drc/speed-plan.md` and `memory-plan.md`. 
 ### Memory step 1 (M4 + M5 + M7a)
 
 - M4: a narrow-spot entry keys on a blake3 digest of its copper inputs (pads, tracks, fill points, max error, widths, epsilon) in place of a copy of the inputs. M5: text shapes clear after each check. M7a: held_bytes counts the `ZoneLayer` indexes. The narrow-spot test finds the spots again for each changed input (break-checked: a digest without the track fails it).
-- Numbers: pending PC run.
+- Numbers (b0f0d5ba56, debug, seat-app5): `cargo check --workspace --all-targets` 0; engine tests of drc, checks, zone_fill and connectivity 112 passed; break-check of the narrow-spot test fails as it should; differential 10 %: 152 edits on 9 boards, 0 mismatches; drc-compare 301 equal, 0 different, 6 no oracle.
+- held_bytes per part: jetson 26.8 MB (fills 4.57, findings 0.06, checked triangulations 21.73 with their `ZoneLayer` indexes, narrow spots 0.46, texts 0, segments 0); video 5.74 MB (0.95 / 0.06 / 4.73 / 0); pic_programmer 0.54 MB (0.08 / 0.02 / 0.43 / 0). The rise from 24.1 MB is the `ZoneLayer` indexes (about 6.9 MB on jetson), held before and counted now (M7a).
+- Back-to-back on jetson, 20 edits: 14 updated, median 4.38 s against 7.89 s full on the same edits (0.56).
 
 ### Memory step 2 (M1): zone queries on the shared `ZoneLayer` index
 
