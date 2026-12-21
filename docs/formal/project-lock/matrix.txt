@@ -1,0 +1,17 @@
+# case | overrides of ProjectLock.cfg (key=value, TLA+ syntax)
+cur-stale        | Initial="stale" Protocol="current"
+cur-stale-win    | Initial="stale" Protocol="current" Mandatory=TRUE
+cur-none         | Initial="none" Protocol="current"
+cur-live         | Initial="live" Protocol="current"
+cur-stale-rel    | Initial="stale" Protocol="current" CanRelease=TRUE
+fix-stale        | Initial="stale" Protocol="fixed"
+fix-none         | Initial="none" Protocol="fixed"
+fix-live         | Initial="live" Protocol="fixed"
+fix-stale-rel    | Initial="stale" Protocol="fixed" CanRelease=TRUE MaxCrashes=1
+fix-none-rel     | Initial="none" Protocol="fixed" CanRelease=TRUE MaxCrashes=1
+fix-live-rel     | Initial="live" Protocol="fixed" CanRelease=TRUE MaxCrashes=1
+fix-stale-3      | Procs={p1,p2,p3} MaxGen=6 Initial="stale" Protocol="fixed" CanRelease=TRUE MaxCrashes=1
+brk-swallow      | Initial="stale" Protocol="fixed" Break="swallow"
+brk-swallow-none | Initial="none" Protocol="fixed" Break="swallow"
+brk-noverify     | Initial="stale" Protocol="fixed" CanRelease=TRUE Break="noverify"
+brk-noexcl       | Initial="stale" Protocol="fixed" Break="noexcl"
