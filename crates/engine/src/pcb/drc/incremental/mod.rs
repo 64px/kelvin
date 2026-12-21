@@ -373,7 +373,8 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     let reach = reach(&checker, &expr);
     let exclusions = effective_exclusions(&expr);
     let options = RunOptions { units: wanted.units, report_all_track_errors: wanted.report_all_track_errors, test_footprints: false };
-    let plan = narrowing.map(|(edit, base)| Plan::of(edit, base, &renetted, reach, &drc.board));
+    let net_reach = 2 * checker.query_distinct_constraints(DrcConstraintType::ConnectionWidth).last().copied().unwrap_or(0);
+    let plan = narrowing.map(|(edit, base)| Plan::of(edit, base, &renetted, (reach, net_reach), &expr));
     if let Some(plan) = &plan {
         plan.apply(&mut checker);
     }

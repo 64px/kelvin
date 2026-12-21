@@ -290,3 +290,60 @@ fn a_change_on_disk_to_an_input_outside_the_board_forces_a_full_check_equal_to_t
         assert_eq!(got.listed, reference(&engine, wanted).listed, "{input}");
     }
 }
+
+fn update_after(path: &std::path::Path, edit: Value, wanted: Wanted) -> (Taken, Run, Run) {
+    let mut engine = Engine::open(path).unwrap();
+    let (_, base, _) = incremental(&engine, wanted, None);
+    apply(&mut engine, edit).unwrap();
+    let (got, _, taken) = incremental(&engine, wanted, Some(&base));
+    (taken, got, reference(&engine, wanted))
+}
+
+fn connection_width_rows(run: &Run) -> Vec<&String> {
+    run.listed.0.iter().filter(|row| row.contains("ConnectionWidth")).collect()
+}
+
+#[test]
+fn a_narrow_connection_finding_that_lists_another_nets_track_survives_an_edit_of_that_net() {
+    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true };
+    let far = "5fd40a5e-8558-46fc-9321-fcda035db40b";
+    let edits = [
+        ("deleted", json!({ "command": "item.delete", "args": { "ids": [format!("id:{far}")] } })),
+        ("moved", json!({ "command": "item.move", "args": { "ids": [format!("id:{far}")], "dx": "0.05mm", "dy": "0mm" } })),
+        ("widened", json!({ "command": "item.set", "args": { "id": format!("id:{far}"), "property": "Width", "value": 900_000 } })),
+    ];
+    for (about, edit) in edits {
+        let path = corpus("qa/data/pcbnew", "connection_width_rules");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let neck = "  (segment (start 112.5474 77.5716) (end 106.1212 77.5716) (width 0.25) (layer \"F.Cu\") (net 1)";
+        let beside = "  (segment (start 112.5474 77.8316) (end 106.1212 77.8316) (width 0.25) (layer \"F.Cu\") (net 2) (tstamp ffffffff-0000-4000-8000-000000000199))\n";
+        let at = text.find(neck).expect("the corpus board has the neck track");
+        let end = at + text[at..].find('\n').unwrap() + 1;
+        std::fs::write(&path, format!("{}{beside}{}", &text[..end], &text[end..])).unwrap();
+        let (taken, got, full) = update_after(&path, edit, wanted);
+        assert!(matches!(taken, Taken::Updated { .. }), "{about}: {taken:?}");
+        assert!(!connection_width_rows(&full).is_empty(), "{about}: the full check finds the neck");
+        assert_eq!(got.listed, full.listed, "{about}");
+    }
+}
+
+#[test]
+fn a_track_of_another_net_moved_beside_a_neck_brings_the_rule_that_finds_it() {
+    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: false };
+    let dir = crate::test_ref::scratch("incremental-neck-first-item");
+    let path = dir.join("neck.kicad_pcb");
+    let segment = |start: &str, end: &str, width: &str, net: u32, uuid: &str| format!("  (segment (start {start}) (end {end}) (width {width}) (layer \"F.Cu\") (net {net}) (uuid \"{uuid}\"))\n");
+    let items = [
+        segment("130 110", "132 110", "0.2", 2, "dddddddd-0000-4000-8000-0000000000b1"),
+        segment("100 100", "110 100", "1", 1, "dddddddd-0000-4000-8000-0000000000a1"),
+        segment("110 100", "112 100", "0.15", 1, "dddddddd-0000-4000-8000-0000000000a2"),
+        segment("112 100", "122 100", "1", 1, "dddddddd-0000-4000-8000-0000000000a3"),
+    ];
+    std::fs::write(&path, format!("(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\")\n  (general (thickness 1.6))\n  (paper \"A4\")\n  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n  (setup (pad_to_mask_clearance 0))\n  (net 0 \"\")\n  (net 1 \"A\")\n  (net 2 \"B\")\n{})\n", items.concat())).unwrap();
+    std::fs::write(path.with_extension("kicad_dru"), "(version 1)\n(rule b_first (constraint connection_width (min 0.2mm)) (condition \"A.NetName == 'B'\"))\n").unwrap();
+    let edit = json!({ "command": "item.move", "args": { "ids": ["id:dddddddd-0000-4000-8000-0000000000b1"], "dx": "-20mm", "dy": "-9.75mm" } });
+    let (taken, got, full) = update_after(&path, edit, wanted);
+    assert!(matches!(taken, Taken::Updated { .. }), "{taken:?}");
+    assert!(!connection_width_rows(&full).is_empty(), "the full check finds the neck once a net B track comes first");
+    assert_eq!(got.listed, full.listed);
+}

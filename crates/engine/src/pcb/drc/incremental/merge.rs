@@ -6,6 +6,8 @@ use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
 
 use super::super::super::board::Board;
+use super::super::super::expr::ExprBoard;
+use super::super::super::expr::item::all_items;
 use super::super::super::component_class::ComponentClassSettings;
 use super::super::super::design_settings::BoardDesignSettings;
 use super::super::super::layer::{Lset, PcbLayerId};
@@ -90,21 +92,37 @@ fn zone_order(board: &Board) -> HashMap<Kiid, usize> {
     board_zones.chain(footprint_zones).enumerate().map(|(rank, uuid)| (uuid, rank)).collect()
 }
 
+fn nets_near(expr: &ExprBoard, dirty: &[Box2I], reach: i32) -> HashSet<i32> {
+    if reach <= 0 {
+        return HashSet::new();
+    }
+    let near: Vec<Box2I> = dirty.iter().map(|bbox| bbox.inflated_by(reach)).collect();
+    all_items(expr.board).into_iter().filter_map(|item| item.net(expr.board).filter(|_| near.iter().any(|bbox| bbox.intersects(&expr.bounding_box(item))))).collect()
+}
+
 fn copper_layers(edit: &Changes) -> Lset {
     edit.copper.iter().fold(Lset::default(), |layers, (_, more)| layers.or(*more))
 }
 
 impl Plan {
-    pub(super) fn of(edit: &Changes, base: &Checked, renetted: &[Renet], reach: i32, board: &Board) -> Plan {
+    pub(super) fn of(edit: &Changes, base: &Checked, renetted: &[Renet], (reach, net_reach): (i32, i32), expr: &ExprBoard) -> Plan {
         let reach = reach.max(base.reach);
-        let (changed, boxes, nets) = touched(edit, base.renetted.iter().chain(renetted));
+        let (changed, boxes, mut nets) = touched(edit, base.renetted.iter().chain(renetted));
         let dirty = dirty_region(&boxes);
-        let zone_order = zone_order(board);
+        nets.extend(nets_near(expr, &dirty, net_reach));
+        let zone_order = zone_order(expr.board);
         let pair = |violation: &Violation| violation.items.len() == 2 && violation.items.iter().all(|uuid| zone_order.contains_key(uuid));
         let near_found: Vec<&Violation> = base.noted.iter().map(|noted| &noted.violation).filter(|violation| scope(violation.provider) == Scope::Near && !pair(violation)).collect();
         let near_items: HashSet<Kiid> = near_found.iter().flat_map(|violation| violation.items.iter().copied()).collect();
         let near = near_region(&dirty, &near_found, reach);
         let mut plan = Plan { changed, dirty, near_items, near, nets, layers: copper_layers(edit), zones: edit.zones.clone(), zone_order, nets_whole: false };
+        loop {
+            let more: HashSet<i32> = base.noted.iter().filter(|noted| scope(noted.violation.provider) == Scope::Nets && plan.replaces(noted)).flat_map(|noted| noted.nets.iter().copied()).filter(|net| !plan.nets.contains(net)).collect();
+            if more.is_empty() {
+                break;
+            }
+            plan.nets.extend(more);
+        }
         plan.nets_whole = base.noted.iter().any(|noted| scope(noted.violation.provider) == Scope::Nets && !plan.replaces(noted));
         plan
     }
@@ -156,6 +174,17 @@ impl Plan {
         }
     }
 
+    fn examines(&self, noted: &Noted) -> bool {
+        let violation = &noted.violation;
+        match scope(violation.provider) {
+            Scope::Whole => true,
+            Scope::Nets => self.nets_whole || noted.nets.iter().all(|net| self.nets.contains(net)),
+            Scope::Near if self.zone_pair(violation).is_some() => self.pair_examined(violation),
+            Scope::Near => self.near.iter().any(|bbox| bbox.contains(violation.position)),
+            Scope::Layers => layer_of(violation).is_none_or(|layer| self.layers.contains(PcbLayerId(layer))),
+        }
+    }
+
     fn takes(&self, noted: &Noted) -> bool {
         let violation = &noted.violation;
         match scope(violation.provider) {
@@ -166,6 +195,7 @@ impl Plan {
     }
 
     pub(super) fn merge(&self, old: &[Noted], fresh: Vec<Noted>) -> Option<Vec<Noted>> {
+        assert!(old.iter().filter(|noted| self.replaces(noted)).all(|noted| self.examines(noted)), "an update replaces only findings that its narrowed run examines again");
         let mut merged: Vec<Noted> = old.iter().filter(|noted| !self.replaces(noted)).map(Noted::clone).collect();
         let taken: Vec<Noted> = fresh.into_iter().filter(|noted| self.takes(noted)).collect();
         let unordered = |found: &[Noted]| found.iter().filter(|noted| self.order(&noted.violation).is_none()).map(|noted| noted.violation.provider).collect::<HashSet<u8>>();
