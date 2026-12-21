@@ -232,3 +232,21 @@ fn a_track_that_takes_a_net_from_a_touching_track_is_examined_against_its_far_ne
     assert!(matches!(steps[0].taken, Taken::Updated { .. }), "{:?}", steps[0].taken);
     assert!(steps[0].order.iter().any(|row| row.starts_with("Clearance")), "{:#?}", steps[0].order);
 }
+
+#[test]
+#[ignore = "release: a narrow-connection finding of net A lists a net B track beside the neck, so an edit of any net B track replaces it, and only net B is examined again"]
+fn a_narrow_connection_finding_that_lists_another_nets_track_survives_an_edit_of_that_net() {
+    let far = "5fd40a5e-8558-46fc-9321-fcda035db40b";
+    for (about, edit) in [("far net B track deleted", deletes(far)), ("far net B track moved", moves(far, "0.05mm", "0mm")), ("far net B track widened", sets(far, "Width", json!(900_000)))] {
+        let path = corpus("qa/data/pcbnew", "connection_width_rules");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let neck = "  (segment (start 112.5474 77.5716) (end 106.1212 77.5716) (width 0.25) (layer \"F.Cu\") (net 1)";
+        let beside = "  (segment (start 112.5474 77.8316) (end 106.1212 77.8316) (width 0.25) (layer \"F.Cu\") (net 2) (tstamp ffffffff-0000-4000-8000-000000000199))\n";
+        let at = text.find(neck).expect("the corpus board has the neck track");
+        let end = at + text[at..].find('\n').unwrap() + 1;
+        std::fs::write(&path, format!("{}{beside}{}", &text[..end], &text[end..])).unwrap();
+        let steps = agree(about, &path, &[edit]);
+        assert!(matches!(steps[0].taken, Taken::Updated { .. }), "{:?}", steps[0].taken);
+        assert!(steps[0].order.iter().any(|row| row.starts_with("ConnectionWidth")), "{:#?}", steps[0].order);
+    }
+}

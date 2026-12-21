@@ -157,9 +157,11 @@ RawFill(z, items, zones, Fhigh) ==
         byZone(c) == \E z2 \in ZoneIds : z2 > z /\ zones[z2].net # zn.net /\ \E c2 \in Fhigh[z2] : Dist(c, c2) < FillClr
     IN {c \in span : ~byItem(c) /\ ~byZone(c)}
 
-FillZone(z, items, zones, F) ==
+FillZoneWith(anchoring, z, items, zones, F) ==
     LET raw == RawFill(z, items, zones, F)
-    IN IF ZoneAlways(z) /\ Break # "anchor" THEN AnchoredCells(items, zones, z, raw) ELSE raw
+    IN IF ZoneAlways(z) /\ anchoring THEN AnchoredCells(items, zones, z, raw) ELSE raw
+
+FillZone(z, items, zones, F) == FillZoneWith(TRUE, z, items, zones, F)
 
 \* DrcInput::refill_zones: every zone, higher priority first.
 FillAll(items, zones) ==
@@ -285,8 +287,8 @@ Changes(old, new) ==
 (* MOST_REFILLED zones is a fallback to the full run.                      *)
 (***************************************************************************)
 FillSubset(items, zones, carried, wanted) ==
-    LET F2 == IF 2 \in wanted THEN FillZone(2, items, zones, carried) ELSE carried[2]
-        F1 == IF 1 \in wanted THEN FillZone(1, items, zones, [z \in ZoneIds |-> IF z = 2 THEN F2 ELSE {}]) ELSE carried[1]
+    LET F2 == IF 2 \in wanted THEN FillZoneWith(Break # "anchor", 2, items, zones, carried) ELSE carried[2]
+        F1 == IF 1 \in wanted THEN FillZoneWith(Break # "anchor", 1, items, zones, [z \in ZoneIds |-> IF z = 2 THEN F2 ELSE {}]) ELSE carried[1]
     IN [z \in ZoneIds |-> IF z = 2 THEN F2 ELSE F1]
 
 RECURSIVE RefillLoop(_, _, _, _, _, _)

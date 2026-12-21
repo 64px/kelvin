@@ -55,13 +55,14 @@ fn record(tally: &mut Tally, about: &str, label: &str, taken: Taken, got: &Run, 
 }
 
 fn single(engine: &mut Engine, wanted: Wanted, base: &Checked, about: &str, label: &str, call: Value, tally: &mut Tally) {
+    let edit = call.to_string();
     if let Err(error) = apply(engine, call) {
         eprintln!("{about} {label} refused: {error}");
         return;
     }
     let (got, _, taken) = incremental(engine, wanted, Some(base));
     let full = reference(engine, wanted);
-    record(tally, about, label, taken, &got, &full);
+    record(tally, about, &format!("{label} {edit}"), taken, &got, &full);
     engine.undo().expect("the edit is in the history");
 }
 
