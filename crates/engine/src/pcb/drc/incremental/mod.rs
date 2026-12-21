@@ -36,7 +36,7 @@ use super::report::{ReportContext, Violation, effective_exclusions, resolve_excl
 use super::run::run_tests;
 
 pub use diff::same_frame;
-use diff::{Changes, changes, duplicated_uuids};
+use diff::{Changes, changes, duplicated_uuids, duplicates_any};
 use merge::Plan;
 
 const EXACT_REACH: i32 = 1_000_000;
@@ -214,12 +214,7 @@ fn full<T>(source: &Source, live: Arc<Board>, wanted: Wanted, (key, outside): (K
     Ok(Outcome { result, checked, taken: Taken::Full(fallback), filled })
 }
 
-struct Decided {
-    live_duplicated: HashSet<Kiid>,
-    duplicated: HashSet<Kiid>,
-}
-
-fn decide(source: &Source, live: &Board, wanted: Wanted, base: &Checked) -> Result<Decided, Fallback> {
+fn decide(source: &Source, live: &Board, wanted: Wanted, base: &Checked) -> Result<(), Fallback> {
     let _deciding = phase("incremental: decide");
     if !merge::rules_are_local(source) {
         return Err(Fallback::RulesReadPlaces);
@@ -230,9 +225,10 @@ fn decide(source: &Source, live: &Board, wanted: Wanted, base: &Checked) -> Resu
     if merge::capped_narrowed(base) {
         return Err(Fallback::CappedBefore);
     }
-    let live_duplicated = duplicated_uuids(live);
-    let duplicated: HashSet<Kiid> = live_duplicated.union(&base.duplicated).copied().collect();
-    let Some(edit) = changes(&base.live, live, &HashSet::new(), &duplicated) else { return Err(Fallback::BoardWide) };
+    let Some(edit) = changes(&base.live, live, &HashSet::new(), &base.duplicated) else { return Err(Fallback::BoardWide) };
+    if duplicates_any(live, &edit.items) {
+        return Err(Fallback::BoardWide);
+    }
     let ((largest, barcode), (was_largest, was_barcode)) = (reach_inputs(live), reach_inputs(&base.live));
     if largest > was_largest || barcode && !was_barcode {
         return Err(Fallback::ReachGrows);
@@ -243,7 +239,7 @@ fn decide(source: &Source, live: &Board, wanted: Wanted, base: &Checked) -> Resu
     if wanted.refill && fills::zones_to_refill(live, &edit, base.reach).len() > fills::MOST_REFILLED {
         return Err(Fallback::ManyZones);
     }
-    Ok(Decided { live_duplicated, duplicated })
+    Ok(())
 }
 
 fn reach_inputs(board: &Board) -> (i32, bool) {
@@ -256,10 +252,9 @@ fn reach_inputs(board: &Board) -> (i32, bool) {
 }
 
 fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Checked, progress: Option<&ProgressReporter>, use_run: &mut Option<UseRun<'a, T>>) -> Result<Result<Outcome<T>, Fallback>, Refused> {
-    let Decided { live_duplicated, duplicated } = match decide(source, live, wanted, base) {
-        Ok(decided) => decided,
-        Err(fallback) => return Ok(Err(fallback)),
-    };
+    if let Err(fallback) = decide(source, live, wanted, base) {
+        return Ok(Err(fallback));
+    }
     let preparing = phase("incremental: clone and prepare");
     let mut board = Board::clone(live);
     board.zone_triangulations = base.live_triangulations.clone();
@@ -282,7 +277,7 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
         set_conditional_flashing_for_fills(&mut board, source.path, source.project);
         drop(flashing);
         let diffing = phase("incremental: refill diff");
-        let Some(edit) = changes(&base.checked, &board, &same_zones, &duplicated) else { return Ok(Err(Fallback::BoardWide)) };
+        let Some(edit) = changes(&base.checked, &board, &same_zones, &base.duplicated) else { return Ok(Err(Fallback::BoardWide)) };
         drop(diffing);
         let refilled_zones = fills::refill(&mut board, &base.checked, source, &edit, base.reach, progress);
         if progress.is_some_and(ProgressReporter::is_cancelled) {
@@ -293,7 +288,7 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
         same_zones.retain(|uuid| !zones.contains(uuid));
     }
     let diffing = phase("incremental: checked diff");
-    let Some(checked_edit) = changes(&base.checked, &board, &same_zones, &duplicated) else { return Ok(Err(Fallback::BoardWide)) };
+    let Some(checked_edit) = changes(&base.checked, &board, &same_zones, &base.duplicated) else { return Ok(Err(Fallback::BoardWide)) };
     drop(diffing);
     let mut checked = board.clone();
     let ran = run_checks(source, board, wanted, base.board_uuid, Some((&checked_edit, base)), &base.caches, progress, use_run)?;
@@ -302,7 +297,7 @@ fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Chec
         return Ok(Err(Fallback::ReachGrows));
     }
     checked.zone_triangulations = ran.triangulations;
-    let checked = Checked { key: base.key.clone(), live: live.clone(), checked: Arc::new(checked), noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid: base.board_uuid, caches: base.caches.clone(), live_triangulations, duplicated: live_duplicated, outside: base.outside };
+    let checked = Checked { key: base.key.clone(), live: live.clone(), checked: Arc::new(checked), noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid: base.board_uuid, caches: base.caches.clone(), live_triangulations, duplicated: base.duplicated.clone(), outside: base.outside };
     Ok(Ok(Outcome { result, checked: Some(checked), taken: Taken::Updated { refilled, examined: ran.examined }, filled: None }))
 }
 

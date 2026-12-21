@@ -159,9 +159,7 @@ pub(super) fn changes(old: &Board, new: &Board, same_zones: &HashSet<Kiid>, dupl
     changes.items.is_disjoint(duplicated).then_some(changes)
 }
 
-pub(super) fn duplicated_uuids(board: &Board) -> HashSet<Kiid> {
-    let mut all: Vec<u128> = Vec::new();
-    let mut push = |id: Kiid| all.push(u128::from_be_bytes(id.0));
+fn each_board_id(board: &Board, mut push: impl FnMut(Kiid)) {
     for footprint in board.footprints.iter() {
         push(footprint.uuid);
         each_child_id(BoardRef::Footprint(footprint), &mut push);
@@ -172,8 +170,20 @@ pub(super) fn duplicated_uuids(board: &Board) -> HashSet<Kiid> {
         push(drawing.uuid());
         each_child_id(BoardRef::Drawing(drawing), &mut push);
     }
+}
+
+pub(super) fn duplicated_uuids(board: &Board) -> HashSet<Kiid> {
+    let mut all: Vec<u128> = Vec::new();
+    each_board_id(board, |id| all.push(u128::from_be_bytes(id.0)));
     all.sort_unstable();
     all.windows(2).filter(|pair| pair[0] == pair[1]).map(|pair| Kiid(pair[0].to_be_bytes())).collect()
+}
+
+pub(super) fn duplicates_any(board: &Board, ids: &HashSet<Kiid>) -> bool {
+    let mut seen = HashSet::with_capacity(ids.len());
+    let mut twice = false;
+    each_board_id(board, |id| twice |= ids.contains(&id) && !seen.insert(id));
+    twice
 }
 
 pub fn same_frame(a: &Board, b: &Board) -> bool {
@@ -229,4 +239,69 @@ pub fn same_frame(a: &Board, b: &Board) -> bool {
         && *markers == b.markers
         && *legacy == b.legacy
         && *file_name == b.file_name
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ax::tests::narrow::Dice;
+
+    fn give_id(board: &mut Board, dice: &mut Dice, id: Kiid) {
+        match dice.below(3) {
+            0 if !board.tracks.is_empty() => {
+                let index = dice.below(board.tracks.len());
+                match &mut board.tracks[index] {
+                    BoardTrack::Track(track) => track.uuid = id,
+                    BoardTrack::Via(via) => via.uuid = id,
+                }
+            }
+            1 if !board.zones.is_empty() => {
+                let index = dice.below(board.zones.len());
+                board.zones[index].uuid = id;
+            }
+            _ => {
+                let index = dice.below(board.footprints.len());
+                let footprint = &mut board.footprints[index];
+                let pad = dice.below(footprint.pads.len());
+                if let Some(pad) = footprint.pads.get_mut(pad) {
+                    pad.uuid = id;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_duplicate_check_on_changed_ids_decides_as_the_whole_board_check_and_keeps_the_duplicate_set() {
+        let path = crate::test_ref::reference("kicad/demos/pic_programmer").join("pic_programmer.kicad_pcb");
+        let board = crate::pcb::parse_board(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let mut ids = Vec::new();
+        each_board_id(&board, |id| ids.push(id));
+        let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+        let (mut passed, mut caught) = (0, 0);
+        for _ in 0..400 {
+            let mut base = board.clone();
+            for _ in 0..dice.below(3) {
+                let id = ids[dice.below(ids.len())];
+                give_id(&mut base, &mut dice, id);
+            }
+            let mut live = base.clone();
+            for _ in 0..1 + dice.below(2) {
+                let id = if dice.below(2) == 0 { ids[dice.below(ids.len())] } else { Kiid((u128::from(dice.below(usize::MAX) as u64) << 64 | 1).to_be_bytes()) };
+                give_id(&mut live, &mut dice, id);
+            }
+            let (was, now) = (duplicated_uuids(&base), duplicated_uuids(&live));
+            let whole: HashSet<Kiid> = was.union(&now).copied().collect();
+            let before = changes(&base, &live, &HashSet::new(), &whole).is_some();
+            let edit = changes(&base, &live, &HashSet::new(), &was);
+            let after = edit.as_ref().is_some_and(|edit| !duplicates_any(&live, &edit.items));
+            assert_eq!(before, after);
+            if after {
+                assert_eq!(now, was);
+                passed += 1;
+            } else if edit.is_some() {
+                caught += 1;
+            }
+        }
+        assert!(passed > 40 && caught > 40, "passed {passed}, caught only by the changed-id count {caught}");
+    }
 }
