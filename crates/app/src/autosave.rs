@@ -46,6 +46,9 @@ const SETTINGS_LIFE: f64 = 30.0;
 #[cfg(test)]
 pub(crate) static SETTINGS_READ_ON: std::sync::Mutex<Vec<std::thread::ThreadId>> = std::sync::Mutex::new(Vec::new());
 
+#[cfg(test)]
+pub(crate) static STOP_BEFORE_THE_UNSAVED_DRAFT: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
 impl Loaded {
     fn read() -> Loaded {
         #[cfg(test)]
@@ -533,6 +536,10 @@ impl State {
                 tags[0].0 = title;
             }
             let committed = commit_save(&dir, config.clone(), history_files, not_written, baseline, &tags);
+            #[cfg(test)]
+            if STOP_BEFORE_THE_UNSAVED_DRAFT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&dir) {
+                return committed;
+            }
             if let Some(unsaved) = unsaved {
                 write(unsaved, &config, None, &files_at_open);
             }
