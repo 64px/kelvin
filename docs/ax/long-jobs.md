@@ -28,7 +28,7 @@ design: busy until it ends; nothing else can be read or changed meanwhile
 next: do {job: "j3", wait: 120} waits; do {job: "j3", stop: true} stops it and keeps what is checked
 ```
 
-An attached session whose call waits behind a dialog that the person must answer shows `state: waiting_on_person` and a line `asked:` that names the dialog, for example `asked: Kelvin is asking 'Recover unsaved changes'; the person must answer it in the app`. The call is not refused: it runs when the person has answered. Any other wait stays `state: running`.
+An attached session whose call waits behind a dialog that the person must answer shows `state: waiting_on_person` and a line `asked:` that names the dialog, for example `asked: Kelvin is asking 'Recover unsaved changes'; the person must answer it in the app`. The call is not refused while the dialog is open; once the person has answered it, the call is answered as any call is. Any other wait stays `state: running`.
 
 The server holds one design on one thread, so until the job ends every other tool call answers `the design is busy with job j3`. `ping`, `tools/list` and notifications are answered as usual.
 

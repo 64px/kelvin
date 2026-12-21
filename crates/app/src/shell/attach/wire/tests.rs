@@ -274,6 +274,13 @@ fn a_held_call_gets_a_held_line_and_a_clear_line_ahead_of_its_reply_when_the_cli
     assert_eq!(read_json(&mut reader), json!({ "held": null }));
     reply.send(Ok(json!({ "n": 1 }))).unwrap();
     assert_eq!(read_json(&mut reader), json!({ "ok": { "n": 1 } }));
+    writeln!(client, "{}", json!({ "tool": "summary", "args": {} })).unwrap();
+    let Ok(Event::Call { reply, .. }) = app.events.recv_timeout(WAIT) else { panic!("expected a second call") };
+    app.token.hold(session, "Kelvin is asking 'Q'".into());
+    assert_eq!(read_json(&mut reader), json!({ "held": "Kelvin is asking 'Q'" }));
+    reply.send(Ok(json!({ "n": 2 }))).unwrap();
+    assert_eq!(read_json(&mut reader), json!({ "ok": { "n": 2 } }));
+    assert_eq!(app.token.held_for(session), None, "an answered call leaves no note behind");
 }
 
 #[test]

@@ -60,24 +60,40 @@ fn a_call_made_while_the_recovery_dialog_is_open_is_held_and_names_the_dialog() 
     std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
 
+fn answer_every_dialog(s: &mut State) {
+    for _ in 0..4 {
+        if s.confirm.is_open() {
+            confirm::answer(s, Reply::No);
+        }
+    }
+    assert!(!s.confirm.is_open());
+}
+
 #[test]
-fn a_held_call_runs_on_the_opened_project_when_the_person_answers() {
-    let (project, directory) = stale_autosave("recovery-answered");
+fn a_held_call_gets_its_usual_answer_and_no_note_once_the_person_has_answered() {
+    let (project, directory) = stale_autosave("recovery-released");
+    let mut s = State::blank();
+    let listening = attached(&mut s);
+    s.check_autosave(&directory, |_, _| {});
+    let answer = call(&mut s, "summary");
+    assert!(answer.try_recv().is_err());
+    answer_every_dialog(&mut s);
+    s.agent_events();
+    assert_eq!(answer.try_recv().expect("the held call is answered"), Err("the app has no project open".to_owned()));
+    assert_eq!(listening.token.held_for(1), None);
+    std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn a_call_made_after_the_dialog_closed_runs() {
+    let (project, directory) = stale_autosave("recovery-after");
     let mut s = State::blank();
     let listening = attached(&mut s);
     let opened = project.clone();
     s.check_autosave(&directory, move |s, _| s.install(open::open(&opened, s.look(), None).unwrap()));
+    answer_every_dialog(&mut s);
     let answer = call(&mut s, "summary");
-    assert!(answer.try_recv().is_err());
-    for _ in 0..4 {
-        if s.confirm.is_open() {
-            confirm::answer(&mut s, Reply::No);
-            s.agent_events();
-        }
-    }
-    assert!(!s.confirm.is_open() && s.engine.is_some());
-    let text = answer.try_recv().expect("the held call is answered").unwrap()["text"].as_str().unwrap().to_owned();
-    assert!(text.contains("parts: 63"), "{text}");
+    assert!(answer.try_recv().expect("answered at once").unwrap()["text"].as_str().unwrap().contains("parts: 63"));
     assert_eq!(listening.token.held_for(1), None);
     std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
