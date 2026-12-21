@@ -23,6 +23,10 @@ pub(super) fn synthetic(name: &str, items: &str) -> PathBuf {
     path
 }
 
+fn with_rules(path: &PathBuf, rules: &str) {
+    std::fs::write(path.with_extension("kicad_dru"), rules).unwrap();
+}
+
 pub(super) fn moves(uuid: &str, dx: &str, dy: &str) -> Value {
     json!({ "command": "item.move", "args": { "ids": [format!("id:{uuid}")], "dx": dx, "dy": dy } })
 }
@@ -115,4 +119,49 @@ fn the_second_track_on_a_big_free_pad_is_flagged_in_either_order_after_the_first
         let steps = agree(&format!("free pad, first {first}"), &path, &edits);
         eprintln!("free pad {first}: {:?}", steps.iter().map(|step| (step.taken, step.markers)).collect::<Vec<_>>());
     }
+}
+
+const WIDE_RULE: &str = "(version 1)\n(rule \"wide\" (constraint clearance (min 3mm)))\n";
+
+fn two_tracks() -> String {
+    let track = |n: u32, y: f64, net: u32| format!("  (segment (start 100 {y}) (end 130 {y}) (width 0.25) (layer \"F.Cu\") (net {net}) (uuid \"ffffffff-0000-4000-8000-00000000000{n}\"))\n");
+    format!("{OUTLINE}{}{}", track(1, 100.0, 1), track(2, 125.0, 2))
+}
+
+#[test]
+#[ignore = "release: the radius of the near scope is tight, a rule of 3 mm is the largest clearance, the probe track goes to 3 mm plus and minus 1 nm"]
+fn a_track_at_the_largest_clearance_gives_a_finding_only_below_it_and_the_update_sees_it() {
+    let path = synthetic("wide-clearance", &two_tracks());
+    with_rules(&path, WIDE_RULE);
+    let probe = "ffffffff-0000-4000-8000-000000000002";
+    let width = 250_000;
+    let mut at = 25_000_000 - 0;
+    let mut edits = Vec::new();
+    let mut expected = Vec::new();
+    for gap in [3_000_001, 3_000_000, 2_999_999, 3_000_001, 2_999_998, 2_999_999, 3_000_000, 2_000_000] {
+        let target = 100_000_000 + width + gap;
+        let now = 125_000_000;
+        let delta = target - if edits.is_empty() { now } else { at };
+        at = target;
+        edits.push(moves(probe, "0mm", &format!("{}mm", f64::from(delta) / 1e6)));
+        expected.push(usize::from(gap < 3_000_000));
+    }
+    let steps = agree("probe at the 3 mm clearance", &path, &edits);
+    let seen: Vec<usize> = steps.iter().map(|step| step.markers).collect();
+    assert_eq!(seen, expected, "one clearance finding exactly when the gap is below 3 mm: {:?}", steps.iter().map(|step| step.taken).collect::<Vec<_>>());
+}
+
+#[test]
+#[ignore = "release: two unnetted tracks take the net of a pad 80 mm away; when the pad goes they lose it, and a track of that net beside their far end starts to clear them"]
+fn tracks_that_lose_their_net_with_a_far_pad_start_to_violate_a_neighbour_of_that_net() {
+    let chain = [
+        "  (segment (start 100 100) (end 140 100) (width 0.25) (layer \"F.Cu\") (net 0) (uuid \"ffffffff-0000-4000-8000-0000000000c1\"))\n",
+        "  (segment (start 140 100) (end 180 100) (width 0.25) (layer \"F.Cu\") (net 0) (uuid \"ffffffff-0000-4000-8000-0000000000c2\"))\n",
+    ];
+    let neighbour = "  (segment (start 100 100.35) (end 105 100.35) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"ffffffff-0000-4000-8000-0000000000c3\"))\n";
+    let path = synthetic("renet-chain", &format!("{OUTLINE}{}{}{neighbour}{PAD_FOOTPRINT}", chain[0], chain[1]));
+    with_rules(&path, WIDE_RULE);
+    let edits = [deletes("cccccccc-0000-4000-8000-0000000000f1")];
+    let steps = agree("pad deleted", &path, &edits);
+    eprintln!("renet chain: {:?}", steps.iter().map(|step| (step.taken, step.markers)).collect::<Vec<_>>());
 }

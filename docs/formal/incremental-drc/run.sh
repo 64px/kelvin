@@ -18,5 +18,5 @@ mode=""
 cd "$here" && java -XX:+UseParallelGC -Xmx${HEAP:-4g} -cp "$jar" tlc2.TLC -workers ${WORKERS:-6} $mode -metadir "$out/$name.meta" -config "$cfg" IncrementalDrc.tla > "$out/$name.out" 2>&1
 status=$?
 rm -rf "$out/$name.meta"
-grep -E "Model checking completed|Invariant .* is violated|states generated|Error:|Finished|traces" "$out/$name.out" | head -5
+grep -E "Model checking completed|Invariant .* is violated|Error:|Finished|^[0-9,]+ states generated" "$out/$name.out" | head -5
 exit $status

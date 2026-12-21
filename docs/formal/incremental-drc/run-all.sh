@@ -8,7 +8,7 @@ mkdir -p "$out"
 : > "$out/summary.txt"
 line() {
   name=$1; shift
-  r=$("$here/run.sh" "$name" "MaxEdits=$edits" "$@" | grep -E "violated|states generated" | tr '\n' ' ')
+  r=$("$here/run.sh" "$name" "MaxEdits=$edits" "$@" | grep -E "Invariant .* is violated|Model checking completed|^[0-9,]+ states generated" | tr '\n' ' ')
   echo "$name: $r" >> "$out/summary.txt"
 }
 for plan in FALSE TRUE; do

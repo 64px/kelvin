@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
-use crate::ax::tests::narrow::segments;
+use crate::ax::tests::narrow::{Dice, KINDS, call as random_call, segments};
 use crate::core::Engine;
 use crate::core::checks::DrcInput;
 use crate::kiid::Kiid;
@@ -183,6 +183,56 @@ fn gap_edits(path: &Path, wanted: Wanted, about: &str, anchors: usize, until: In
     }
 }
 
+fn batched_edits(path: &Path, wanted: Wanted, about: &str, rounds: usize, until: Instant, tally: &mut Tally) {
+    let mut engine = Engine::open(path).unwrap();
+    let (_, base, _) = incremental(&engine, wanted, None);
+    let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+    for _ in 0..rounds {
+        if Instant::now() > until {
+            return;
+        }
+        let wanted_edits = 2 + dice.below(2);
+        let mut labels: Vec<&str> = Vec::new();
+        for _ in 0..wanted_edits * 4 {
+            if labels.len() == wanted_edits {
+                break;
+            }
+            let kind = KINDS[dice.below(KINDS.len())];
+            if kind == "undo" {
+                continue;
+            }
+            let Some(call) = random_call(kind, &board_of(&engine), &mut dice) else { continue };
+            if apply(&mut engine, call).is_ok() {
+                labels.push(kind);
+            }
+        }
+        if labels.is_empty() {
+            continue;
+        }
+        let (got, _, taken) = incremental(&engine, wanted, Some(&base));
+        let full = reference(&engine, wanted);
+        record(tally, about, &format!("batch {}", labels.join("+")), taken, &got, &full);
+        for _ in &labels {
+            engine.undo().expect("the edit is in the history");
+        }
+    }
+}
+
+fn plant_clearance_finding(engine: &mut Engine) -> bool {
+    let board = board_of(engine);
+    let Some(anchor) = segments(&board).into_iter().find(|track| track.mid.is_none() && track.net != 0 && track.layer.is_copper() && (track.start.x == track.end.x) != (track.start.y == track.end.y) && (track.start.x - track.end.x).abs() + (track.start.y - track.end.y).abs() >= 1_000_000) else { return false };
+    let Some(other) = (1..board.nets.len() as i32).find(|&code| code != anchor.net) else { return false };
+    let shift = anchor.width + 10_000;
+    let at = |point: crate::geom::V2| if anchor.start.y == anchor.end.y { crate::geom::V2::new(point.x, point.y + shift) } else { crate::geom::V2::new(point.x + shift, point.y) };
+    let before = board.tracks.len();
+    let add = json!({ "command": "board.add_track", "args": { "layer": anchor.layer.standard_name(), "start": [at(anchor.start).x, at(anchor.start).y], "end": [at(anchor.end).x, at(anchor.end).y], "width": anchor.width } });
+    if apply(engine, add).is_err() {
+        return false;
+    }
+    let Some(planted) = board_of(engine).tracks.iter().skip(before).find_map(|track| match track { BoardTrack::Track(segment) if segment.start == at(anchor.start) || segment.end == at(anchor.start) => Some(segment.uuid), _ => None }) else { return false };
+    apply(engine, sets(&planted.to_string(), "Net", json!(board.net_name(other)))).is_ok()
+}
+
 fn merged_edits(path: &Path, wanted: Wanted, about: &str, cap: usize, until: Instant, tally: &mut Tally) {
     let mut engine = Engine::open(path).unwrap();
     if !board_of(&engine).zones.iter().any(|zone| !zone.is_rule_area) {
@@ -254,7 +304,12 @@ fn every_corpus_board_gives_the_same_findings_after_single_edits_and_boundary_pr
         }
         let (_, base, _) = incremental(&engine, wanted, None);
         single_edits(&mut engine, wanted, &base, &about, cap, until, &mut tally);
+        if plant_clearance_finding(&mut engine) {
+            let (_, base, _) = incremental(&engine, wanted, None);
+            single_edits(&mut engine, wanted, &base, &format!("{about} with a planted finding"), cap, until, &mut tally);
+        }
         gap_edits(&path, wanted, &about, anchors, until, &mut tally);
+        batched_edits(&path, wanted, &about, env_number("KELVIN_SWEEP_BATCHES", 8) as usize, until, &mut tally);
         if wanted.refill {
             merged_edits(&path, wanted, &about, cap, until, &mut tally);
         }
