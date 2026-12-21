@@ -44,6 +44,7 @@ pub struct Script {
     pub reads: Vec<std::path::PathBuf>,
     pub shell_docs: Option<fn() -> Vec<kelvin_engine::ax::Doc>>,
     pub refill: bool,
+    pub app: Option<Value>,
 }
 
 impl Script {
@@ -62,6 +63,7 @@ impl Script {
             reads: Vec::new(),
             shell_docs: None,
             refill: true,
+            app: None,
         }
     }
 }
