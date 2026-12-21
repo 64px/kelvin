@@ -5,7 +5,7 @@ use kelvin_engine::core::Engine;
 use serde_json::json;
 
 use crate::Mode;
-use crate::tests::{go, value};
+use crate::tests::{error, go, value};
 
 const SCHEMATIC: &str = "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid \"eeeeeeee-0000-4000-8000-0000000000ff\") (paper \"A4\") (lib_symbols) (sheet_instances (path \"/\" (page \"1\"))) (embedded_fonts no))\n";
 
@@ -43,6 +43,20 @@ fn issue_40_a_script_builds_from_the_library_it_created_and_a_preview_says_the_p
     let planned = value(go(&mut engine, &format!("return {CREATE_LOCAL_FOO}"), Mode::Preview));
     let notes = planned["notes"].to_string();
     assert!(notes.contains("preview writes nothing") && notes.contains("Local:Foo"), "{planned}");
+}
+
+#[test]
+fn issue_42_a_pin_row_has_the_pin_number_and_an_unknown_field_is_refused_as_for_a_symbol_row() {
+    let (_dir, mut engine) = project("find-pin-fields");
+    value(go(&mut engine, r#"return kelvin.build({parts: [{ref: "R1", symbol: "Device:R"}], unused: "leave"})"#, Mode::Apply));
+    let pins = value(go(&mut engine, r#"return kelvin.find({kind: "pin", ref: "R1", fields: ["ref", "number", "name"]})"#, Mode::Apply));
+    let mut numbers: Vec<&str> = pins["pins"].as_array().unwrap().iter().map(|row| row["number"].as_str().unwrap()).collect();
+    numbers.sort_unstable();
+    assert_eq!(numbers, ["1", "2"], "{pins}");
+    for kind in ["pin", "symbol"] {
+        let refused = error(go(&mut engine, &format!(r#"return kelvin.find({{kind: "{kind}", ref: "R1", fields: ["bogus"]}})"#), Mode::Apply));
+        assert!(refused.contains("\"bogus\" is not a field of a") && refused.contains(&format!("{kind} row")), "{refused}");
+    }
 }
 
 #[test]

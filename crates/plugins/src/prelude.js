@@ -452,7 +452,6 @@
       const kind = filter.kind ?? "part";
       const names = filter.fields.map((name) => (own(columns, name) ? columns[name] : name));
       filter.fields = names.flatMap((name) => {
-        if (kind === "pin" && name === "number") return ["pin"];
         if (kind === "pad" && (name === "pin" || name === "number")) return ["pad"];
         if (["pad", "via", "zone", "hole"].includes(kind) && name === "layer") return ["layers"];
         if (kind === "hole" && ["size", "width", "diameter", "dia"].includes(name)) return ["drill"];
