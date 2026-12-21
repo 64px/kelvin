@@ -9,9 +9,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-
 use kelvin_engine::parts::datasheet::text::Page;
-
 use kelvin_engine::progress_reporter::ProgressReporter;
 
 use crate::clock::{Clock, Limits};
@@ -436,12 +434,7 @@ impl Host<'_> {
             }
             "summary" => {
                 permissions.require_any_read("kelvin.summary")?;
-                let whole = args["of"].is_null();
-                let mut summary = facade::summary(self.engine, permissions, parse(op, args)?)?;
-                if let (true, Some(app)) = (whole, &self.state.app) {
-                    summary["app"] = app.clone();
-                }
-                Ok(summary)
+                facade::summary(self.engine, permissions, self.state.app.as_ref(), parse(op, args)?)
             }
             "connections" => facade::trace(self.engine, permissions, args),
             "find" => {

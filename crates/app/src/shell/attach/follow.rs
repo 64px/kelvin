@@ -33,4 +33,16 @@ impl State {
         let at = self.agents.sessions.iter().position(|known| known.0 == session)?;
         Some(Departing { entry: self.agents.sessions.remove(at), level: self.agents.levels.remove(&session), bound: self.agents.bound.remove(&session) })
     }
+
+    pub(crate) fn hand_sessions_to(&mut self, other: &mut State) {
+        crate::shell::agentbar::stop(self);
+        other.agents.denied.extend(std::mem::take(&mut self.agents.denied));
+        other.agents.stopped_runs.extend(std::mem::take(&mut self.agents.stopped_runs));
+        self.agents_forget_project();
+        other.agents.sessions.extend(std::mem::take(&mut self.agents.sessions));
+        other.agents.named.extend(std::mem::take(&mut self.agents.named));
+        other.agents.queued.extend(std::mem::take(&mut self.agents.queued));
+        other.agents.levels.extend(std::mem::take(&mut self.agents.levels));
+        other.agents.bound.extend(std::mem::take(&mut self.agents.bound));
+    }
 }

@@ -423,18 +423,6 @@ impl State {
         }
     }
 
-    pub(crate) fn hand_sessions_to(&mut self, other: &mut State) {
-        super::agentbar::stop(self);
-        other.agents.denied.extend(std::mem::take(&mut self.agents.denied));
-        other.agents.stopped_runs.extend(std::mem::take(&mut self.agents.stopped_runs));
-        self.agents_forget_project();
-        other.agents.sessions.extend(std::mem::take(&mut self.agents.sessions));
-        other.agents.named.extend(std::mem::take(&mut self.agents.named));
-        other.agents.queued.extend(std::mem::take(&mut self.agents.queued));
-        other.agents.levels.extend(std::mem::take(&mut self.agents.levels));
-        other.agents.bound.extend(std::mem::take(&mut self.agents.bound));
-    }
-
     fn agent_name(&self, session: u64) -> String {
         self.agents.sessions.iter().find(|s| s.0 == session).map_or_else(|| "Agent".into(), |s| s.1.clone())
     }

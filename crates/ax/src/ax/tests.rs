@@ -988,30 +988,3 @@ fn nested_query_pages_preserve_whole_rows_and_the_last_page() {
     assert!(!more);
     assert_eq!(last["group"], json!({"box":[0,0,4,6], "pins":{"showing":"1 of 3","from":2,"items":[{"at":[5,6]}]}, "unit":"nm"}));
 }
-
-#[test]
-fn issue36_probe_renamed_dotted_sibling() {
-    let source = PathBuf::from(std::env::var("KELVIN_REF").unwrap()).join("kicad/demos/pic_programmer");
-    let root = scratch("issue36-probe");
-    let make = |folder: &str, stem: &str, rename_all: bool| {
-        let dir = root.join(folder);
-        std::fs::create_dir_all(&dir).unwrap();
-        for entry in std::fs::read_dir(&source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let target = match name.strip_prefix("pic_programmer.") {
-                Some(ext) if rename_all || ext == "kicad_pro" => format!("{stem}.{ext}"),
-                _ => name,
-            };
-            std::fs::copy(entry.path(), dir.join(target)).unwrap();
-        }
-        dir.join(format!("{stem}.kicad_pro"))
-    };
-    for (label, folder, stem, all) in [("A", "Board V2", "Board V2", true), ("B-all", "Board V2.1", "Board V2.1", true), ("B-proonly", "Board V2.1 p", "Board V2.1", false)] {
-        let project = make(folder, stem, all);
-        let mut engine = Engine::open(&project).unwrap();
-        let mut views = Views::default();
-        let reply = call(Some(&mut engine), &mut views, &[], "summary", json!({"format":"json"}), Syntax::Mcp).unwrap();
-        let summary: Value = serde_json::from_str(&reply.text).unwrap();
-        eprintln!("PROBE {label}: project={} board.file={} dir={} files={:?}", summary["project"], summary["board"]["file"], engine.design().dir.display(), std::fs::read_dir(project.parent().unwrap()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>());
-    }
-}
