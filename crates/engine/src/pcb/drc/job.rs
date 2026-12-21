@@ -188,7 +188,9 @@ impl DrcBoard {
 
     pub fn new(path: &Path, board: Board, project: Option<ProjectFile>) -> DrcBoard {
         let full = absolute(path);
+        let loading = phase("load: settings and triangulations");
         let (settings, ()) = rayon::join(|| BoardSettings::load(project.as_ref(), &board, &full), || cache_zone_triangulations(&board));
+        drop(loading);
         DrcBoard::with_settings(path, board, project, settings)
     }
 
@@ -212,7 +214,10 @@ impl DrcBoard {
     }
 
     fn with_settings(path: &Path, mut board: Board, project: Option<ProjectFile>, settings: BoardSettings) -> DrcBoard {
+        let connecting = phase("load: board connectivity");
         let connectivity = build_connectivity(&mut board);
+        drop(connecting);
+        let _state = phase("load: state");
         DrcBoard::with_connectivity(path, board, project, settings, connectivity)
     }
 

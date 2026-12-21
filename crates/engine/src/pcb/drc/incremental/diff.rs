@@ -184,9 +184,17 @@ pub(super) fn duplicated_uuids(board: &Board) -> HashSet<Kiid> {
 }
 
 pub(super) fn duplicates_any(board: &Board, ids: &HashSet<Kiid>) -> bool {
-    let mut seen = HashSet::with_capacity(ids.len());
+    if ids.is_empty() {
+        return false;
+    }
+    let mut wanted: Vec<(u128, bool)> = ids.iter().map(|id| (u128::from_be_bytes(id.0), false)).collect();
+    wanted.sort_unstable();
     let mut twice = false;
-    each_board_id(board, |id| twice |= ids.contains(&id) && !seen.insert(id));
+    each_board_id(board, |id| {
+        if let Ok(at) = wanted.binary_search_by_key(&u128::from_be_bytes(id.0), |&(wanted, _)| wanted) {
+            twice |= std::mem::replace(&mut wanted[at].1, true);
+        }
+    });
     twice
 }
 
