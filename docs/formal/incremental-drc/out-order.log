@@ -1,2 +1,0 @@
-Cannot find the TLC config IncrementalDrc-order.cfg. Pass --config FILE.
-~/.claude/skills/statechart/scripts/statechart IncrementalDrc.tla --config     0.20s user 0.02s system 86% cpu 0.259 total
