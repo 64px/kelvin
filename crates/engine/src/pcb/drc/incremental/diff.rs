@@ -176,6 +176,14 @@ fn each_board_id(board: &Board, mut push: impl FnMut(Kiid)) {
     }
 }
 
+fn copper_shapes(board: &Board) -> Vec<(usize, &Drawing)> {
+    board.drawings.iter().enumerate().filter(|(_, drawing)| matches!(drawing, Drawing::Shape(shape) if shape.layer.is_copper())).collect()
+}
+
+pub(super) fn same_copper(a: &Board, b: &Board) -> bool {
+    Shared::all_ptr_eq(&a.footprints, &b.footprints) && std::ptr::eq(&*a.tracks, &*b.tracks) && Shared::all_ptr_eq(&a.zones, &b.zones) && copper_shapes(a) == copper_shapes(b)
+}
+
 pub(super) fn duplicated_uuids(board: &Board) -> HashSet<Kiid> {
     let mut all: Vec<u128> = Vec::new();
     each_board_id(board, |id| all.push(u128::from_be_bytes(id.0)));

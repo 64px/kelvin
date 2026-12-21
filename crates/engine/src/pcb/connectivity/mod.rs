@@ -131,6 +131,11 @@ pub fn pad_flash_layer(pad: &Pad, layer: PcbLayerId, is_connected: impl FnOnce(P
 }
 
 impl ConnectivityData {
+    #[cfg(test)]
+    pub(crate) fn heap_bytes(&self) -> usize {
+        self.algo.heap_bytes() + self.nets.iter().map(RnNet::heap_bytes).sum::<usize>() + self.dynamic_ratsnest.capacity() * std::mem::size_of::<RnDynamicLine>()
+    }
+
     pub fn build(board: &mut impl NetTarget) -> ConnectivityData {
         let _building = crate::pcb::drc::phase::phase("connectivity: build");
         let mut data = ConnectivityData::default();

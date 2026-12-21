@@ -437,6 +437,21 @@ pub struct CnList {
     deleted_anchors: usize,
 }
 
+impl CnList {
+    #[cfg(test)]
+    pub(crate) fn heap_bytes(&self) -> usize {
+        let item = |item: &CnItem| item.connected.capacity() * std::mem::size_of::<ItemId>() + item.anchors.capacity() * std::mem::size_of::<AnchorId>() + if matches!(item.geometry, ItemGeometry::Pad(_)) { std::mem::size_of::<PadShapes>() } else { 0 };
+        self.items.capacity() * std::mem::size_of::<CnItem>() + self.items.iter().map(item).sum::<usize>() + self.order.capacity() * std::mem::size_of::<ItemId>() + self.anchors.capacity() * std::mem::size_of::<CnAnchor>() + self.index.heap_bytes()
+    }
+}
+
+impl CnCluster {
+    #[cfg(test)]
+    pub(crate) fn heap_bytes(&self) -> usize {
+        std::mem::size_of::<CnCluster>() + self.items.capacity() * std::mem::size_of::<ItemId>() + self.net_ranks.capacity() * std::mem::size_of::<(i32, i32)>()
+    }
+}
+
 pub struct Renumbered {
     pub items: Vec<Option<ItemId>>,
     pub anchors: Vec<Option<AnchorId>>,

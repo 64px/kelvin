@@ -89,6 +89,22 @@ pub struct ItemMap {
     shapes: Vec<Entry>,
 }
 
+impl ItemMap {
+    #[cfg(test)]
+    fn heap_bytes(&self) -> usize {
+        let entries = |list: &[Entry]| list.iter().map(|entry| std::mem::size_of::<Entry>() + entry.as_ref().map_or(0, |items| items.capacity() * std::mem::size_of::<ItemId>())).sum::<usize>();
+        self.pads.iter().map(|pads| std::mem::size_of::<Vec<Entry>>() + entries(pads)).sum::<usize>() + entries(&self.tracks) + entries(&self.zones) + entries(&self.shapes)
+    }
+}
+
+impl ConnectivityAlgo {
+    #[cfg(test)]
+    pub(crate) fn heap_bytes(&self) -> usize {
+        let clusters = |list: &[CnCluster]| list.iter().map(CnCluster::heap_bytes).sum::<usize>();
+        self.list.heap_bytes() + self.item_map.heap_bytes() + clusters(&self.conn_clusters) + clusters(&self.ratsnest_clusters) + self.net_changes.capacity() * std::mem::size_of::<(ItemRef, i32)>() + self.dirty_nets.capacity() + self.unsettled.capacity() * std::mem::size_of::<ItemId>()
+    }
+}
+
 fn grown<T: Default>(list: &mut Vec<T>, index: u32) -> &mut T {
     let index = index as usize;
     if list.len() <= index {

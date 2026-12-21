@@ -187,11 +187,19 @@ impl DrcBoard {
     }
 
     pub fn new(path: &Path, board: Board, project: Option<ProjectFile>) -> DrcBoard {
+        DrcBoard::keeping(path, board, project, None)
+    }
+
+    pub(crate) fn keeping(path: &Path, mut board: Board, project: Option<ProjectFile>, kept: Option<ConnectivityData>) -> DrcBoard {
         let full = absolute(path);
         let loading = phase("load: settings and triangulations");
         let (settings, ()) = rayon::join(|| BoardSettings::load(project.as_ref(), &board, &full), || cache_zone_triangulations(&board));
         drop(loading);
-        DrcBoard::with_settings(path, board, project, settings)
+        let Some(mut connectivity) = kept else { return DrcBoard::with_settings(path, board, project, settings) };
+        let propagating = phase("load: kept connectivity");
+        connectivity.propagate_nets(&mut board);
+        drop(propagating);
+        DrcBoard::with_connectivity(path, board, project, settings, connectivity)
     }
 
     pub fn with_loaded_settings(path: &Path, mut board: Board, project: Option<ProjectFile>, settings: BoardSettings, keep_nets: bool, carried: Option<ConnectivityData>) -> DrcBoard {
