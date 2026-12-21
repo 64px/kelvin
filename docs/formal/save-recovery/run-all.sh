@@ -13,7 +13,7 @@ grep -v '^#' "$here/matrix.txt" | grep "${1:-.}" | while IFS='|' read -r name mo
   echo "INVARIANT $inv" >> "$cfg"
   for kv in $consts; do
     k=${kv%%=*}; v=${kv#*=}
-    case $v in TRUE|FALSE|[0-9]*) ;; *) v="\"$v\"" ;; esac
+    case $v in TRUE|FALSE|[0-9]*|\{*) ;; *) v="\"$v\"" ;; esac
     perl -pi -e "s|^    $k = .*|    $k = $v|" "$cfg"
   done
   (cd "$here" && java -XX:+UseParallelGC -Xmx${HEAP:-3g} -cp "$jar" tlc2.TLC -deadlock -workers ${WORKERS:-2} -metadir "$out/$name.meta" -config "$cfg" "$model.tla" > "$out/$name.out" 2>&1)

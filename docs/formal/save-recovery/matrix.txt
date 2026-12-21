@@ -26,3 +26,7 @@ lock-unix-live | HistoryLock | Exclusion | Unix=TRUE Break=live | ok
 lock-unix-live-holder | HistoryLock | HolderHasFile | Unix=TRUE Break=both | ok
 lock-win | HistoryLock | Exclusion | Unix=FALSE | ok
 break-winshare | HistoryLock | Exclusion | Unix=FALSE Break=winshare | violated
+fixed-restore-keeps-the-offer | RecoveryProtocol | RestoreKeepsOffer | Unix=FALSE Fixes={"detachedbackup"} | ok
+fixed-partial-save-keeps-drafts | RecoveryProtocol | PartialSaveKeepsDrafts | Unix=FALSE Fixes={"atomicdraft"} | ok
+fixed-draft-needs-no-mark | RecoveryProtocol | DraftNeedsNoMark | Unix=TRUE Fixes={"keepbase"} | ok
+fixed-lostwork-all | RecoveryProtocol | NoLostWork | Unix=TRUE Fixes={"detachedbackup","atomicdraft","keepbase"} | ok

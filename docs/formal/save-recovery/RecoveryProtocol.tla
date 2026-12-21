@@ -13,7 +13,8 @@ CONSTANTS
     QuietRestore, \* TRUE: no outside write lands from the disk check of a restore to its last copy (the one window the history lock cannot close)
     Unix,         \* TRUE: .repo.lock stays after a crash (macOS, Linux); FALSE: Windows (handle, deleted on close)
     StaleAfter,   \* ticks until a lock file counts as older than 300 s
-    Break         \* "none" or the name of one deliberate break of the code
+    Break,        \* "none" or the name of one deliberate break of the code
+    Fixes         \* the set of changes of the code that are tried: "detachedbackup", "atomicdraft", "keepbase"
 
 NIL == -9
 Kinds == {"pcb", "sch", "project"}
@@ -88,7 +89,7 @@ Init ==
            postSnap |-> Empty, postDver |-> [f \in Files |-> 0], postSeen |-> Empty, postMoved |-> {}, closing |-> FALSE,
            dlg |-> [head |-> 0, leftAlone |-> {}, changed |-> {}, expected |-> Empty], keptDraft |-> NoDraft,
            ri |-> 1,
-           tok |-> 0, crashes |-> 0, draft |-> NoDraft, falseSaved |-> FALSE, falseMark |-> FALSE, clobbered |-> FALSE, buried |-> FALSE, shadowed |-> FALSE, newerReplaced |-> FALSE, unmarked |-> FALSE, cleanStart |-> FALSE ]
+           tok |-> 0, crashes |-> 0, draft |-> NoDraft, falseSaved |-> FALSE, falseMark |-> FALSE, clobbered |-> FALSE, buried |-> FALSE, shadowed |-> FALSE, newerReplaced |-> FALSE, unmarked |-> FALSE, cleanStart |-> FALSE, bk |-> Empty, hasBk |-> FALSE ]
 
 \* ----- the outside world ----------------------------------------------------------------------------------------
 \* Another program (git pull, a sync client, an editor) writes a project file.
@@ -145,8 +146,10 @@ RBackup ==
     /\ st.pc = "r_backup"
     /\ LET wanted == {f \in Files : Disk[f] # CurTree[f]}
            tree == [f \in Files |-> IF f \in wanted THEN Disk[f] ELSE CurTree[f]]
-       IN st' = [st EXCEPT !.commits = IF wanted = {} THEN @ ELSE Append1(@, tree), !.pc = "r_check",
-                           !.buried = @ \/ wanted # {}]
+       IN IF "detachedbackup" \in Fixes
+            THEN st' = [st EXCEPT !.bk = tree, !.hasBk = wanted # {}, !.pc = "r_check"]
+            ELSE st' = [st EXCEPT !.commits = IF wanted = {} THEN @ ELSE Append1(@, tree), !.pc = "r_check",
+                                  !.buried = @ \/ wanted # {}]
 
 \* overlay_snapshot: extract the draft, then disk_matches(expected); a refusal drops the lock.
 RCheck ==
@@ -171,7 +174,12 @@ RCopyWrite ==
                            !.newerReplaced = @ \/ (st.cleanStart /\ Disk[f] # c /\ f \notin st.dlg.changed /\ st.draft[f].c # NIL
                                                      /\ (st.draft[f].saved \/ st.dver[f] > st.draft[f].dv))]
 
-RCopyDone == /\ st.pc = "r_copy" /\ st.ri > Len(DraftFiles) /\ st' = [st EXCEPT !.pc = "r_commit"]
+RCopyDone == /\ st.pc = "r_copy" /\ st.ri > Len(DraftFiles) /\ st' = [st EXCEPT !.pc = IF "detachedbackup" \in Fixes THEN "r_attach" ELSE "r_commit"]
+
+\* The fix: the backup commit joins the history only after every file is installed.
+RAttach ==
+    /\ st.pc = "r_attach"
+    /\ st' = [st EXCEPT !.commits = IF st.hasBk THEN Append1(@, st.bk) ELSE @, !.pc = "r_commit"]
 
 RCommit ==
     /\ st.pc = "r_commit"
@@ -238,7 +246,9 @@ StartAutosave ==
 ABLock ==
     /\ st.pc = "ab_lock"
     /\ IF AcqOk THEN st' = [Take EXCEPT !.pc = "ab_commit"]
-       ELSE st' = [st EXCEPT !.hasBase = FALSE, !.pc = "a_lock"]
+       ELSE IF "keepbase" \in Fixes
+              THEN st' = [st EXCEPT !.lastAuto = Empty, !.pc = "a_end_note"]
+              ELSE st' = [st EXCEPT !.hasBase = FALSE, !.pc = "a_lock"]
 
 ABCommit ==
     /\ st.pc = "ab_commit"
@@ -351,7 +361,7 @@ HStart ==
 HBLock ==
     /\ st.pc = "hb_lock"
     /\ IF AcqOk THEN st' = [Take EXCEPT !.pc = "hb_commit"]
-       ELSE st' = [st EXCEPT !.hasBase = FALSE, !.pc = "hc_collect"]
+       ELSE st' = [st EXCEPT !.hasBase = "keepbase" \in Fixes, !.pc = "hc_collect"]
 
 HBCommit ==
     /\ st.pc = "hb_commit"
@@ -382,9 +392,13 @@ HCLock ==
 HCCommit ==
     /\ st.pc = "hc_commit"
     /\ LET tree == Overlay(CurTree, st.collected)
-       IN st' = [st EXCEPT !.commits = IF Tip >= 1 /\ tree = CurTree THEN @ ELSE Append(@, tree),
+           withDraft == "atomicdraft" \in Fixes /\ \E f \in Files : st.postSnap[f] # NIL
+           draftTree == Overlay(tree, st.postSnap)
+           made == IF Tip >= 1 /\ tree = CurTree THEN st.commits ELSE Append(st.commits, tree)
+       IN st' = [st EXCEPT !.commits = IF withDraft THEN Append(made, draftTree) ELSE made,
+                           !.draft = IF withDraft THEN [f \in Files |-> IF st.postSnap[f] # NIL THEN [c |-> st.postSnap[f], dv |-> st.postDver[f], saved |-> FALSE] ELSE @[f]] ELSE @,
                            !.savedCommit = IF Tip >= 1 /\ tree = CurTree THEN Tip ELSE Tip + 1,
-                           !.shadowed = @ \/ (tree # CurTree /\ \E f \in Files \ st.written : Unrecovered(f) /\ st.draft[f].c = CurTree[f]),
+                           !.shadowed = @ \/ (~withDraft /\ tree # CurTree /\ \E f \in Files \ st.written : Unrecovered(f) /\ st.draft[f].c = CurTree[f]),
                            !.pc = "hc_unlock"]
 
 HCUnlock == /\ st.pc = "hc_unlock" /\ st' = [st EXCEPT !.lock = "free", !.pc = "ht_lock"]
@@ -399,7 +413,7 @@ HTLock ==
 HTTag ==
     /\ st.pc = "ht_tag"
     /\ LET k == TagKinds[st.ti]
-           at == IF Break = "tagold" THEN Tip - 1 ELSE Tip
+           at == IF Break = "tagold" THEN Tip - 1 ELSE IF "atomicdraft" \in Fixes THEN st.savedCommit ELSE Tip
        IN st' = [st EXCEPT !.tags[k] = at, !.ti = @ + 1, !.pc = "ht_unlock",
                            !.falseMark = @ \/ (at >= 1 /\ \E f \in Files : Commits[at][f] # NIL /\ Commits[at][f] # Disk[f] /\ st.lastW[f] # "ext")]
 
@@ -433,7 +447,7 @@ Next ==
     \/ \E f \in Files : ExternalWrite(f)
     \/ TickLock \/ Crash \/ Launch
     \/ OpenCheck \/ Cancel \/ AnswerRestore \/ AnswerDecline \/ OpenDone
-    \/ RLock \/ RRecheck \/ RBackup \/ RCheck \/ RCopyBackup \/ RCopyWrite \/ RCopyDone \/ RCommit \/ RTag \/ RUnlock
+    \/ RLock \/ RRecheck \/ RBackup \/ RCheck \/ RCopyBackup \/ RCopyWrite \/ RCopyDone \/ RAttach \/ RCommit \/ RTag \/ RUnlock
     \/ DLock \/ DRecheck \/ DCommit \/ DTag \/ DUnlock
     \/ \E f \in Files : Edit(f) \/ AcceptDisk(f) \/ Reload(f)
     \/ StartAutosave \/ ABLock \/ ABCommit \/ ABTag \/ ABUnlock \/ ALock \/ ACommit \/ AUnlock \/ AMoved
