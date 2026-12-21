@@ -14,7 +14,7 @@ use crate::pcb::board::Board;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::track::BoardTrack;
 
-use super::incremental::{Checked, Taken, Wanted};
+use super::incremental::{Checked, Fallback, Taken, Wanted};
 use super::incremental_formal_tests::{deletes, differs, moves, sets};
 use super::incremental_tests::{Run, apply, corpus, incremental, listed, reference};
 use super::marker_list::DrcMarkers;
@@ -44,7 +44,7 @@ fn board_of(engine: &Engine) -> std::sync::Arc<Board> {
 fn record(tally: &mut Tally, about: &str, label: &str, taken: Taken, got: &Run, full: &Run) {
     tally.edits += 1;
     match taken {
-        Taken::Full => *tally.full.entry(label.split(' ').next().unwrap_or(label).to_owned()).or_default() += 1,
+        Taken::Full(reason) => *tally.full.entry(format!("{} {reason:?}", label.split(' ').next().unwrap_or(label))).or_default() += 1,
         Taken::Updated { .. } => tally.updated += 1,
     }
     if let Some(difference) = differs(got, full) {
@@ -249,7 +249,7 @@ fn merged_edits(path: &Path, wanted: Wanted, about: &str, cap: usize, until: Ins
     }
     base.rebase(board_of(&engine));
     let full = reference(&engine, wanted);
-    record(tally, about, "merge same findings", Taken::Full, &outcome.result, &full);
+    record(tally, about, "merge same findings", Taken::Full(Fallback::NoBase), &outcome.result, &full);
     single_edits(&mut engine, wanted, &base, &format!("{about} after merge"), cap, until, tally);
 }
 
