@@ -54,7 +54,7 @@ fn add(board: &mut Board, item: BoardItem) {
     match item {
         BoardItem::Track(track) => board.tracks.push(track),
         BoardItem::Drawing(drawing) => board.drawings.push(drawing),
-        BoardItem::Zone(zone) => board.zones.push(zone),
+        BoardItem::Zone(zone) => board.zones.push(zone.into()),
         BoardItem::Point(point) => board.points.push(point),
         BoardItem::Footprint(_) | BoardItem::Group(_) | BoardItem::Generator(_) => {}
     }

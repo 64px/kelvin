@@ -182,17 +182,17 @@ fn zone_pairs<'a>(ours: &'a Board, theirs: &'a Board) -> Vec<(usize, &'a Zone, &
     let same_outline = |a: &Zone, b: &Zone| a.layers == b.layers && a.outline.iter().map(|chain| &chain.points).eq(b.outline.iter().map(|chain| &chain.points));
     let mut taken: HashSet<_> = HashSet::new();
     let mut pairs: Vec<(usize, &Zone, &Zone)> = Vec::new();
-    for (index, zone) in ours.zones.iter().enumerate().filter(|(_, zone)| !zone.is_teardrop_area()) {
+    for (index, zone) in ours.zones.iter().map(|zone| &**zone).enumerate().filter(|(_, zone)| !zone.is_teardrop_area()) {
         let partner = kicad_pours
             .get(&zone.uuid)
             .copied()
-            .or_else(|| theirs.zones.iter().filter(|other| !other.is_teardrop_area() && !taken.contains(&other.uuid)).find(|other| same_outline(zone, other)));
+            .or_else(|| theirs.zones.iter().map(|zone| &**zone).filter(|other| !other.is_teardrop_area() && !taken.contains(&other.uuid)).find(|other| same_outline(zone, other)));
         if let Some(partner) = partner {
             taken.insert(partner.uuid);
             pairs.push((index, zone, partner));
         }
     }
-    let mut our_teardrops: Vec<(usize, &Zone)> = ours.zones.iter().enumerate().filter(|(_, zone)| zone.is_teardrop_area()).collect();
+    let mut our_teardrops: Vec<(usize, &Zone)> = ours.zones.iter().map(|zone| &**zone).enumerate().filter(|(_, zone)| zone.is_teardrop_area()).collect();
     our_teardrops.sort_by(|a, b| {
         if ptr_cmp_zones(&a.1, &b.1) {
             Ordering::Less
