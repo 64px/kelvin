@@ -19,19 +19,31 @@ MUTATIONS = {
         (DRC + "mod.rs", "        .saturating_add(EXACT_REACH)\n", "        .saturating_sub(600)\n"),
     ],
     "renets-not-in-nets": [
-        (DRC + "merge.rs", "            nets.insert(renet.was);\n            nets.insert(renet.now);\n", ""),
+        (DRC + "merge.rs", "        nets.insert(renet.was);\n        nets.insert(renet.now);\n", ""),
     ],
     "renets-not-in-boxes": [
-        (DRC + "merge.rs", "            boxes.push(renet.bbox);\n", ""),
+        (DRC + "merge.rs", "        boxes.push(renet.bbox);\n", ""),
     ],
     "merge-not-sorted": [
-        (DRC + "merge.rs", "        merged.sort_by_key(|noted| noted.violation.provider);\n", ""),
+        (DRC + "merge.rs", "        merged.sort_by_key(|noted| self.order(&noted.violation).unwrap_or((noted.violation.provider, 0, i32::MIN, 0, 0)));\n", ""),
     ],
     "near-takes-everything": [
-        (DRC + "merge.rs", "scope(noted.violation.provider) != Scope::Near || self.affected(&noted.violation)", "true"),
+        (DRC + "merge.rs", "            Scope::Near => self.affected(violation),\n            _ => true,", "            Scope::Near => true,\n            _ => true,"),
     ],
     "old-near-findings-not-reexamined": [
-        (DRC + "merge.rs", "        near.extend(near_found.iter().map(|violation| Box2I::by_corners(violation.position, violation.position).inflated_by(reach)));\n", ""),
+        (DRC + "merge.rs", "let near = near_region(&dirty, &near_found, reach);", "let near = near_region(&dirty, &[], reach);"),
+    ],
+    "nets-near-dropped": [
+        (DRC + "merge.rs", "        nets.extend(nets_near(expr, &dirty, net_reach));\n", ""),
+    ],
+    "nets-closure-dropped": [
+        (DRC + "merge.rs", "scope(noted.violation.provider) == Scope::Nets && plan.replaces(noted)).flat_map", "scope(noted.violation.provider) == Scope::Nets && false).flat_map"),
+    ],
+    "layers-not-examined": [
+        (DRC + "merge.rs", "layers: copper_layers(edit),", "layers: Lset::default(),"),
+    ],
+    "zone-pair-key-flat": [
+        (DRC + "merge.rs", "Some((violation.provider, 1, layer_of(violation)?, a, b))", "Some((violation.provider, 1, layer_of(violation)?, 0, 0))"),
     ],
     "refill-does-not-spread": [
         (DRC + "fills.rs", "        wanted.extend(spread);\n", ""),
@@ -40,7 +52,7 @@ MUTATIONS = {
         (DRC + "fills.rs", "boxes.iter().map(|(bbox, layers)| (bbox.inflated_by(reach), *layers)).collect();", "boxes.iter().map(|(bbox, layers)| (*bbox, *layers)).collect();"),
     ],
     "reach-growth-not-a-fallback": [
-        (DRC + "mod.rs", "    if ran.reach > base.reach {\n        return Ok(None);\n    }\n", ""),
+        (DRC + "mod.rs", "    if ran.reach > base.reach {\n        return Ok(Err(Fallback::ReachGrows));\n    }\n", ""),
     ],
 }
 
