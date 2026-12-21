@@ -2,7 +2,7 @@
 # One command to rerun the verification of the incremental design-rules check (verify-incremental-drc skill).
 #   verify.sh protocol    AfterEdit.tla: the clean model holds, each break gives a counterexample          (Java, 1 min)
 #   verify.sh model       IncrementalDrc.tla: every run of run-all.sh against expected-model.txt          (Java, about 1 hour)
-#   verify.sh scenarios   the scenario tests on the build machine                                         (about 2 min)
+#   verify.sh scenarios   the scenario tests, the incremental tests and the merge tests on the build machine     (about 4 min)
 #   verify.sh sweep       the corpus differential on four boards, three settings                          (about 10 min)
 #   verify.sh mutations   each one-line break of the real code against expected-mutations.txt             (about 40 min)
 # TLC results are read with the statechart skill, by name: this script never calls it.
@@ -38,9 +38,10 @@ case "$1" in
     judge "$out/summary.txt" "$here/expected-model.txt"
     ;;
   scenarios)
-    $build_run "cargo te incremental_formal_tests -- --ignored --nocapture --test-threads=1" > "$out/scenarios.log" 2>&1
-    grep -E "^test result|^failures:" -A3 "$out/scenarios.log" | head -12
+    $build_run "cargo te incremental_formal_tests -- --ignored --test-threads=1; cargo te incremental_tests -- --test-threads=4; cargo te merge::tests -- --test-threads=4" > "$out/scenarios.log" 2>&1
+    grep -E "^test result|^failures:" -A3 "$out/scenarios.log" | head -20
     grep -q "test result: ok. 7 passed" "$out/scenarios.log" || status=1
+    [ "$(grep -c '^test result: ok' "$out/scenarios.log")" = 3 ] || status=1
     ;;
   sweep)
     for setting in 0 1 2; do

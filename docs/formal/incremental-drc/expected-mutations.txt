@@ -5,6 +5,11 @@ renets-not-in-boxes uncaught
 merge-not-sorted caught
 near-takes-everything uncaught
 old-near-findings-not-reexamined caught
+nets-near-dropped caught
+nets-closure-dropped caught
+layers-not-examined uncaught
+renet-layers-dropped uncaught
+zone-pair-key-flat caught
 refill-does-not-spread uncaught
 refill-reach-without-reach uncaught
 reach-growth-not-a-fallback uncaught
