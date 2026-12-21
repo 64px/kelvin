@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 DRC = "crates/engine/src/pcb/drc/incremental/"
+FLASH = "crates/engine/src/pcb/zone_fill/flashing.rs"
 
 MUTATIONS = {
     "reach-without-slack": [
@@ -52,7 +53,7 @@ MUTATIONS = {
         (DRC + "merge.rs", "        items.insert(renet.uuid);\n", ""),
     ],
     "hole-size-vias-first": [
-        (DRC + "merge.rs", 'let pads_first = PROVIDERS[usize::from(violation.provider)].name == "hole_size";', "let pads_first = false;"),
+        (DRC + "merge.rs", 'item_rank(expr.item_by_uuid(&uuid)?, name == "hole_size")', "item_rank(expr.item_by_uuid(&uuid)?, false)"),
     ],
     "item-rank-fields-last": [
         (DRC + "merge.rs", "ItemId::Field { footprint: f, field } => footprint(f, 0, field),", "ItemId::Field { footprint: f, field } => footprint(f, 9, field),"),
@@ -74,6 +75,45 @@ MUTATIONS = {
     ],
     "claimable-dropped": [
         ("crates/engine/src/pcb/drc/copper_clearance.rs", "if !test.run.engine.examines_near(|| track_bbox) && !claimable.iter().any(|pad: &Box2I| pad.intersects(&track_bbox)) {", "if !test.run.engine.examines_near(|| track_bbox) {"),
+    ],
+    "flashing-square-dropped": [
+        (FLASH, "boxes.iter().any(|zone| zone.intersects(&bbox) || zone.intersects(&square))", "boxes.iter().any(|zone| zone.intersects(&bbox))"),
+    ],
+    "flashing-box-dropped": [
+        (FLASH, "boxes.iter().any(|zone| zone.intersects(&bbox) || zone.intersects(&square))", "boxes.iter().any(|zone| zone.intersects(&square))"),
+    ],
+    "flashing-old-zone-box-dropped": [
+        (FLASH, "Some(&was) => changed.extend([&**was, &**zone]),", "Some(_) => changed.push(&**zone),"),
+    ],
+    "flashing-deleted-zones-ignored": [
+        (FLASH, "let mut changed: Vec<&Zone> = reference.zones.iter().filter(|zone| !now.contains(&zone.uuid)).map(|zone| &**zone).collect();", "let mut changed: Vec<&Zone> = Vec::new();"),
+    ],
+    "flashing-square-minus-1nm": [
+        (FLASH, "V2L::new(2 * reach as i64, 2 * reach as i64)", "V2L::new(2 * reach as i64 - 2, 2 * reach as i64 - 2)"),
+    ],
+    "flashing-overrides-from-nowhere": [
+        (FLASH, "(!near(via.bounding_box(), via.pos, reach)).then(|| (t, was.zone_layer_overrides.clone()))", "Some((t, Default::default()))"),
+    ],
+    "misc-outline-kept": [
+        (DRC + "merge.rs", "violation.code == DrcCode::InvalidOutline\n", "false\n"),
+    ],
+    "misc-disabled-phase-last": [
+        (DRC + "merge.rs", "DrcCode::DisabledLayerItem => 1,", "DrcCode::DisabledLayerItem => 6,"),
+    ],
+    "courtyard-pairs-by-index": [
+        (DRC + "merge.rs", "let ranks = footprints.iter().map(|&footprint| self.footprint_rank[footprint]);", "let ranks = footprints.iter().map(|&footprint| footprint);"),
+    ],
+    "courtyard-examines-changed-a-only": [
+        ("crates/engine/src/pcb/drc/courtyard_clearance.rs", "if !examined[a] && !examined[b] {", "if !examined[a] {"),
+    ],
+    "pairs-never-replaced": [
+        (DRC + "merge.rs", "fn replaces(&self, noted: &Noted, expr: &ExprBoard) -> bool {\n        let violation = &noted.violation;\n        match scope(violation.provider) {\n            Scope::Pairs => self.diff_pair_examined(noted, expr),", "fn replaces(&self, noted: &Noted, expr: &ExprBoard) -> bool {\n        let violation = &noted.violation;\n        match scope(violation.provider) {\n            Scope::Pairs => false,"),
+    ],
+    "pairs-reach-dropped": [
+        (DRC + "merge.rs", "|| pair_reach(self.diff_pair_boxes.get_or_init(|| diff_pair_boxes(expr)), pair).is_some_and(near)", ""),
+    ],
+    "pairs-one-key": [
+        (DRC + "merge.rs", "Some((violation.provider, 0, net_p, net_n as usize, 0))", "Some((violation.provider, 0, 0, 0, 0))"),
     ],
     "refill-does-not-spread": [
         (DRC + "fills.rs", "        wanted.extend(spread);\n", ""),

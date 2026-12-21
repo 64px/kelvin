@@ -115,12 +115,12 @@ fn two_pairs() -> String {
 fn diffpair_gap_findings_of_two_pairs_keep_the_order_of_the_pairs() {
     let path = pair_path("dp-gap", &two_pairs());
     with_rules(&path, GAP_RULE);
-    let edits = [moves(&item_id(302), "0mm", "0.2mm"), moves(&item_id(304), "0mm", "0.2mm"), moves(&item_id(302), "0mm", "-0.2mm"), moves(&item_id(305), "0mm", "1mm"), deletes(&item_id(303))];
+    let edits = [moves(&item_id(304), "0mm", "0.2mm"), moves(&item_id(302), "0mm", "0.2mm"), moves(&item_id(304), "0mm", "-0.2mm"), moves(&item_id(305), "0mm", "1mm"), deletes(&item_id(301))];
     let steps = agree("dp gap", &path, &edits);
     all_updated("dp gap", &steps);
     let found: Vec<Vec<Vec<u32>>> = steps.iter().map(|step| numbered(step, "DiffPairGapOutOfRange")).collect();
     show("dp gap", &found);
-    assert_eq!(found, [vec![vec![301, 302]], vec![vec![301, 302], vec![303, 304]], vec![vec![303, 304]], vec![vec![303, 304]], vec![]]);
+    assert_eq!(found, [vec![vec![303, 304]], vec![vec![301, 302], vec![303, 304]], vec![vec![301, 302]], vec![vec![301, 302]], vec![]]);
 }
 
 #[test]
@@ -190,25 +190,43 @@ fn courtyard_footprint(n: u32, at: (f64, f64), pad: bool) -> String {
 }
 
 #[test]
-#[ignore = "release: the courtyard findings of a footprint that moves toward another and away follow the clearance to the nanometre, and the findings of a third footprint stay where they are"]
+#[ignore = "release: the courtyard findings of footprints that move toward each other follow the clearance to the nanometre and list the pairs by the uuid ranks of their footprints, whatever the order of the footprint list"]
 fn courtyard_findings_follow_the_clearance_at_the_boundary_and_keep_the_order_of_the_pairs() {
     let head = HEAD.replace("(25 \"Edge.Cuts\" user)", "(5 \"F.SilkS\" user) (31 \"F.CrtYd\" user) (29 \"B.CrtYd\" user) (25 \"Edge.Cuts\" user)");
-    let items = format!("{OUTLINE}{}{}{}", courtyard_footprint(401, (100.0, 100.0), false), courtyard_footprint(411, (110.0, 100.0), true), courtyard_footprint(421, (120.0, 100.0), false));
+    let items = format!("{OUTLINE}{}{}{}", courtyard_footprint(421, (116.0, 100.0), false), courtyard_footprint(411, (108.0, 100.0), true), courtyard_footprint(401, (100.0, 100.0), false));
     let path = synthetic_on("courtyard", &head, &items);
     with_rules(&path, "(version 1)\n(rule \"c\" (constraint courtyard_clearance (min 3mm)))\n");
+    let moved = |n: u32, dx: &str| moves(&item_id(n), dx, "0mm");
     let edits = [
-        moves(&item_id(411), "-2.999999mm", "0mm"),
-        moves(&item_id(411), "-0.000001mm", "0mm"),
-        moves(&item_id(411), "-0.000001mm", "0mm"),
-        moves(&item_id(411), "-0.5mm", "0mm"),
-        moves(&item_id(411), "-5mm", "0mm"),
-        moves(&item_id(411), "8mm", "0mm"),
-        moves(&item_id(421), "0mm", "1mm"),
+        moved(411, "-1.5mm"),
+        moved(421, "-3mm"),
+        moved(401, "-0.499999mm"),
+        moved(401, "-0.000001mm"),
+        moved(401, "-0.000001mm"),
+        moved(401, "1mm"),
+        moved(411, "-6mm"),
+        moved(411, "6mm"),
     ];
     let steps = agree("courtyard", &path, &edits);
     all_updated("courtyard", &steps);
     let found: Vec<(Vec<Vec<u32>>, Vec<Vec<u32>>)> = steps.iter().map(|step| (numbered(step, "OverlappingFootprints"), numbered(step, "PthInCourtyard"))).collect();
     show("courtyard", &found);
-    assert!(found.iter().any(|(overlapping, _)| !overlapping.is_empty()));
+    assert!(found.iter().any(|(overlapping, _)| overlapping.len() == 2));
     assert!(found.iter().any(|(overlapping, _)| overlapping.is_empty()));
+}
+
+#[test]
+#[ignore = "release: findings of the misc phases (disabled layer, text variable, assertion) keep the order of the phases when one of them is taken again and the others are kept"]
+fn misc_findings_of_the_phases_keep_the_order_of_the_phases() {
+    let text = format!("  (gr_text \"${{GONE}}\" (at 100 120) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 1 1) (thickness 0.15))))\n", item_id(122));
+    let items = format!("{OUTLINE}{text}{}{}", layered_track(121, (100.0, 100.0), (110.0, 100.0), "In1.Cu"), plain_track(123, (100.0, 110.0), (110.0, 110.0), 1));
+    let path = synthetic("misc-phases", &items);
+    with_rules(&path, "(version 1)\n(rule \"wide\" (condition \"A.Type == 'Track'\") (constraint assertion \"A.Width >= 0.3mm\"))\n");
+    let width = |n: u32, nm: i64| sets(&item_id(n), "Width", json!(nm));
+    let edits = [moves(&item_id(121), "0mm", "1mm"), sets(&item_id(122), "Text", json!("plain")), sets(&item_id(122), "Text", json!("${GONE}")), width(123, 400_000), width(123, 100_000), deletes(&item_id(121))];
+    let steps = agree("misc phases", &path, &edits);
+    all_updated("misc phases", &steps);
+    let kinds = |step: &Step| (numbered(step, "DisabledLayerItem"), numbered(step, "UnresolvedVariable"), numbered(step, "AssertionFailure"));
+    show("misc phases", &steps.iter().map(kinds).collect::<Vec<_>>());
+    assert!(steps.iter().any(|step| { let (disabled, unresolved, assertion) = kinds(step); !disabled.is_empty() && !unresolved.is_empty() && !assertion.is_empty() }));
 }
