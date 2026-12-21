@@ -30,6 +30,14 @@ Press `Ctrl+J` (`Cmd+J` on macOS) or click the sparkle button at the right end o
 
 ![The agent bar at the bottom of the canvas with a request typed in, the agent picker at its left, and the mode, Review, at its right.](images/agent-bar.png)
 
+### Choose a model and reasoning effort
+
+Open the agent menu on the left of the bar and select **Codex** or **Claude**. Open the menu again and choose **Model** or **Reasoning effort**. On wider windows, the model button also opens the list directly. Choose **Default** in either list to let the agent decide that setting.
+
+Kelvin remembers both choices for each agent in each project. Changing a choice starts a fresh agent session on the next message. Earlier messages remain in **History**. Wait for any active request to finish before switching.
+
+Codex lists visible models from its local `models_cache.json`. If the list is empty, sign in and run Codex once, then reopen the menu. Choosing a model shows its reported effort levels and resets any incompatible effort to **Default**. Kelvin still ignores the user's Codex configuration and keeps the same tool restrictions. Claude Code uses model aliases. Availability and effort support depend on your CLI version and account.
+
 ### What it needs
 
 The bar contains no model. It runs an agent program already installed on your computer and signed in with your own account:
