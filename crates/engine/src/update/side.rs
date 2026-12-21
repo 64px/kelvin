@@ -1,5 +1,6 @@
 use std::ffi::OsStr;
 use std::fs::File;
+use std::io::Write;
 use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -288,6 +289,14 @@ fn settle(install: &Install, home: &Path, version: &str) {
     }
 }
 
+fn write_record(install: &Install, home: &Path, text: &str) -> std::io::Result<()> {
+    let mut file = File::create(home.join("from"))?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    layout::sync_dir(home)?;
+    layout::sync_dir(&install.state)
+}
+
 fn retire(install: &Install, folder: &Path, version: &str) -> Result<(), String> {
     let holder = claim(install, version)?;
     failpoint("retire-claimed");
@@ -295,7 +304,7 @@ fn retire(install: &Install, folder: &Path, version: &str) -> Result<(), String>
     let home = install.state.join(format!("{RETIRED}{id}"));
     std::fs::create_dir(&home).map_err(|error| named(&home, error))?;
     failpoint("retire-home");
-    if let Err(error) = std::fs::write(home.join("from"), record(version, &id)).and_then(|()| {
+    if let Err(error) = write_record(install, &home, &record(version, &id)).and_then(|()| {
         failpoint("retire-recorded");
         std::fs::rename(folder, home.join("unit"))
     }) {
