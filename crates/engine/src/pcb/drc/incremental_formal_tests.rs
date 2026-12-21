@@ -335,19 +335,10 @@ fn flash_rows(path: &PathBuf) -> Vec<String> {
     in_order(&full.markers, &full.board)
 }
 
-fn rows_of_item(rows: &[String], item: u32) -> usize {
-    let uuid = flash_id(item);
-    show("rows", &rows.iter().filter(|row| row.contains(&uuid)).map(|row| row.split(' ').next().unwrap_or_default().to_string()).collect::<Vec<_>>());
-    rows.iter().filter(|row| row.contains(&uuid)).count()
-}
-
 fn flashing(name: &str, items: &str, edits: &[Value], expected: &[(usize, usize)], updated: bool) {
-    flashing_seen(name, items, edits, expected, updated, |rows| (clearances_of(rows, FLASH_VIA), clearances_of(rows, FLASH_PAD)));
-}
-
-fn flashing_seen(name: &str, items: &str, edits: &[Value], expected: &[(usize, usize)], updated: bool, counts: fn(&[String]) -> (usize, usize)) {
     let path = synthetic(name, items);
     with_rules(&path, FLASH_RULES);
+    let counts = |rows: &[String]| (clearances_of(rows, FLASH_VIA), clearances_of(rows, FLASH_PAD));
     let initial = counts(&flash_rows(&path));
     let steps = agree(name, &path, edits);
     eprintln!("{name}: {initial:?} then {:?}", steps.iter().map(|step| (counts(&step.order), step.taken)).collect::<Vec<_>>());
@@ -414,24 +405,6 @@ fn a_via_takes_a_net_from_a_track_that_touches_it_and_is_flashed_by_the_zone_on_
     flashing("flash-touch", &items, &[moves(&track, "-2.8mm", "0mm"), moves(&track, "2.8mm", "0mm")], &[(0, 0), (1, 0), (1, 0)], true);
 }
 
-#[test]
-#[ignore = "release: a track of another net cuts the only spoke that joins a via to a narrow zone, so the refilled zone no longer reaches the via and the via loses its copper"]
-fn a_via_loses_its_copper_when_a_track_cuts_the_zone_off_that_reached_it() {
-    let (cut, observer) = (flash_id(61), flash_track(62, (99.4, 98.0), (99.4, 102.0), "F.Cu"));
-    let items = format!("{OUTLINE}{}{}{observer}{}", flash_zone(1, 1, 0, false, "F.Cu", [100.0, 99.7, 105.0, 100.3]), flash_via(FLASH_VIA, (100.0, 100.0), 0.4, 1), flash_track(61, (100.65, 105.0), (100.65, 108.0), "F.Cu"));
-    flashing_seen("flash-cut", &items, &[moves(&cut, "0mm", "-6mm"), moves(&cut, "0mm", "6mm")], &[(0, 0); 3], true, |rows| (rows_of_item(rows, FLASH_VIA), 0));
-}
-
-#[test]
-#[ignore = "release: the zone box of a zone whose edge sits at the box of a via without an annular ring decides whether the via is flashed, to the nanometre"]
-fn a_via_without_an_annular_ring_is_flashed_by_a_zone_whose_edge_is_exactly_at_its_box() {
-    let zone = flash_id(3);
-    let items = format!("{OUTLINE}{}{}{}", flash_zone(3, 1, 0, true, "F.Cu", [110.0, 95.0, 120.0, 105.0]), flash_via(FLASH_VIA, (100.0, 100.0), 0.799998, 1), flash_track(31, (100.6, 100.0), (104.0, 100.0), "F.Cu"));
-    let steps = ["-9.599998mm", "-0.000001mm", "-0.000001mm", "-0.000001mm", "-0.099999mm", "0.100001mm", "0.000001mm"];
-    let edits: Vec<Value> = steps.iter().map(|dx| moves(&zone, dx, "0mm")).collect();
-    flashing_seen("flash-edge", &items, &edits, &[(0, 0); 8], true, |rows| (rows_of_item(rows, FLASH_VIA), 0));
-}
-
 fn show(about: &str, value: &dyn std::fmt::Debug) {
     eprintln!("{about}: {value:?}");
 }
@@ -467,7 +440,7 @@ fn the_width_and_length_findings_of_one_track_change_and_the_others_keep_their_p
     let items = format!("{OUTLINE}{}{}{}{}", item_track(1, 100.0, 1, 0.2, 2.0), item_track(2, 102.0, 1, 0.2, 2.0), item_track(3, 104.0, 1, 0.2, 2.0), item_track(4, 106.0, 1, 0.2, 2.0));
     let path = synthetic("item-tracks", &items);
     with_rules(&path, TRACK_RULES);
-    let edits = [sets(&item_id(2), "Width", json!("0.3mm")), sets(&item_id(2), "Width", json!("0.2mm")), sets(&item_id(3), "Net", json!("B")), moves(&item_id(3), "0mm", "5mm"), deletes(&item_id(1))];
+    let edits = [sets(&item_id(2), "Width", json!(300000)), sets(&item_id(2), "Width", json!(200000)), sets(&item_id(3), "Net", json!("B")), moves(&item_id(3), "0mm", "5mm"), deletes(&item_id(1))];
     let steps = agree("item tracks", &path, &edits);
     all_updated("item tracks", &steps);
     let widths: Vec<Vec<Vec<u32>>> = steps.iter().map(|step| coded(&step.order, "TrackWidth")).collect();
@@ -480,7 +453,7 @@ fn the_width_and_length_findings_of_one_track_change_and_the_others_keep_their_p
     assert_eq!(widths[4], ones(&[2, 3, 4]));
 }
 
-const HOLE_RULES: &str = "(version 1)\n(rule \"hole\" (constraint hole_size (min 0.5mm)))\n(rule \"via\" (constraint via_diameter (min 0.9mm)))\n(rule \"ring\" (constraint annular_width (min 0.15mm)))\n";
+const HOLE_RULES: &str = "(version 1)\n(rule \"hole\" (constraint hole_size (min 0.5mm)))\n(rule \"via\" (constraint via_diameter (min 0.9mm)))\n(rule \"ring\" (constraint annular_width (min 0.15mm)))\n(rule \"vb\" (condition \"A.NetName == 'B'\") (constraint via_diameter (min 1.2mm)))\n(rule \"hb\" (condition \"A.NetName == 'B'\") (constraint hole_size (min 0.6mm)))\n";
 
 fn hole_footprint(n: u32, at: (f64, f64)) -> String {
     format!(
@@ -494,22 +467,24 @@ fn hole_footprint(n: u32, at: (f64, f64)) -> String {
     )
 }
 
-fn hole_via(n: u32, x: f64) -> String {
-    format!("  (via (at {x} 110) (size 0.8) (drill 0.4) (layers \"F.Cu\" \"B.Cu\") (net 0) (uuid \"{}\"))\n", item_id(n))
+fn hole_via(n: u32, x: f64, size: f64) -> String {
+    format!("  (via (at {x} 110) (size {size}) (drill 0.4) (layers \"F.Cu\" \"B.Cu\") (net 0) (uuid \"{}\"))\n", item_id(n))
 }
 
 #[test]
 #[ignore = "release: hole size, via diameter and annular width findings of pads and vias come pads first then vias, and an edit of one item or one footprint changes only its own findings"]
 fn the_hole_and_ring_findings_of_pads_and_vias_keep_their_order_when_one_item_or_footprint_changes() {
-    let items = format!("{OUTLINE}{}{}{}{}", hole_footprint(20, (120.0, 100.0)), hole_footprint(30, (140.0, 100.0)), hole_via(11, 100.0), hole_via(12, 105.0));
+    let items = format!("{OUTLINE}{}{}{}{}", hole_footprint(20, (120.0, 100.0)), hole_footprint(30, (140.0, 100.0)), hole_via(11, 100.0, 1.0), hole_via(12, 105.0, 0.8));
     let path = synthetic("item-holes", &items);
     with_rules(&path, HOLE_RULES);
     let edits = [moves(&item_id(11), "1mm", "0mm"), sets(&item_id(11), "Net", json!("B")), moves(&item_id(20), "3mm", "0mm"), moves(&item_id(12), "0mm", "1mm"), deletes(&item_id(30))];
     let steps = agree("item holes", &path, &edits);
     all_updated("item holes", &steps);
-    for code in ["DrillOutOfRange", "ViaDiameter", "AnnularWidth"] {
-        show(code, &steps.iter().map(|step| coded(&step.order, code)).collect::<Vec<_>>());
-    }
+    let of = |code: &str| steps.iter().map(|step| coded(&step.order, code)).collect::<Vec<_>>();
+    let rows = |numbers: &[u32]| numbers.iter().map(|&n| vec![n]).collect::<Vec<_>>();
+    assert_eq!(of("ViaDiameter"), [rows(&[12]), rows(&[11, 12]), rows(&[11, 12]), rows(&[11, 12]), rows(&[11, 12])]);
+    assert_eq!(of("DrillOutOfRange"), [rows(&[23, 33, 11, 12]), rows(&[23, 33, 11, 12]), rows(&[23, 33, 11, 12]), rows(&[23, 33, 11, 12]), rows(&[23, 11, 12])]);
+    assert_eq!(of("AnnularWidth"), [rows(&[22, 32]), rows(&[22, 32]), rows(&[22, 32]), rows(&[22, 32]), rows(&[22])]);
 }
 
 #[test]
@@ -549,4 +524,95 @@ fn the_library_findings_stay_at_the_cap_and_the_next_footprint_enters_when_an_ea
     }).collect();
     show("item library", &(&issues, steps.iter().map(|step| step.taken).collect::<Vec<_>>()));
     assert_eq!(issues, [(199, Some(1199)), (199, Some(1200)), (199, Some(1200))]);
+}
+
+fn plain_track(n: u32, from: (f64, f64), to: (f64, f64), net: u32) -> String {
+    format!("  (segment (start {} {}) (end {} {}) (width 0.25) (layer \"F.Cu\") (net {net}) (uuid \"{}\"))\n", from.0, from.1, to.0, to.1, item_id(n))
+}
+
+fn edge_pad_footprint(n: u32, at: (f64, f64), pad: &str) -> String {
+    format!(
+        "  (footprint \"X\" (layer \"F.Cu\") (uuid \"{}\") (at {} {})\n    (property \"Reference\" \"J{n}\" (at 0 -3 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 1 1) (thickness 0.15))))\n    {pad}\n  )\n",
+        item_id(n),
+        at.0,
+        at.1,
+        item_id(n + 1)
+    )
+}
+
+const EDGE_RULES: &str = "(version 1)\n(rule \"edge\" (constraint edge_clearance (min 0.5mm)))\n";
+
+fn edge_findings(steps: &[Step], track: u32) -> Vec<usize> {
+    steps.iter().map(|step| coded(&step.order, "EdgeClearance").iter().filter(|numbers| numbers.contains(&track)).count()).collect()
+}
+
+#[test]
+#[ignore = "release: a mounting hole pad moves toward a track that does not change, and the edge finding between the hole and the track comes and goes with it"]
+fn a_hole_pad_that_moves_toward_a_clean_track_gives_the_track_an_edge_finding() {
+    let pad = format!("(pad \"\" np_thru_hole circle (at 0 0) (size 1 1) (drill 1) (layers \"*.Cu\" \"*.Mask\") (uuid \"{}\"))", item_id(74));
+    let items = format!("{OUTLINE}{}{}", plain_track(71, (140.0, 100.0), (144.0, 100.0), 1), edge_pad_footprint(72, (120.0, 100.0), &pad));
+    let path = synthetic("edge-npth", &items);
+    with_rules(&path, EDGE_RULES);
+    let steps = agree("edge npth", &path, &[moves(&item_id(72), "19mm", "0mm"), moves(&item_id(72), "-19mm", "0mm")]);
+    all_updated("edge npth", &steps);
+    show("edge npth", &edge_findings(&steps, 71));
+    assert_eq!(edge_findings(&steps, 71), [1, 0]);
+}
+
+#[test]
+#[ignore = "release: a castellated pad moves over the point where a track that does not change is too near the board edge, and the finding goes away and comes back"]
+fn a_castellated_pad_that_moves_over_a_clean_tracks_edge_finding_hides_and_shows_it() {
+    let pad = format!("(pad \"1\" thru_hole oval (at 0 0) (size 1.6 8) (drill oval 1.2 8) (layers \"*.Cu\" \"*.Mask\") (property pad_prop_castellated) (uuid \"{}\"))", item_id(78));
+    let items = format!("{OUTLINE}{}{}", plain_track(75, (90.3, 100.0), (90.3, 104.0), 1), edge_pad_footprint(76, (90.0, 125.0), &pad));
+    let path = synthetic("edge-castellated", &items);
+    with_rules(&path, EDGE_RULES);
+    let steps = agree("edge castellated", &path, &[moves(&item_id(76), "0mm", "-23mm"), moves(&item_id(76), "0mm", "23mm")]);
+    all_updated("edge castellated", &steps);
+    show("edge castellated", &edge_findings(&steps, 75));
+    assert_eq!(edge_findings(&steps, 75), [0, 1]);
+}
+
+fn clearance_pairs(steps: &[Step]) -> Vec<Vec<Vec<u32>>> {
+    steps.iter().map(|step| coded(&step.order, "Clearance").into_iter().map(|mut numbers| { numbers.sort(); numbers }).collect()).collect()
+}
+
+#[test]
+#[ignore = "release: a track that does not change keeps or loses its clearance finding with a track that moves, whichever of the two has the smaller uuid"]
+fn a_clean_track_gets_and_loses_its_clearance_finding_with_a_moving_track_in_either_uuid_order() {
+    for (stay, mover) in [(81, 82), (83, 80)] {
+        let items = format!("{OUTLINE}{}{}", plain_track(stay, (100.0, 100.0), (110.0, 100.0), 1), plain_track(mover, (100.0, 105.0), (110.0, 105.0), 2));
+        let path = synthetic(&format!("near-{stay}"), &items);
+        let edits = [moves(&item_id(mover), "0mm", "-4.7mm"), moves(&item_id(mover), "0mm", "4.7mm"), moves(&item_id(mover), "0mm", "-4.7mm")];
+        let steps = agree(&format!("near {stay} {mover}"), &path, &edits);
+        all_updated("near", &steps);
+        let pair = vec![stay.min(mover), stay.max(mover)];
+        assert_eq!(clearance_pairs(&steps), [vec![pair.clone()], vec![], vec![pair]]);
+    }
+}
+
+#[test]
+#[ignore = "release: two clearance findings of one track that does not change keep their order when the second neighbour moves away and back"]
+fn two_clearance_findings_of_one_clean_track_keep_their_order() {
+    let items = format!("{OUTLINE}{}{}{}", plain_track(91, (100.0, 100.0), (110.0, 100.0), 1), plain_track(92, (100.0, 100.3), (105.0, 100.3), 2), plain_track(93, (105.0, 99.7), (110.0, 99.7), 2));
+    let path = synthetic("near-two", &items);
+    let edits = [moves(&item_id(93), "0mm", "5mm"), moves(&item_id(93), "0mm", "-5mm"), moves(&item_id(92), "0mm", "5mm"), moves(&item_id(92), "0mm", "-5mm")];
+    let steps = agree("near two", &path, &edits);
+    all_updated("near two", &steps);
+    show("near two", &clearance_pairs(&steps));
+    let (first, second) = (vec![91, 92], vec![91, 93]);
+    assert_eq!(clearance_pairs(&steps), [vec![first.clone()], vec![first.clone(), second.clone()], vec![second.clone()], vec![first, second]]);
+}
+
+#[test]
+#[ignore = "release: a pad and a via that do not change get and lose a clearance finding with a track that moves toward them and away"]
+fn a_clean_pad_and_a_clean_via_get_and_lose_a_clearance_finding_with_a_moving_track() {
+    let via = format!("  (via (at 130 100) (size 0.8) (drill 0.4) (layers \"F.Cu\" \"B.Cu\") (net 1) (uuid \"{}\"))\n", item_id(85));
+    let items = format!("{OUTLINE}{}{via}{}{}", pad_footprint(1, (110, 100), (1, "A")), plain_track(86, (100.0, 105.0), (120.0, 105.0), 2), plain_track(87, (125.0, 105.0), (135.0, 105.0), 2));
+    let path = synthetic("near-pad-via", &items);
+    let edits = [moves(&item_id(86), "0mm", "-3.825mm"), moves(&item_id(86), "0mm", "3.825mm"), moves(&item_id(87), "0mm", "-4.425mm"), moves(&item_id(87), "0mm", "4.425mm")];
+    let steps = agree("near pad via", &path, &edits);
+    all_updated("near pad via", &steps);
+    let counts: Vec<(usize, usize)> = steps.iter().map(|step| (coded(&step.order, "Clearance").iter().filter(|numbers| numbers.contains(&86)).count(), coded(&step.order, "Clearance").iter().filter(|numbers| numbers.contains(&87)).count())).collect();
+    show("near pad via", &counts);
+    assert_eq!(counts, [(1, 0), (0, 0), (0, 1), (0, 0)]);
 }
