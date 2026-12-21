@@ -79,8 +79,8 @@ fn issue_40_a_preview_leaves_the_project_folder_byte_identical_and_its_library_e
     assert_eq!(preview["placed"], 1, "{preview}");
     assert_eq!(files_under(&dir), before);
 
-    let later = error(go(&mut engine, &format!("return {BUILD_FOO}"), Mode::Preview));
-    assert!(later.contains("Local"), "{later}");
+    let later = value(go(&mut engine, &format!("return {BUILD_FOO}"), Mode::Preview));
+    assert!(later["problems"][0]["why"].as_str().unwrap().contains("no symbol library is named \"Local\""), "{later}");
     assert_eq!(files_under(&dir), before);
 }
 
