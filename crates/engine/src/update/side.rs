@@ -220,6 +220,7 @@ fn confirm_for(install: &Install, running: &str, launched: Option<&str>) -> bool
 
 const RETIRED: &str = "retired-";
 const OWNER: &str = "kelvin-retired 1";
+const CONDEMNED: &str = "deleting";
 
 fn claim(install: &Install, version: &str) -> Result<File, String> {
     let holder = layout::presence(&install.state, version);
@@ -260,16 +261,28 @@ fn put_back(install: &Install, home: &Path, version: &str, reason: &str) {
     }
 }
 
+fn condemn(install: &Install, home: &Path) {
+    let condemned = home.join(CONDEMNED);
+    let removed = match std::fs::rename(home.join("unit"), &condemned) {
+        Ok(()) => {
+            failpoint("unit-condemned");
+            swap::remove(&condemned)
+        }
+        Err(_) if condemned.exists() => swap::remove(&condemned),
+        Err(error) => Err(named(home, error)),
+    };
+    failpoint("unit-removed");
+    if let Err(error) = removed.and_then(|()| swap::remove(home)) {
+        swap::note(&Work(install.state.clone()).log(), &format!("cleaning up: {error}"));
+    }
+}
+
 fn settle(install: &Install, home: &Path, version: &str) {
     let unit = home.join("unit");
     let checked = differences(&unit, true);
     failpoint("settle-checked");
     match checked {
-        Ok(found) if found.is_empty() => {
-            if let Err(error) = swap::remove(home) {
-                swap::note(&Work(install.state.clone()).log(), &format!("cleaning up: {error}"));
-            }
-        }
+        Ok(found) if found.is_empty() => condemn(install, home),
         Ok(found) => put_back(install, home, version, &format!("it holds files that are not Kelvin's ({})", found.iter().take(3).cloned().collect::<Vec<_>>().join(", "))),
         Err(error) => put_back(install, home, version, &format!("its file list cannot be checked ({error})")),
     }
@@ -318,7 +331,7 @@ fn resume(install: &Install) {
             continue;
         };
         let names: Vec<String> = std::fs::read_dir(&home).into_iter().flatten().flatten().map(|inside| inside.file_name().to_string_lossy().into_owned()).collect();
-        if names.iter().any(|inside| inside != "from" && inside != "unit") {
+        if names.iter().any(|inside| inside != "from" && inside != "unit" && inside != CONDEMNED) {
             swap::note(&log, &format!("cleaning up: {} holds more than Kelvin put there and is left alone", home.display()));
             continue;
         }
@@ -330,7 +343,9 @@ fn resume(install: &Install) {
             }
         };
         failpoint("resume-claimed");
-        if names.iter().any(|inside| inside == "unit") {
+        if names.iter().any(|inside| inside == CONDEMNED) {
+            condemn(install, &home);
+        } else if names.iter().any(|inside| inside == "unit") {
             settle(install, &home, &version);
         } else if let Err(error) = std::fs::remove_file(home.join("from")).and_then(|()| std::fs::remove_dir(&home)) {
             swap::note(&log, &named(&home, error));
