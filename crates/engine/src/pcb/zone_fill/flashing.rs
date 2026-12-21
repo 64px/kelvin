@@ -1,120 +1,6 @@
 use super::*;
-use super::super::pad::{Pad, ZoneLayerOverrides};
-use super::super::shared::Shared;
-use super::super::track::Via;
-pub(super) enum Dirty {
-    All,
-    Only { vias: HashSet<usize>, pads: HashSet<(usize, usize)> },
-}
-
-impl Dirty {
-    fn via(&self, track: usize) -> bool {
-        match self {
-            Dirty::All => true,
-            Dirty::Only { vias, .. } => vias.contains(&track),
-        }
-    }
-
-    fn pad(&self, footprint: usize, pad: usize) -> bool {
-        match self {
-            Dirty::All => true,
-            Dirty::Only { pads, .. } => pads.contains(&(footprint, pad)),
-        }
-    }
-}
-
-fn same_but_overrides<T: Clone + PartialEq>(was: &T, now: &T, overrides: impl FnOnce(&mut T, &T)) -> bool {
-    let mut aligned = was.clone();
-    overrides(&mut aligned, now);
-    aligned == *now
-}
-
-pub(super) fn keep_flashing_of_clean_items(board: &mut Board, reference: &Board, max_error: i32) -> Dirty {
-    let same_frame = board.legacy == reference.legacy && board.nets == reference.nets && board.copper_layer_count == reference.copper_layer_count && board.design.tent_vias_front == reference.design.tent_vias_front && board.design.tent_vias_back == reference.design.tent_vias_back && board.enabled_layers == reference.enabled_layers;
-    if !same_frame {
-        return Dirty::All;
-    }
-    let before: HashMap<Kiid, &Shared<Zone>> = reference.zones.iter().map(|zone| (zone.uuid, zone)).collect();
-    let now: HashSet<Kiid> = board.zones.iter().map(|zone| zone.uuid).collect();
-    let mut changed: Vec<&Zone> = reference.zones.iter().filter(|zone| !now.contains(&zone.uuid)).map(|zone| &**zone).collect();
-    for zone in &board.zones {
-        match before.get(&zone.uuid) {
-            Some(&was) if Shared::ptr_eq(was, zone) || **was == **zone => {}
-            Some(&was) => changed.extend([&**was, &**zone]),
-            None => changed.push(&**zone),
-        }
-    }
-    if changed.iter().any(|zone| zone.is_rule_area) {
-        return Dirty::All;
-    }
-    let boxes: Vec<Box2I> = changed.iter().map(|zone| zone_bbox(zone)).collect();
-    let near = |bbox: Box2I, center: crate::geom::V2, reach: i32| {
-        let square = Box2I::by_center(center, crate::geom::vector2d::V2L::new(2 * reach as i64, 2 * reach as i64));
-        boxes.iter().any(|zone| zone.intersects(&bbox) || zone.intersects(&square))
-    };
-    let mut vias: HashMap<Kiid, Option<&Via>> = HashMap::new();
-    for track in reference.tracks.iter() {
-        if let BoardTrack::Via(via) = track {
-            vias.entry(via.uuid).and_modify(|seen| *seen = None).or_insert(Some(via));
-        }
-    }
-    let mut pads: HashMap<Kiid, Option<&Pad>> = HashMap::new();
-    for pad in reference.footprints.iter().flat_map(|footprint| footprint.pads.iter()) {
-        pads.entry(pad.uuid).and_modify(|seen| *seen = None).or_insert(Some(pad));
-    }
-    let shared: &Board = &*board;
-    let clean_vias: Vec<(usize, ZoneLayerOverrides)> = shared
-        .tracks
-        .par_iter()
-        .enumerate()
-        .filter_map(|(t, track)| {
-            let BoardTrack::Via(via) = track else { return None };
-            let was = (*vias.get(&via.uuid)?)?;
-            if !via.padstack.remove_unconnected() || !same_but_overrides(was, via, |was, now| was.zone_layer_overrides = now.zone_layer_overrides.clone()) {
-                return None;
-            }
-            let hole = via.drill_value(&shared.legacy, shared.net_name(via.net)) / 2 + 1;
-            let reach = via.padstack.unique_layers().into_iter().map(|layer| via.width(layer) / 2).fold(hole, i32::max);
-            (!near(via.bounding_box(), via.pos, reach)).then(|| (t, was.zone_layer_overrides.clone()))
-        })
-        .collect();
-    let clean_pads: Vec<(usize, usize, ZoneLayerOverrides)> = shared
-        .footprints
-        .par_iter()
-        .enumerate()
-        .flat_map_iter(|(f, footprint)| {
-            let (pads, near) = (&pads, &near);
-            footprint.pads.iter().enumerate().filter_map(move |(p, pad)| {
-                let was = (*pads.get(&pad.uuid)?)?;
-                if !pad.padstack.remove_unconnected() || !same_but_overrides(was, pad, |was, now| was.zone_layer_overrides = now.zone_layer_overrides) {
-                    return None;
-                }
-                let drill = pad.padstack.drill.size;
-                let hole = if drill.x > 0 && drill.y > 0 { drill.x.min(drill.y) / 2 } else { 0 };
-                let reach = pad.padstack.layer_set.seq().into_iter().map(|layer| pad.padstack.copper_layer(layer).shape.size).map(|size| size.x.min(size.y) / 2).fold(hole, i32::max);
-                (!near(pad.build_effective_shapes(max_error).bbox, pad.pos, reach)).then_some((f, p, was.zone_layer_overrides))
-            })
-        })
-        .collect();
-    let mut dirty_vias: HashSet<usize> = shared.tracks.iter().enumerate().filter(|(_, track)| matches!(track, BoardTrack::Via(_))).map(|(t, _)| t).collect();
-    let mut dirty_pads: HashSet<(usize, usize)> = shared.footprints.iter().enumerate().flat_map(|(f, footprint)| (0..footprint.pads.len()).map(move |p| (f, p))).collect();
-    for (t, overrides) in clean_vias {
-        dirty_vias.remove(&t);
-        if matches!(&board.tracks[t], BoardTrack::Via(via) if via.zone_layer_overrides != overrides) {
-            let BoardTrack::Via(via) = &mut board.tracks[t] else { unreachable!() };
-            via.zone_layer_overrides = overrides;
-        }
-    }
-    for (f, p, overrides) in clean_pads {
-        dirty_pads.remove(&(f, p));
-        if board.footprints[f].pads[p].zone_layer_overrides != overrides {
-            board.footprints[f].pads[p].zone_layer_overrides = overrides;
-        }
-    }
-    Dirty::Only { vias: dirty_vias, pads: dirty_pads }
-}
-
-pub(super) fn set_conditional_flashing(board: &mut Board, board_cu: Lset, max_error: i32, dirty: &Dirty) {
+use super::super::pad::ZoneLayerOverrides;
+pub(super) fn set_conditional_flashing(board: &mut Board, board_cu: Lset, max_error: i32) {
     let zones: Vec<(usize, ShapePolySet, Box2I)> =
         board.zones.iter().enumerate().map(|(i, zone)| (i, zone_outline_poly_set(zone), zone_bbox(zone))).collect();
     let in_pour_keepout = |board: &Board, bbox: &Box2I, layer: PcbLayerId, point: crate::geom::V2| {
@@ -155,9 +41,6 @@ pub(super) fn set_conditional_flashing(board: &mut Board, board_cu: Lset, max_er
         .enumerate()
         .filter_map(|(t, track)| {
             let BoardTrack::Via(via) = track else { return None };
-            if !dirty.via(t) {
-                return None;
-            }
             if !via.padstack.remove_unconnected() {
                 return Some((t, Vec::new()));
             }
@@ -194,7 +77,7 @@ pub(super) fn set_conditional_flashing(board: &mut Board, board_cu: Lset, max_er
         .enumerate()
         .flat_map_iter(|(f, fp)| {
             let (in_pour_keepout, highest_priority_zone) = (&in_pour_keepout, &highest_priority_zone);
-            fp.pads.iter().enumerate().filter(move |&(p, _)| dirty.pad(f, p)).map(move |(p, pad)| {
+            fp.pads.iter().enumerate().map(move |(p, pad)| {
                 if !pad.padstack.remove_unconnected() {
                     return (f, p, Vec::new());
                 }
@@ -240,7 +123,7 @@ pub(super) fn set_conditional_flashing(board: &mut Board, board_cu: Lset, max_er
     }
 }
 
-pub(super) fn reevaluate_flashing(board: &mut Board, board_cu: Lset, memo: Option<&Memo>, dirty: &Dirty) {
+pub(super) fn reevaluate_flashing(board: &mut Board, board_cu: Lset, memo: Option<&Memo>) {
     let querying = crate::pcb::drc::phase::phase("flashing: queries");
     let copper_count = board.copper_layer_count;
     let shared: &Board = &*board;
@@ -249,7 +132,7 @@ pub(super) fn reevaluate_flashing(board: &mut Board, board_cu: Lset, memo: Optio
         .par_iter()
         .enumerate()
         .flat_map_iter(|(t, track)| match track {
-            BoardTrack::Via(via) if dirty.via(t) => {
+            BoardTrack::Via(via) => {
                 let hole_radius = via.drill_value(&shared.legacy, shared.net_name(via.net)) / 2;
                 let layers = via.layer_set(copper_count, shared.design.tent_vias_front, shared.design.tent_vias_back).and(board_cu).seq();
                 layers.into_iter().filter(|&layer| via.zone_layer_override(layer) == ZoneLayerOverride::ForceFlashed).map(|layer| (t, layer, via.net, via.pos, hole_radius.max(via.width(layer) / 2))).collect::<Vec<_>>()
@@ -262,7 +145,7 @@ pub(super) fn reevaluate_flashing(board: &mut Board, board_cu: Lset, memo: Optio
         .par_iter()
         .enumerate()
         .flat_map_iter(|(f, fp)| {
-            fp.pads.iter().enumerate().filter(move |&(p, _)| dirty.pad(f, p)).flat_map(move |(p, pad)| {
+            fp.pads.iter().enumerate().flat_map(move |(p, pad)| {
                 let drill = pad.padstack.drill.size;
                 let hole_radius = if drill.x > 0 && drill.y > 0 { drill.x.min(drill.y) / 2 } else { 0 };
                 let layers = pad.padstack.layer_set.and(board_cu).seq();
