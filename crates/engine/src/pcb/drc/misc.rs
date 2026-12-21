@@ -40,18 +40,22 @@ pub const ALL_BASIC_ITEMS: [i32; 14] = [
 
 pub fn run(run: &mut DrcRun) -> bool {
     if !run.is_error_limit_exceeded(DrcCode::InvalidOutline) {
+        let _outline = super::phase::phase("misc: outline");
         super::misc_outline::test_outline(run);
     }
     if !run.is_error_limit_exceeded(DrcCode::DisabledLayerItem) {
+        let _disabled = super::phase::phase("misc: disabled layers");
         test_disabled_layers(run);
     }
     if !run.is_error_limit_exceeded(DrcCode::UnresolvedVariable) {
+        let _vars = super::phase::phase("misc: text vars");
         test_text_vars(run);
     }
     if !run.is_error_limit_exceeded(DrcCode::AssertionFailure)
         || !run.is_error_limit_exceeded(DrcCode::GenericWarning)
         || !run.is_error_limit_exceeded(DrcCode::GenericError)
     {
+        let _assertions = super::phase::phase("misc: assertions");
         test_assertions(run);
     }
     if !run.is_error_limit_exceeded(DrcCode::MissingTuningProfile) {
@@ -144,6 +148,10 @@ fn test_assertion(run: &mut DrcRun, item: Option<ItemId>, text: &str, position: 
     matched
 }
 
+fn can_hold_variable(raw: &str) -> bool {
+    raw.contains(['$', '%', '{']) || raw.contains(crate::font::strings::ESCAPED_DOLLAR)
+}
+
 fn has_unresolved_variable(text: &str) -> bool {
     text.find("${").is_some_and(|at| text[at..].contains('}'))
 }
@@ -157,6 +165,9 @@ fn test_text_vars(run: &mut DrcRun) {
             return;
         }
         let Some(text) = text_of(pcb, item) else { continue };
+        if !can_hold_variable(&text.base.text) {
+            continue;
+        }
         let position = item_position(run.board, item);
         let layer = item.layer(pcb);
         if test_assertion(run, Some(item), &text.base.text, position, MarkerLayer::Board(layer)) {

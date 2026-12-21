@@ -3,6 +3,8 @@
 
 use std::sync::OnceLock;
 
+use rayon::prelude::*;
+
 use crate::geom::box2::Box2I;
 use crate::geom::vector2d::V2;
 use crate::libeval::drc_rule::{DrcConstraintType, Severity};
@@ -173,7 +175,8 @@ pub fn run(run: &mut DrcRun) -> bool {
         items.push(item);
         true
     });
-    let units: Vec<(usize, ItemId)> = items.into_iter().enumerate().collect();
+    let (engine, board) = (run.engine, run.board.board);
+    let units: Vec<(usize, ItemId)> = items.into_par_iter().enumerate().filter(|&(_, item)| engine.examines_local_item(item.uuid(board))).collect();
     let areas = RuleAreas::of(run.engine, run.board);
     drop(setup);
     let _items = phase("disallow: items");
