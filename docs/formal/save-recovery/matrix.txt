@@ -1,0 +1,28 @@
+# name | model | invariant | constants (key=value, space separated) | expected: ok or violated
+clean-lostwork-unix | RecoveryProtocol | NoLostWork | Unix=TRUE | ok
+clean-lostwork-win | RecoveryProtocol | NoLostWork | Unix=FALSE | ok
+clean-falsesaved-win | RecoveryProtocol | NoFalseSaved | Unix=FALSE | ok
+finding-false-mark-after-lock-failure | RecoveryProtocol | NoFalseSaved | Unix=TRUE | violated
+clean-keeps | RecoveryProtocol | KeepsWhatItReplaces | Unix=TRUE | ok
+clean-noclobber | RecoveryProtocol | NoClobber | Unix=TRUE | ok
+clean-newer | RecoveryProtocol | RestoreNeverReplacesNewer | Unix=TRUE | ok
+finding-restore-buries-draft | RecoveryProtocol | RestoreKeepsOffer | Unix=FALSE | violated
+finding-partial-save-buries-draft | RecoveryProtocol | PartialSaveKeepsDrafts | Unix=FALSE | violated
+finding-draft-needs-a-mark | RecoveryProtocol | DraftNeedsNoMark | Unix=TRUE | violated
+finding-restore-blocked-by-lock | RecoveryProtocol | RestoreCanLock | Unix=TRUE | violated
+finding-offer-for-saved-work | RecoveryProtocol | OfferSound | Unix=FALSE | violated
+finding-restore-race | RecoveryProtocol | NoClobber | QuietRestore=FALSE | violated
+ok-restore-not-blocked-win | RecoveryProtocol | RestoreCanLock | Unix=FALSE | ok
+break-blindsuppress | RecoveryProtocol | NoLostWork | Break=blindsuppress | violated
+break-nojournal | RecoveryProtocol | OfferSound | Break=nojournal Unix=FALSE | violated
+break-norecheck | RecoveryProtocol | RestoreNeverReplacesNewer | Break=norecheck Unix=FALSE | violated
+break-nobackup | RecoveryProtocol | KeepsWhatItReplaces | Break=nobackup | violated
+break-tagold | RecoveryProtocol | NoFalseSaved | Break=tagold Unix=FALSE | violated
+break-frommem | RecoveryProtocol | NoFalseSaved | Break=frommem Unix=FALSE | violated
+break-noteafter | RecoveryProtocol | OfferSound | Break=noteafter Unix=FALSE | violated
+lock-unix | HistoryLock | Exclusion | Unix=TRUE | violated
+lock-unix-ownerdrop | HistoryLock | Exclusion | Unix=TRUE Break=ownerdrop | violated
+lock-unix-live | HistoryLock | Exclusion | Unix=TRUE Break=live | ok
+lock-unix-live-holder | HistoryLock | HolderHasFile | Unix=TRUE Break=both | ok
+lock-win | HistoryLock | Exclusion | Unix=FALSE | ok
+break-winshare | HistoryLock | Exclusion | Unix=FALSE Break=winshare | violated
