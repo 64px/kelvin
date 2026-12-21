@@ -1,0 +1,10 @@
+control uncaught
+reach-without-slack caught
+renets-not-in-nets uncaught
+renets-not-in-boxes uncaught
+merge-not-sorted caught
+near-takes-everything uncaught
+old-near-findings-not-reexamined caught
+refill-does-not-spread uncaught
+refill-reach-without-reach uncaught
+reach-growth-not-a-fallback uncaught
