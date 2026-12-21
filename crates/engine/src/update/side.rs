@@ -304,7 +304,7 @@ fn resume(install: &Install) {
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some(id) = name.strip_prefix(RETIRED) else { continue };
         let home = entry.path();
-        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) || std::fs::remove_dir(&home).is_ok() {
             continue;
         }
         let version = std::fs::read_to_string(home.join("from")).ok().and_then(|text| {

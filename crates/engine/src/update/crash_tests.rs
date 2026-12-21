@@ -141,7 +141,6 @@ fn retired_homes(install: &Install) -> Vec<PathBuf> {
 }
 
 #[test]
-#[ignore = "bug: a kill between creating retired-<id> and writing its record leaves an empty folder that the next cleanup never removes"]
 fn a_kill_at_each_step_of_a_cleanup_keeps_a_version_that_starts_and_the_users_file_and_the_next_cleanup_finishes() {
     let (directory, install, work) = tidy_setup("tidy-all");
     let ((), seen) = running_tidy(&install, &work).finish();
