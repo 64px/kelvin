@@ -54,3 +54,20 @@ What I checked:
 - `with_the_recovery_dialog_up_and_no_project_open_the_refusal_names_the_dialog` (pins 2; fails on main, which answers only `the app has no project open`; also checks that the plain text returns once the dialogs are answered).
 - `while_a_project_loads_the_refusal_says_so_and_asks_for_a_repeat` (pins 1).
 - `an_open_dialog_does_not_hold_a_call_that_has_a_design_to_run_on` (kept: it drives the frame loop, `agent_events`, and guards the contract that an unattended run is not stalled by a dialog; the original hypothesis of this lane).
+
+## Break checks (one changed line each; `final-2.log`)
+
+| # | Changed line | Failed |
+| --- | --- | --- |
+| N1 | `bound.rs`: the open dialog is never named (`confirm.asking()` replaced by `None`) | `with_the_recovery_dialog_up_and_no_project_open_the_refusal_names_the_dialog` |
+| N2 | `bound.rs`: the loading branch never matches | `while_a_project_loads_the_refusal_says_so_and_asks_for_a_repeat` |
+| N3 | `attach.rs`: `if self.confirm.is_open() { break; }` added to the dispatch loop (a dialog holds calls) | `an_open_dialog_does_not_hold_a_call_that_has_a_design_to_run_on` |
+
+## Gates on this head (`final-2.log`, PC, seat-router)
+
+- `kelvin-app` filters `shell::attach::`, `autosave::`, `shell::workspace::`, `shell::agentbar::`, `shell::plugins::`, `ai_switch`: 230 passed, 0 failed, 6 ignored.
+- `kelvin-cli` (all binaries): ok (144 passed in the main binary, 7 ignored).
+- `cargo check --workspace --all-targets`: finished, no error.
+- `cargo xtask`: `comments` 0, `dead-pub` 0, `dup-fn` 0, `swallow` 0, `test-bar` 0, `agent-text` ok (tools/list 3447 B, instructions 1238 B, hash unchanged).
+- `python3 ~/kelvin-build/021-size-check.py`: 0 over.
+- The first clean run of the break script failed to build once with `extern location for kelvin_launcher does not exist` (a target folder race on the seat); the second clean run passed 3 of 3.
