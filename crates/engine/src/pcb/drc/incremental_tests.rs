@@ -329,21 +329,14 @@ fn a_narrow_connection_finding_that_lists_another_nets_track_survives_an_edit_of
 
 #[test]
 fn a_track_of_another_net_moved_beside_a_neck_brings_the_rule_that_finds_it() {
-    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: false };
-    let dir = crate::test_ref::scratch("incremental-neck-first-item");
-    let path = dir.join("neck.kicad_pcb");
-    let segment = |start: &str, end: &str, width: &str, net: u32, uuid: &str| format!("  (segment (start {start}) (end {end}) (width {width}) (layer \"F.Cu\") (net {net}) (uuid \"{uuid}\"))\n");
-    let items = [
-        segment("130 110", "132 110", "0.2", 2, "dddddddd-0000-4000-8000-0000000000b1"),
-        segment("100 100", "110 100", "1", 1, "dddddddd-0000-4000-8000-0000000000a1"),
-        segment("110 100", "112 100", "0.15", 1, "dddddddd-0000-4000-8000-0000000000a2"),
-        segment("112 100", "122 100", "1", 1, "dddddddd-0000-4000-8000-0000000000a3"),
-    ];
-    std::fs::write(&path, format!("(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\")\n  (general (thickness 1.6))\n  (paper \"A4\")\n  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n  (setup (pad_to_mask_clearance 0))\n  (net 0 \"\")\n  (net 1 \"A\")\n  (net 2 \"B\")\n{})\n", items.concat())).unwrap();
-    std::fs::write(path.with_extension("kicad_dru"), "(version 1)\n(rule b_first (constraint connection_width (min 0.2mm)) (condition \"A.NetName == 'B'\"))\n").unwrap();
-    let edit = json!({ "command": "item.move", "args": { "ids": ["id:dddddddd-0000-4000-8000-0000000000b1"], "dx": "-20mm", "dy": "-9.75mm" } });
+    let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true };
+    let path = corpus("qa/data/pcbnew", "connection_width_rules");
+    let before = reference(&Engine::open(&path).unwrap(), wanted);
+    let net_2_neck = |run: &Run| connection_width_rows(run).iter().any(|row| row.contains("Track [net_2]"));
+    assert!(!net_2_neck(&before), "net_2's neck lies outside the high_current area, and its own rule passes it");
+    let edit = json!({ "command": "item.move", "args": { "ids": ["id:5fd40a5e-8558-46fc-9321-fcda035db40b"], "dx": "-0.2mm", "dy": "4.578mm" } });
     let (taken, got, full) = update_after(&path, edit, wanted);
     assert!(matches!(taken, Taken::Updated { .. }), "{taken:?}");
-    assert!(!connection_width_rows(&full).is_empty(), "the full check finds the neck once a net B track comes first");
+    assert!(net_2_neck(&full), "the net_HC track sorts first at net_2's neck, so the High_current rule finds it: {:#?}", connection_width_rows(&full));
     assert_eq!(got.listed, full.listed);
 }
