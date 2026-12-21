@@ -7,7 +7,7 @@ use crate::kiid::Kiid;
 
 use super::super::super::board::Board;
 use super::super::super::expr::ExprBoard;
-use super::super::super::expr::item::all_items;
+use super::super::super::expr::item::{ItemId, all_items};
 use super::super::super::component_class::ComponentClassSettings;
 use super::super::super::design_settings::BoardDesignSettings;
 use super::super::super::layer::{Lset, PcbLayerId};
@@ -23,6 +23,7 @@ pub(super) enum Scope {
     Nets,
     Near,
     Layers,
+    Items,
 }
 
 pub(super) fn scope(provider: u8) -> Scope {
@@ -31,6 +32,7 @@ pub(super) fn scope(provider: u8) -> Scope {
         "connection_width" | "zone_connections" => Scope::Nets,
         "copper_clearance" | "edge_clearance" | "disallow" => Scope::Near,
         "sliver_checker" => Scope::Layers,
+        "track_width" | "via_diameter" | "hole_size" | "annular_width" | "track_segment_length" | "text_dims" | "text_mirroring" => Scope::Items,
         _ => Scope::Whole,
     }
 }
@@ -55,6 +57,7 @@ pub(super) struct Plan {
     zones: HashSet<Kiid>,
     zone_order: HashMap<Kiid, usize>,
     nets_whole: bool,
+    duplicated: HashSet<Kiid>,
 }
 
 type Order = (u8, u8, i32, usize, usize);
@@ -101,6 +104,22 @@ fn nets_near(expr: &ExprBoard, dirty: &[Box2I], reach: i32) -> HashSet<i32> {
     all_items(expr.board).into_iter().filter_map(|item| item.net(expr.board).filter(|_| near.iter().any(|bbox| bbox.intersects(&expr.bounding_box(item))))).collect()
 }
 
+fn item_rank(item: ItemId, pads_first: bool) -> Option<(i32, usize, usize)> {
+    let footprint = |footprint: u32, part: usize, index: u32| (3, footprint as usize, part << 32 | index as usize);
+    Some(match item {
+        ItemId::Track(index) => (if pads_first { 4 } else { 0 }, index as usize, 0),
+        ItemId::Drawing(index) => (1, index as usize, 0),
+        ItemId::TableCell { table, cell } => (1, table as usize, cell as usize + 1),
+        ItemId::Zone(index) => (2, index as usize, 0),
+        ItemId::Field { footprint: f, field } => footprint(f, 0, field),
+        ItemId::Pad { footprint: f, pad } => footprint(f, 1, pad),
+        ItemId::FpDrawing { footprint: f, drawing } => footprint(f, 2, drawing),
+        ItemId::FpZone { footprint: f, zone } => footprint(f, 3, zone),
+        ItemId::Footprint(f) => footprint(f, 4, 0),
+        _ => return None,
+    })
+}
+
 fn copper_layers(edit: &Changes) -> Lset {
     edit.copper.iter().fold(Lset::default(), |layers, (_, more)| layers.or(*more))
 }
@@ -116,7 +135,7 @@ impl Plan {
         let near_found: Vec<&Violation> = base.noted.iter().map(|noted| &noted.violation).filter(|violation| scope(violation.provider) == Scope::Near && !pair(violation)).collect();
         let near_items: HashSet<Kiid> = near_found.iter().flat_map(|violation| violation.items.iter().copied()).collect();
         let near = near_region(&dirty, &near_found, reach);
-        let mut plan = Plan { changed, dirty, near_items, near, nets, layers, zones: edit.zones.clone(), zone_order, nets_whole: false };
+        let mut plan = Plan { changed, dirty, near_items, near, nets, layers, zones: edit.zones.clone(), zone_order, nets_whole: false, duplicated: base.duplicated.clone() };
         loop {
             let more: HashSet<i32> = base.noted.iter().filter(|noted| scope(noted.violation.provider) == Scope::Nets && plan.replaces(noted)).flat_map(|noted| noted.nets.iter().copied()).filter(|net| !plan.nets.contains(net)).collect();
             if more.is_empty() {
@@ -136,10 +155,17 @@ impl Plan {
         }
     }
 
-    fn order(&self, violation: &Violation) -> Option<Order> {
+    fn order(&self, violation: &Violation, expr: &ExprBoard) -> Option<Order> {
         match scope(violation.provider) {
             Scope::Layers => Some((violation.provider, 0, layer_of(violation)?, 0, 0)),
             Scope::Near => self.zone_pair(violation).and_then(|(a, b)| Some((violation.provider, 1, layer_of(violation)?, a, b))),
+            Scope::Items => match violation.items[..] {
+                [uuid] if !self.duplicated.contains(&uuid) => {
+                    let pads_first = PROVIDERS[usize::from(violation.provider)].name == "hole_size";
+                    item_rank(expr.item_by_uuid(&uuid)?, pads_first).map(|(class, a, b)| (violation.provider, 0, class, a, b))
+                }
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -159,6 +185,7 @@ impl Plan {
         checker.examine_near(Arc::new(self.near.clone()));
         checker.examine_layers(self.layers);
         checker.examine_zones(Arc::new(self.zones.clone()));
+        checker.examine_items(Arc::new(self.changed.clone()));
     }
 
     fn affected(&self, violation: &Violation) -> bool {
@@ -173,6 +200,7 @@ impl Plan {
             Scope::Near if self.zone_pair(violation).is_some() => self.pair_examined(violation),
             Scope::Near => self.affected(violation),
             Scope::Layers => layer_of(violation).is_none_or(|layer| self.layers.contains(PcbLayerId(layer))),
+            Scope::Items => violation.items.iter().any(|uuid| self.changed.contains(uuid)),
         }
     }
 
@@ -184,6 +212,7 @@ impl Plan {
             Scope::Near if self.zone_pair(violation).is_some() => self.pair_examined(violation),
             Scope::Near => self.near.iter().any(|bbox| bbox.contains(violation.position)),
             Scope::Layers => layer_of(violation).is_none_or(|layer| self.layers.contains(PcbLayerId(layer))),
+            Scope::Items => violation.items.iter().any(|uuid| self.changed.contains(uuid)),
         }
     }
 
@@ -196,16 +225,16 @@ impl Plan {
         }
     }
 
-    pub(super) fn merge(&self, old: &[Noted], fresh: Vec<Noted>) -> Option<Vec<Noted>> {
+    pub(super) fn merge(&self, old: &[Noted], fresh: Vec<Noted>, expr: &ExprBoard) -> Option<Vec<Noted>> {
         assert!(old.iter().filter(|noted| self.replaces(noted)).all(|noted| self.examines(noted)), "an update replaces only findings that its narrowed run examines again");
         let mut merged: Vec<Noted> = old.iter().filter(|noted| !self.replaces(noted)).map(Noted::clone).collect();
         let taken: Vec<Noted> = fresh.into_iter().filter(|noted| self.takes(noted)).collect();
-        let unordered = |found: &[Noted]| found.iter().filter(|noted| self.order(&noted.violation).is_none()).map(|noted| noted.violation.provider).collect::<HashSet<u8>>();
+        let unordered = |found: &[Noted]| found.iter().filter(|noted| self.order(&noted.violation, expr).is_none()).map(|noted| noted.violation.provider).collect::<HashSet<u8>>();
         if !unordered(&merged).is_disjoint(&unordered(&taken)) {
             return None;
         }
         merged.extend(taken);
-        merged.sort_by_key(|noted| self.order(&noted.violation).unwrap_or((noted.violation.provider, 0, i32::MIN, 0, 0)));
+        merged.sort_by_key(|noted| self.order(&noted.violation, expr).unwrap_or((noted.violation.provider, 0, i32::MIN, 0, 0)));
         Some(merged)
     }
 }
