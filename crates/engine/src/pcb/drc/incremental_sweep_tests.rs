@@ -42,6 +42,10 @@ fn board_of(engine: &Engine) -> std::sync::Arc<Board> {
     engine.design().board.as_ref().map(|(_, board)| board.clone()).expect("the design has a board")
 }
 
+fn say(text: &str) {
+    eprintln!("{text}");
+}
+
 fn record(tally: &mut Tally, about: &str, label: &str, taken: Taken, got: &Run, full: &Run) {
     tally.edits += 1;
     match taken {
@@ -50,7 +54,7 @@ fn record(tally: &mut Tally, about: &str, label: &str, taken: Taken, got: &Run, 
     }
     if let Some(difference) = differs(got, full) {
         let text = format!("MISMATCH {about} {label} {taken:?}: {difference}");
-        eprintln!("{text}");
+        say(&text);
         tally.mismatches.push(text);
     }
 }
@@ -58,7 +62,7 @@ fn record(tally: &mut Tally, about: &str, label: &str, taken: Taken, got: &Run, 
 fn single(engine: &mut Engine, wanted: Wanted, base: &Checked, about: &str, label: &str, call: Value, tally: &mut Tally) {
     let edit = call.to_string();
     if let Err(error) = apply(engine, call) {
-        eprintln!("{about} {label} refused: {error}");
+        say(&format!("{about} {label} refused: {error}"));
         return;
     }
     let (got, _, taken) = incremental(engine, wanted, Some(base));
@@ -334,7 +338,7 @@ fn every_corpus_board_gives_the_same_findings_after_single_edits_and_boundary_pr
         let until = started + std::time::Duration::from_secs(seconds);
         let mut tally = Tally::default();
         let Ok(mut engine) = Engine::open(&path) else {
-            eprintln!("{about}: does not open");
+            say(&format!("{about}: does not open"));
             continue;
         };
         if engine.design().board.is_none() {
@@ -368,7 +372,7 @@ fn every_corpus_board_gives_the_same_findings_after_single_edits_and_boundary_pr
         if wanted.refill {
             merged_edits(&path, wanted, &about, cap, until, &mut tally);
         }
-        eprintln!("board {index} {about}: {} edits, {} mismatches, {} updated, full {:?}, {:.1} s", tally.edits, tally.mismatches.len(), tally.updated, tally.full, started.elapsed().as_secs_f64());
+        say(&format!("board {index} {about}: {} edits, {} mismatches, {} updated, full {:?}, {:.1} s", tally.edits, tally.mismatches.len(), tally.updated, tally.full, started.elapsed().as_secs_f64()));
         total.edits += tally.edits;
         total.updated += tally.updated;
         total.mismatches.extend(tally.mismatches);
@@ -376,6 +380,6 @@ fn every_corpus_board_gives_the_same_findings_after_single_edits_and_boundary_pr
             *total.full.entry(kind).or_default() += count;
         }
     }
-    eprintln!("TOTAL setting {setting}: {} edits, {} mismatches, {} updated, full {:?}", total.edits, total.mismatches.len(), total.updated, total.full);
+    say(&format!("TOTAL setting {setting}: {} edits, {} mismatches, {} updated, full {:?}", total.edits, total.mismatches.len(), total.updated, total.full));
     assert!(total.mismatches.is_empty(), "{} of {} edits differ from the full check", total.mismatches.len(), total.edits);
 }

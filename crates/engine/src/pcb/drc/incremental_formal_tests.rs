@@ -90,6 +90,7 @@ pub(super) fn walk_edits(path: &PathBuf, edits: &[Value], wanted: Wanted) -> Vec
 
 fn agree(about: &str, path: &PathBuf, edits: &[Value]) -> Vec<Step> {
     let steps = walk_edits(path, edits, wanted());
+    eprintln!("{about}: {:?}", steps.iter().map(|step| (step.taken, step.markers)).collect::<Vec<_>>());
     for (index, step) in steps.iter().enumerate() {
         assert!(step.difference.is_none(), "{about}, edit {index} {}: {:?}: {}", edits[index], step.taken, step.difference.as_deref().unwrap_or_default());
     }
@@ -110,8 +111,7 @@ fn a_zone_kept_by_a_far_pad_through_a_track_chain_loses_its_fill_when_the_pad_go
     let items = format!("{OUTLINE}{ZONE}{}{}{PAD_FOOTPRINT}", CHAIN[0], CHAIN[1]);
     let path = synthetic("chain-anchor", &items);
     let edits = [deletes("cccccccc-0000-4000-8000-0000000000f1")];
-    let steps = agree("pad deleted", &path, &edits);
-    eprintln!("chain anchor: {:?}", steps.iter().map(|step| (step.taken, step.markers)).collect::<Vec<_>>());
+    agree("pad deleted", &path, &edits);
     let path = synthetic("chain-middle", &items);
     let edits = [deletes("cccccccc-0000-4000-8000-0000000000b2")];
     agree("chain track deleted", &path, &edits);
@@ -134,8 +134,7 @@ fn the_second_track_on_a_big_free_pad_is_flagged_in_either_order_after_the_first
         let path = synthetic(&format!("free-pad-{first}"), &free_pad_items(first));
         let (a, b) = ("dddddddd-0000-4000-8000-000000000001", "dddddddd-0000-4000-8000-000000000002");
         let edits = [moves(a, "0mm", "0.05mm"), sets(a, "Net", json!("B")), sets(a, "Net", json!("A")), deletes(a), sets(b, "Net", json!("A")), moves(b, "0mm", "-0.05mm")];
-        let steps = agree(&format!("free pad, first {first}"), &path, &edits);
-        eprintln!("free pad {first}: {:?}", steps.iter().map(|step| (step.taken, step.markers)).collect::<Vec<_>>());
+        agree(&format!("free pad, first {first}"), &path, &edits);
     }
 }
 
@@ -183,8 +182,7 @@ fn tracks_that_lose_their_net_with_a_far_pad_start_to_violate_a_neighbour_of_tha
     let path = synthetic("renet-chain", &format!("{OUTLINE}{}{}{neighbour}{PAD_FOOTPRINT}", chain[0], chain[1]));
     with_rules(&path, WIDE_RULE);
     let edits = [deletes("cccccccc-0000-4000-8000-0000000000f1")];
-    let steps = agree("pad deleted", &path, &edits);
-    eprintln!("renet chain: {:?}", steps.iter().map(|step| (step.taken, step.markers)).collect::<Vec<_>>());
+    agree("pad deleted", &path, &edits);
 }
 
 fn pad_footprint(n: u32, at: (u32, u32), net: (u32, &str)) -> String {
