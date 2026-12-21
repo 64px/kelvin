@@ -35,7 +35,7 @@ pub(super) fn scope(provider: u8) -> Scope {
         "copper_clearance" => Scope::Near,
         "edge_clearance" => Scope::Edge,
         "sliver_checker" => Scope::Layers,
-        "track_width" | "via_diameter" | "hole_size" | "annular_width" | "track_segment_length" | "text_dims" | "text_mirroring" | "disallow" | "misc" => Scope::Items,
+        "track_width" | "via_diameter" | "hole_size" | "annular_width" | "track_segment_length" | "text_dims" | "text_mirroring" | "disallow" | "misc" | "courtyard_clearance" => Scope::Items,
         _ => Scope::Whole,
     }
 }
@@ -59,6 +59,7 @@ pub(super) struct Plan {
     zone_order: HashMap<Kiid, usize>,
     nets_whole: bool,
     duplicated: HashSet<Kiid>,
+    footprint_rank: Vec<usize>,
 }
 
 type Order = (u8, u8, i32, usize, usize);
@@ -94,6 +95,16 @@ fn zone_order(board: &Board) -> HashMap<Kiid, usize> {
     let board_zones = board.zones.iter().map(|zone| zone.uuid);
     let footprint_zones = board.footprints.iter().flat_map(|footprint| footprint.zones.iter().map(|zone| zone.uuid));
     board_zones.chain(footprint_zones).enumerate().map(|(rank, uuid)| (uuid, rank)).collect()
+}
+
+fn footprint_rank(board: &Board) -> Vec<usize> {
+    let mut by_uuid: Vec<usize> = (0..board.footprints.len()).collect();
+    by_uuid.sort_by_key(|&index| board.footprints[index].uuid);
+    let mut rank = vec![0; by_uuid.len()];
+    for (position, index) in by_uuid.into_iter().enumerate() {
+        rank[index] = position;
+    }
+    rank
 }
 
 fn nets_near(expr: &ExprBoard, dirty: &[Box2I], reach: i32) -> HashSet<i32> {
@@ -172,7 +183,8 @@ impl Plan {
         let zone_order = zone_order(expr.board);
         let mut near = near_region(&dirty, reach);
         near.extend(copper_units(base, expr, &zone_order));
-        let mut plan = Plan { changed, near, nets, layers, zones: edit.zones.clone(), zone_order, nets_whole: false, duplicated: base.duplicated.clone() };
+        let footprint_rank = footprint_rank(expr.board);
+        let mut plan = Plan { changed, near, nets, layers, zones: edit.zones.clone(), zone_order, nets_whole: false, duplicated: base.duplicated.clone(), footprint_rank };
         loop {
             let more: HashSet<i32> = base.noted.iter().filter(|noted| scope(noted.violation.provider) == Scope::Nets && plan.replaces(noted, expr)).flat_map(|noted| noted.nets.iter().copied()).filter(|net| !plan.nets.contains(net)).collect();
             if more.is_empty() {
@@ -202,6 +214,9 @@ impl Plan {
                 if name == "misc" && (violation.items.is_empty() || board_wide(violation)) {
                     return Some((violation.provider, phase, 0, 0, 0));
                 }
+                if name == "courtyard_clearance" {
+                    return self.courtyard_order(violation, expr).map(|(phase, a, b)| (violation.provider, phase, 0, a, b));
+                }
                 let uuid = primary(violation)?;
                 if self.duplicated.contains(&uuid) {
                     return None;
@@ -209,6 +224,21 @@ impl Plan {
                 item_rank(expr.item_by_uuid(&uuid)?, name == "hole_size").map(|(class, a, b)| (violation.provider, phase, class, a, b))
             }
             _ => None,
+        }
+    }
+
+    fn courtyard_order(&self, violation: &Violation, expr: &ExprBoard) -> Option<(u8, usize, usize)> {
+        let footprint_of = |uuid: &Kiid| match expr.item_by_uuid(uuid).filter(|_| !self.duplicated.contains(uuid))? {
+            ItemId::Footprint(footprint) | ItemId::Pad { footprint, .. } => Some(footprint as usize),
+            _ => None,
+        };
+        let footprints: Vec<usize> = violation.items.iter().map(footprint_of).collect::<Option<_>>()?;
+        match violation.code {
+            DrcCode::MalformedCourtyard | DrcCode::MissingCourtyard => Some((0, *footprints.first()?, 0)),
+            _ => {
+                let ranks = footprints.iter().map(|&footprint| self.footprint_rank[footprint]);
+                Some((1, ranks.clone().min()?, ranks.max()?))
+            }
         }
     }
 
