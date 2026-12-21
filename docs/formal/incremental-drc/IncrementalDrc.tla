@@ -36,7 +36,7 @@ CONSTANTS
     Plan2,            \* FALSE: round 1 (providers 4 and 5 run whole, Near re-examines). TRUE: the speed plan (every provider narrowed, merge by key, no fallback on a mix)
     Break             \* "none" or the name of one deliberate break of the algorithm
 
-BreakNames == {"none", "nets", "zones", "order", "spread", "rules", "renets", "carry", "ranreach", "copperskip", "anchor", "reexamine", "nearbox", "comps", "dupkey"}
+BreakNames == {"none", "nets", "zones", "order", "spread", "rules", "renets", "carry", "ranreach", "copperskip", "anchor", "reexamine", "nearbox", "comps", "dupkey", "closure", "netsnear", "netswhole"}
 ASSUME Break \in BreakNames
 
 Cells == 0..(W - 1)
@@ -51,6 +51,10 @@ ZB == 10
 Conn == 1
 FillClr == 1
 Rules == {1, 2, 3}
+\* connection_width lists every copper item within the minimum width of the narrow spot (NetList); merge.rs examines the nets of all
+\* items within NetReach (twice the largest connection width) of the dirty region.
+NetList == 1
+NetReach == 2
 
 Max(a, b) == IF a > b THEN a ELSE b
 Min(a, b) == IF a < b THEN a ELSE b
@@ -172,7 +176,7 @@ FillAll(items, zones) ==
 (***************************************************************************)
 (* Providers on the board that the checker loads (items after propagation) *)
 (***************************************************************************)
-Finding(p, a, b, x) == [p |-> p, a |-> a, b |-> b, x |-> x]
+Finding(p, a, b, x) == [p |-> p, a |-> a, b |-> b, x |-> x, l |-> {}, ns |-> {}]
 
 \* The providers in the order of the registry (PROVIDERS): item-local checks first, the near ones, a whole-board one
 \* in the middle, the net-wide ones, and sliver_checker last. The merge must interleave kept and fresh findings.
@@ -202,8 +206,15 @@ NetOpen(items, zones, F, n) ==
 
 NetPos(items, zones, F, n) == LET nodes == NetNodes(items, zones, F, n) IN CHOOSE p \in {PosOf(items, x) : x \in nodes} : \A q \in {PosOf(items, x) : x \in nodes} : p <= q
 
+Listed(items, x) == {i \in Present(items) : Dist(items[i].pos, x) <= NetList}
+
+NetsFinding(items, zones, F, n) ==
+    LET x == NetPos(items, zones, F, n)
+        l == Listed(items, x)
+    IN [p |-> PNets, a |-> n, b |-> 0, x |-> x, l |-> l, ns |-> {n} \cup {items[i].net : i \in l}]
+
 NetsFindings(items, zones, F, only) ==
-    {Finding(PNets, n, 0, NetPos(items, zones, F, n)) : n \in {m \in 1..2 : m \in only /\ NetOpen(items, zones, F, m)}}
+    {NetsFinding(items, zones, F, n) : n \in {m \in 1..2 : m \in only /\ NetOpen(items, zones, F, m)}}
 
 WholeFindings(items, zones, F) ==
     LET dangling == {k \in Present(items) : items[k].net # 0 /\ ~items[k].pad
@@ -308,21 +319,29 @@ SeqToSet(s) == {s[k] : k \in 1..Len(s)}
 
 Scope(p) == CASE p = PNear -> "near" [] p = PNets -> "nets" [] p = PItems /\ Plan2 -> "items" [] p = PComps /\ Plan2 -> "comps" [] OTHER -> "whole"
 
-FindingIds(f) == CASE f.p = PNear -> {f.a, f.b} [] f.p = PNets \/ f.p = PComps -> {} [] OTHER -> {f.a}
-FindingNets(f) == IF f.p = PNets THEN {f.a} ELSE {}
+FindingIds(f) == CASE f.p = PNear -> {f.a, f.b} [] f.p = PNets -> f.l [] f.p = PComps -> {} [] OTHER -> {f.a}
 
-Plan(edit, base, renets, reach) ==
+RECURSIVE CloseNets(_, _, _)
+CloseNets(nets, changed, oldNets) ==
+    LET more == UNION {f.ns : f \in {g \in oldNets : g.ns \cap nets # {} \/ g.l \cap changed # {}}} \ nets
+    IN IF Break = "closure" \/ more = {} THEN nets ELSE CloseNets(nets \cup more, changed, oldNets)
+
+Plan(edit, base, renets, reach, items) ==
     LET reachU == Max(reach, base.reach)
         allRenets == base.renetted \cup renets
         changed == edit.items \cup {r.id : r \in allRenets}
         boxes == edit.boxes \cup {r.box : r \in allRenets}
-        nets == edit.nets \cup {r.was : r \in allRenets} \cup {r.now : r \in allRenets}
+        nets0 == edit.nets \cup {r.was : r \in allRenets} \cup {r.now : r \in allRenets}
         dirty == {Inflate(b, Exact) : b \in boxes}
+        nearNets == IF Break = "netsnear" THEN {} ELSE {items[k].net : k \in {j \in Present(items) : \E d \in dirty : Meets(Inflate(d, NetReach), ItemBox(items[j]))}}
+        oldNets == {f \in SeqToSet(base.noted) : f.p = PNets}
+        closed == CloseNets(nets0 \cup nearNets, changed, oldNets)
+        whole == Break # "netswhole" /\ \E f \in oldNets : ~(f.ns \cap closed # {} \/ f.l \cap changed # {})
         nearFound == IF Plan2 \/ Break = "reexamine" THEN {} ELSE {f \in SeqToSet(base.noted) : f.p = PNear}
         nearItems == UNION {FindingIds(f) : f \in nearFound}
         near == {Inflate(b, reachU) : b \in dirty} \cup (IF Break = "nearbox" THEN {} ELSE {Inflate(Box(f.x, f.x), reachU) : f \in nearFound})
     IN [changed |-> changed, dirty |-> dirty, nearItems |-> nearItems, near |-> near,
-        nets |-> IF Break = "nets" THEN {} ELSE nets]
+        nets |-> IF Break = "nets" THEN {} ELSE closed, whole |-> whole]
 
 Affected(plan, f) ==
     \/ FindingIds(f) \cap (plan.changed \cup plan.nearItems) # {}
@@ -334,7 +353,7 @@ TouchesDirty(plan, f) == \E d \in plan.dirty : Meets(Inflate(d, CompReach), Box(
 
 Replaces(plan, f) ==
     CASE Scope(f.p) = "whole" -> TRUE
-      [] Scope(f.p) = "nets" -> FindingNets(f) \cap plan.nets # {} \/ FindingIds(f) \cap plan.changed # {}
+      [] Scope(f.p) = "nets" -> plan.whole \/ f.ns \cap plan.nets # {} \/ f.l \cap plan.changed # {}
       [] Scope(f.p) = "items" -> FindingIds(f) \cap plan.changed # {}
       [] Scope(f.p) = "comps" -> TouchesDirty(plan, f)
       [] OTHER -> Affected(plan, f)
@@ -344,7 +363,7 @@ Takes(plan, f) == Scope(f.p) = "whole" \/ Scope(f.p) = "nets" \/ Scope(f.p) = "i
 \* The narrowed run emits, in the full run's order, what the examined items and nets produce.
 Examined(items, plan, f) ==
     IF f.p = PNear THEN \E b \in plan.near : Meets(b, ItemBox(items[IF f.a >= ZB THEN f.b ELSE f.a]))
-    ELSE IF f.p = PNets THEN f.a \in plan.nets
+    ELSE IF f.p = PNets THEN plan.whole \/ f.a \in plan.nets
     ELSE IF f.p = PItems /\ Plan2 THEN f.a \in plan.changed
     ELSE IF f.p = PComps /\ Plan2 THEN TouchesDirty(plan, f)
     ELSE TRUE
@@ -366,10 +385,11 @@ Merge(plan, old, freshAll) ==
     LET kept == SelectSeq(old, LAMBDA f : ~Replaces(plan, f))
         taken == SelectSeq(freshAll, LAMBDA f : Takes(plan, f))
         mixes == \E p \in 1..5 : (\E k \in 1..Len(kept) : kept[k].p = p) /\ (\E k \in 1..Len(taken) : taken[k].p = p)
-    IN IF Plan2 THEN [ok |-> TRUE, seq |-> IF Break = "dupkey" THEN SortByProvider(kept \o taken, 1) ELSE SortByKey(kept \o taken)]
+        panic == \E k \in 1..Len(old) : Scope(old[k].p) = "nets" /\ Replaces(plan, old[k]) /\ ~(plan.whole \/ old[k].ns \subseteq plan.nets)
+    IN IF Plan2 THEN [ok |-> TRUE, panic |-> panic, seq |-> IF Break = "dupkey" THEN SortByProvider(kept \o taken, 1) ELSE SortByKey(kept \o taken)]
        ELSE IF mixes THEN [ok |-> FALSE]
-       ELSE IF Break = "order" THEN [ok |-> TRUE, seq |-> kept \o taken]
-       ELSE [ok |-> TRUE, seq |-> SortByProvider(kept \o taken, 1)]
+       ELSE IF Break = "order" THEN [ok |-> TRUE, panic |-> panic, seq |-> kept \o taken]
+       ELSE [ok |-> TRUE, panic |-> panic, seq |-> SortByProvider(kept \o taken, 1)]
 
 (***************************************************************************)
 (* incremental::update (mod.rs). Every "fallback" is a return of None.    *)
@@ -394,12 +414,12 @@ Update(base, L) ==
                 P2 == PropItems(board.items, L.zones, board.fill)
                 rn == Renets(board.items, P2, L.zones)
                 reachNew == ReachOf(L.rules, P2)
-                plan == Plan(edit, base, IF Break = "renets" THEN {} ELSE rn, reachNew)
+                plan == Plan(edit, base, IF Break = "renets" THEN {} ELSE rn, reachNew, P2)
                 full == Ordered(AllFindings(P2, L.zones, board.fill, L.rules))
                 fresh == SelectSeq(full, LAMBDA f : Examined(P2, plan, f))
                 merged == Merge(plan, base.noted, fresh)
             IN IF (reachNew > base.reach /\ Break # "ranreach") \/ ~merged.ok THEN Fallback
-               ELSE [ok |-> TRUE, kind |-> "updated", refilled |-> refilled.refilled,
+               ELSE [ok |-> TRUE, kind |-> "updated", refilled |-> refilled.refilled, panic |-> merged.panic,
                      base |-> [valid |-> TRUE, live |-> L, checked |-> board, noted |-> merged.seq, reach |-> reachNew, renetted |-> rn],
                      shown |-> merged.seq]
 
@@ -443,12 +463,12 @@ ExplicitFill == LET F == FillAll(PropItems(live.items, live.zones, live.docFill)
 
 Check ==
     LET u == IF base.valid THEN Update(base, live) ELSE Fallback
-        res == IF u.ok THEN u ELSE LET f == FullRun(live) IN [ok |-> TRUE, kind |-> "full", refilled |-> {}, base |-> f.base, shown |-> f.shown]
+        res == IF u.ok THEN u ELSE LET f == FullRun(live) IN [ok |-> TRUE, kind |-> "full", refilled |-> {}, panic |-> FALSE, base |-> f.base, shown |-> f.shown]
         truth == FullRun(live)
     IN /\ base' = res.base
        /\ shown' = res.shown
        /\ shownOf' = live
-       /\ agree' = (res.shown = truth.shown /\ res.base = truth.base)
+       /\ agree' = (res.shown = truth.shown /\ res.base = truth.base /\ ~res.panic)
        /\ took' = res.kind
        /\ refillCount' = Cardinality(res.refilled)
        /\ UNCHANGED <<live, edits>>
