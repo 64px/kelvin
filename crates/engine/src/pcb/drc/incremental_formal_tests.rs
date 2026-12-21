@@ -688,3 +688,6 @@ fn item_local_text_findings_keep_the_order_of_the_geometry_walk_when_a_board_tex
     let rows = |numbers: &[u32]| numbers.iter().map(|&n| vec![n]).collect::<Vec<_>>();
     assert_eq!(heights, [rows(&[63, 65]), rows(&[61, 63, 65]), rows(&[61, 65]), rows(&[61, 63, 65])]);
 }
+
+#[path = "incremental_formal_batch3_tests.rs"]
+mod batch3;

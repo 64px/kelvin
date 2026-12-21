@@ -25,19 +25,16 @@ MUTATIONS = {
         (DRC + "merge.rs", "        boxes.push(renet.bbox);\n", ""),
     ],
     "merge-not-sorted": [
-        (DRC + "merge.rs", "        merged.sort_by_key(|noted| self.order(&noted.violation).unwrap_or((noted.violation.provider, 0, i32::MIN, 0, 0)));\n", ""),
-    ],
-    "near-takes-everything": [
-        (DRC + "merge.rs", "            Scope::Near => self.affected(violation),\n            _ => true,", "            Scope::Near => true,\n            _ => true,"),
+        (DRC + "merge.rs", "        merged.sort_by_key(|noted| self.order(&noted.violation, expr).unwrap_or((noted.violation.provider, 0, i32::MIN, 0, 0)));\n", ""),
     ],
     "old-near-findings-not-reexamined": [
-        (DRC + "merge.rs", "let near = near_region(&dirty, &near_found, reach);", "let near = near_region(&dirty, &[], reach);"),
+        (DRC + "merge.rs", "        near.extend(copper_units(base, expr, &zone_order));\n", ""),
     ],
     "nets-near-dropped": [
         (DRC + "merge.rs", "        nets.extend(nets_near(expr, &dirty, net_reach));\n", ""),
     ],
     "nets-closure-dropped": [
-        (DRC + "merge.rs", "scope(noted.violation.provider) == Scope::Nets && plan.replaces(noted)).flat_map", "scope(noted.violation.provider) == Scope::Nets && false).flat_map"),
+        (DRC + "merge.rs", "scope(noted.violation.provider) == Scope::Nets && plan.replaces(noted, expr)).flat_map", "scope(noted.violation.provider) == Scope::Nets && false).flat_map"),
     ],
     "layers-not-examined": [
         (DRC + "merge.rs", "near, nets, layers, zones: edit.zones.clone()", "near, nets, layers: Lset::default(), zones: edit.zones.clone()"),
@@ -47,6 +44,36 @@ MUTATIONS = {
     ],
     "zone-pair-key-flat": [
         (DRC + "merge.rs", "Some((violation.provider, 1, layer_of(violation)?, a, b))", "Some((violation.provider, 1, layer_of(violation)?, 0, 0))"),
+    ],
+    "footprint-children-not-changed": [
+        (DRC + "diff.rs", "changes.take(ids(BoardRef::Footprint(footprint)), bbox, footprint.pads.iter().map(|pad| pad.net));", "changes.take(vec![footprint.uuid], bbox, footprint.pads.iter().map(|pad| pad.net));"),
+    ],
+    "renets-not-in-changed": [
+        (DRC + "merge.rs", "        items.insert(renet.uuid);\n", ""),
+    ],
+    "hole-size-vias-first": [
+        (DRC + "merge.rs", 'let pads_first = PROVIDERS[usize::from(violation.provider)].name == "hole_size";', "let pads_first = false;"),
+    ],
+    "item-rank-fields-last": [
+        (DRC + "merge.rs", "ItemId::Field { footprint: f, field } => footprint(f, 0, field),", "ItemId::Field { footprint: f, field } => footprint(f, 9, field),"),
+    ],
+    "edge-primary-first": [
+        (DRC + "merge.rs", '"edge_clearance" => violation.items.last().copied(),', '"edge_clearance" => violation.items.first().copied(),'),
+    ],
+    "edge-unit-only-changed": [
+        (DRC + "merge.rs", "primary(violation).is_none_or(|uuid| self.changed.contains(&uuid) || expr.item_by_uuid(&uuid).is_none_or(|item| self.near.iter().any(|bbox| bbox.intersects(&expr.bounding_box(item)))))", "primary(violation).is_none_or(|uuid| self.changed.contains(&uuid))"),
+    ],
+    "reach-without-edge-clearance": [
+        (DRC + "mod.rs", "        .max(worst(DrcConstraintType::EdgeClearance))\n", ""),
+    ],
+    "near-radius-zero": [
+        (DRC + "merge.rs", "let mut near = near_region(&dirty, reach);", "let mut near = near_region(&dirty, 0);"),
+    ],
+    "near-radius-minus-1nm": [
+        (DRC + "merge.rs", "let mut near = near_region(&dirty, reach);", "let mut near = near_region(&dirty, reach - 2 * EXACT_REACH - 1);"),
+    ],
+    "claimable-dropped": [
+        ("crates/engine/src/pcb/drc/copper_clearance.rs", "if !test.run.engine.examines_near(|| track_bbox) && !claimable.iter().any(|pad: &Box2I| pad.intersects(&track_bbox)) {", "if !test.run.engine.examines_near(|| track_bbox) {"),
     ],
     "refill-does-not-spread": [
         (DRC + "fills.rs", "        wanted.extend(spread);\n", ""),
