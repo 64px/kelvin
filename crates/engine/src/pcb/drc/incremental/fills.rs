@@ -16,6 +16,8 @@ use super::super::super::zone::{TeardropType, Zone};
 use super::super::super::zone_fill::fill_board_zones_subset_keeping_nets;
 use super::{Changes, Source};
 
+const MOST_REFILLED: usize = 4;
+
 pub(super) fn teardrops_possible(board: &Board, project: Option<&ProjectFile>) -> bool {
     let design = BoardDesignSettings::load(project, board);
     design.teardrop_track.enabled
@@ -83,6 +85,9 @@ pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: 
     if wanted.is_empty() {
         return Some(0);
     }
+    if wanted.len() > MOST_REFILLED {
+        return None;
+    }
     crate::pcb::zone_fill::set_fill_memo_enabled(true);
     let assembled = board.clone();
     loop {
@@ -99,6 +104,9 @@ pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: 
         wanted.extend(spread);
         if wanted.len() == before {
             return Some(zones.len());
+        }
+        if wanted.len() > MOST_REFILLED {
+            return None;
         }
     }
 }

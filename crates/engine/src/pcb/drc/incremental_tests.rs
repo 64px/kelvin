@@ -158,7 +158,11 @@ fn walk(path: PathBuf, edits: usize, seed: u64, wanted: Wanted, tally: &mut Tall
         if timing.as_deref() == Some("full") {
             let started = Instant::now();
             reference(&engine, wanted);
-            tally.reference_seconds.push(started.elapsed().as_secs_f64());
+            let seconds = started.elapsed().as_secs_f64();
+            tally.reference_seconds.push(seconds);
+            if std::env::var_os("KELVIN_EDIT_LOG").is_some() {
+                eprintln!("edit {about} {applied} {kind}: full {seconds:.3} s");
+            }
             continue;
         }
         let started = Instant::now();
