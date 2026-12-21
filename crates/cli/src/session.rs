@@ -299,7 +299,7 @@ pub fn attach(port: Option<&str>, level: Option<Level>, source: &str) -> i32 {
             return 1;
         }
     };
-    let hello = json!({ "hello": name, "run": run, "token": token, "level": level.map(Level::name) });
+    let hello = json!({ "hello": name, "run": run, "token": token, "level": level.map(Level::name), "held": true });
     let mut remote = match Remote::join(stream, port, hello) {
         Ok(remote) => remote,
         Err(error) => {

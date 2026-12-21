@@ -163,7 +163,11 @@ fn progress_note(job: &Job, called: Instant, token: &Value, next_tick: &mut Dura
     }
     *next_tick += PROGRESS_TICK;
     let (done, total) = job.progress();
-    let base = if total > 0 { format!("{} {done} of {total}", job.label()) } else { job.label().to_string() };
+    let base = match job.waiting_on_person() {
+        Some(asked) => format!("waiting on the person: {asked}"),
+        None if total > 0 => format!("{} {done} of {total}", job.label()),
+        None => job.label().to_string(),
+    };
     let message = format!("{base} ({} s)", elapsed.as_secs());
     let millis = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
     Some(json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progressToken": token.clone(), "progress": millis, "message": message } }))

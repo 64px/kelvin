@@ -75,6 +75,7 @@ pub struct Job {
     previewing: AtomicBool,
     draft: Mutex<RouteDraft>,
     draft_note: Mutex<Option<String>>,
+    asked: Mutex<Option<String>>,
     history: Mutex<Vec<(Phase, Duration)>>,
     reporters: Mutex<Vec<(Weak<ProgressReporter>, Stop)>>,
     checkpoint: Mutex<Option<Arc<Checkpoint>>>,
@@ -164,6 +165,14 @@ impl Job {
         self.draft_note.lock().expect("the draft note lock is not poisoned").clone()
     }
 
+    pub fn wait_on_person(&self, asked: Option<String>) {
+        *self.asked.lock().expect("the asked lock is not poisoned") = asked;
+    }
+
+    pub fn waiting_on_person(&self) -> Option<String> {
+        self.asked.lock().expect("the asked lock is not poisoned").clone()
+    }
+
     pub fn restart(&self, limit: Option<Duration>) {
         self.clear_checkpoint();
         let now = Instant::now();
@@ -193,6 +202,7 @@ impl Job {
             previewing: AtomicBool::new(false),
             draft: Mutex::default(),
             draft_note: Mutex::new(None),
+            asked: Mutex::new(None),
             history: Mutex::new(Vec::new()),
             reporters: Mutex::new(Vec::new()),
             checkpoint: Mutex::new(None),

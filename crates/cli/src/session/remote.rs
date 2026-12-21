@@ -27,9 +27,11 @@ pub(crate) struct Remote {
     pub(crate) keys: kelvin_ax::do_keys::Keys,
     observed: Observations,
     pub(crate) source: String,
+    call: Arc<Job>,
 }
 
 const OBSERVE: &str = "observe";
+const HELD: &str = "held";
 const UNOBSERVABLE: &str = "unknown tool: observe";
 
 #[derive(Default)]
@@ -73,7 +75,7 @@ impl Remote {
         let mut writer = stream.try_clone()?;
         let line = Arc::new(Mutex::new(Line { socket: stream.try_clone()?, cancelled: false }));
         writeln!(writer, "{hello}")?;
-        Ok(Remote { reader: BufReader::new(stream), writer, line, port, hello, keys: Default::default(), observed: Default::default(), source: String::new() })
+        Ok(Remote { reader: BufReader::new(stream), writer, line, port, hello, keys: Default::default(), observed: Default::default(), source: String::new(), call: Default::default() })
     }
 
     pub(crate) fn begin_observing(&mut self, args: &Value) {
@@ -114,7 +116,8 @@ impl mcp::Recover for Remote {
 
     fn begin_call(&mut self) -> Arc<Job> {
         locked(&self.line).cancelled = false;
-        Default::default()
+        self.call = Default::default();
+        self.call.clone()
     }
 
     fn canceller(&self) -> Option<Arc<dyn Fn() + Send + Sync>> {
@@ -241,10 +244,15 @@ fn attempt(remote: &mut Remote, request: &str) -> Attempt {
         return Attempt::WriteFailed;
     }
     drop(whole_line);
-    let mut line = String::new();
-    match remote.reader.read_line(&mut line) {
-        Ok(0) | Err(_) => Attempt::ReadFailed,
-        Ok(_) => Attempt::Replied(line),
+    loop {
+        let mut line = String::new();
+        match remote.reader.read_line(&mut line) {
+            Ok(0) | Err(_) => return Attempt::ReadFailed,
+            Ok(_) => match serde_json::from_str::<Value>(&line) {
+                Ok(note) if note.get(HELD).is_some() && note.get("ok").is_none() && note.get("error").is_none() => remote.call.wait_on_person(note[HELD].as_str().map(str::to_owned)),
+                _ => return Attempt::Replied(line),
+            },
+        }
     }
 }
 
@@ -288,6 +296,7 @@ mod tests {
         Observes,
         Older,
         Switched,
+        Holds,
     }
 
     fn answered(tool: &str, args: &Value, app: App) -> Value {
@@ -313,6 +322,9 @@ mod tests {
             for line in BufReader::new(connection.try_clone().unwrap()).lines().map_while(Result::ok) {
                 let message: Value = serde_json::from_str(&line).unwrap();
                 if let Some(tool) = message["tool"].as_str() {
+                    if app == App::Holds {
+                        writeln!(connection, "{}", json!({ "held": "Kelvin is asking 'Q'; the person must answer it in the app" })).unwrap();
+                    }
                     writeln!(connection, "{}", answered(tool, &message["args"], app)).unwrap();
                     got.push(message);
                 }
@@ -342,6 +354,16 @@ mod tests {
 
     const DRC: [(&str, bool, bool); 2] = [("check", false, true), ("check", false, false)];
     const ERC: [(&str, bool, bool); 2] = [("check", true, true), ("check", true, false)];
+
+    #[test]
+    fn a_held_line_ahead_of_the_reply_sets_the_job_note_and_the_reply_is_still_the_answer() {
+        against(App::Holds, |remote| {
+            let job = remote.begin_call();
+            let answer = forward(remote, "summary", json!({})).unwrap();
+            assert!(answer.text.contains("\"project\""), "{}", answer.text);
+            assert_eq!(job.waiting_on_person().as_deref(), Some("Kelvin is asking 'Q'; the person must answer it in the app"));
+        });
+    }
 
     #[test]
     fn attached_session_help_never_suggests_a_local_path_or_job_stop() {

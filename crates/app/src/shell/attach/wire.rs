@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs::OpenOptions;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -19,7 +19,8 @@ const MAX_UNAUTHENTICATED: usize = 8;
 const OUTDATED: &str = "this MCP client is older than the Kelvin app: it sent no attach token. Use the kelvin binary that ships with this app";
 const HANDSHAKE_TIME: Duration = Duration::from_secs(5);
 const BUSY: &str = "a call is already waiting; cancel it first";
-const HELLO_FIELDS: [&str; 4] = ["hello", "token", "run", "level"];
+const HELLO_FIELDS: [&str; 5] = ["hello", "token", "run", "level", "held"];
+const HELD_FIELD: &str = "held";
 const CALL_FIELDS: [&str; 2] = ["tool", "args"];
 const CANCEL_FIELD: &str = "cancel";
 pub(super) const PRACTICE: &str = "Kelvin is showing a practice board to its user; try again when the tour has ended";
@@ -48,6 +49,7 @@ pub struct Token {
     closed: Arc<AtomicBool>,
     refusing: Arc<AtomicBool>,
     turned_away: Mutex<BTreeSet<u64>>,
+    asking: Arc<Mutex<BTreeMap<u64, String>>>,
 }
 
 impl Token {
@@ -69,6 +71,19 @@ impl Token {
 
     pub(crate) fn forget(&self, session: u64) {
         self.turned_away.lock().unwrap_or_else(PoisonError::into_inner).remove(&session);
+    }
+
+    pub(crate) fn hold(&self, session: u64, asked: String) {
+        self.asking.lock().unwrap_or_else(PoisonError::into_inner).insert(session, asked);
+    }
+
+    pub(crate) fn release(&self, session: u64) {
+        self.asking.lock().unwrap_or_else(PoisonError::into_inner).remove(&session);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn held_for(&self, session: u64) -> Option<String> {
+        self.asking.lock().unwrap_or_else(PoisonError::into_inner).get(&session).cloned()
     }
 
     pub(crate) fn lifetime(&self) -> std::sync::Weak<AtomicBool> {
@@ -185,7 +200,8 @@ pub fn listen(port: u16, folder: Option<&Path>, waker: Waker) -> io::Result<List
     let expected: Arc<str> = text.as_str().into();
     let (send, events) = channel();
     let refusing = Arc::new(AtomicBool::new(false));
-    let token = Token { text, file, port, closed, refusing: refusing.clone(), turned_away: Mutex::default() };
+    let asking = Arc::new(Mutex::new(BTreeMap::new()));
+    let token = Token { text, file, port, closed, refusing: refusing.clone(), turned_away: Mutex::default(), asking: asking.clone() };
     std::thread::Builder::new().name("kelvin-attach".into()).spawn(move || {
         let open = Arc::new(AtomicUsize::new(0));
         let waiting = Waiting::default();
@@ -201,9 +217,9 @@ pub fn listen(port: u16, folder: Option<&Path>, waker: Waker) -> io::Result<List
             let session = n as u64 + 1;
             let Ok(held) = stream.try_clone() else { continue };
             waiting.add(session, held);
-            let (send, waker, expected, open, waiting, refusing) = (send.clone(), waker.clone(), expected.clone(), open.clone(), waiting.clone(), refusing.clone());
+            let (send, waker, expected, open, waiting, refusing, asking) = (send.clone(), waker.clone(), expected.clone(), open.clone(), waiting.clone(), refusing.clone(), asking.clone());
             if let Err(error) = std::thread::Builder::new().name("kelvin-agent".into()).spawn(move || {
-                serve(session, stream, &expected, (&waiting, &open), (&send, &refusing), &waker);
+                serve(session, stream, &expected, (&waiting, &open), (&send, &refusing, &asking), &waker);
                 drop(active);
                 waiting.leave(session);
             }) {
@@ -251,18 +267,18 @@ fn same(given: &[u8], expected: &[u8]) -> bool {
 }
 
 enum Greeting {
-    Joined(String, Option<String>, Option<Level>),
+    Joined(String, Option<String>, Option<Level>, bool),
     Outdated,
     Refused,
 }
 
 fn greeting(line: &[u8], expected: &str) -> Greeting {
     let Ok(hello) = serde_json::from_slice::<Value>(line) else { return Greeting::Refused };
-    let [name, token, run, level] = HELLO_FIELDS.map(|field| hello.get(field));
+    let [name, token, run, level, held] = HELLO_FIELDS.map(|field| hello.get(field));
     let name = name.and_then(Value::as_str);
     match (token, name) {
         (Some(Value::String(token)), Some(name)) if same(token.as_bytes(), expected.as_bytes()) => match level.and_then(Value::as_str).map(Level::parse).transpose() {
-            Ok(level) => Greeting::Joined(name.to_owned(), run.and_then(Value::as_str).map(str::to_owned), level),
+            Ok(level) => Greeting::Joined(name.to_owned(), run.and_then(Value::as_str).map(str::to_owned), level, held == Some(&Value::Bool(true))),
             Err(_) => Greeting::Refused,
         },
         (None, Some(_)) => Greeting::Outdated,
@@ -328,12 +344,23 @@ fn next_line(reader: &mut BufReader<TcpStream>, partial: &mut Vec<u8>) -> Option
     }
 }
 
-fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Waiting, &Arc<AtomicUsize>), (send, refusing): (&Sender<Event>, &AtomicBool), waker: &Waker) {
+type Asking = Mutex<BTreeMap<u64, String>>;
+
+fn tell_held(writer: &mut TcpStream, asking: &Asking, session: u64, tells_held: bool, told: &mut Option<String>) -> bool {
+    let now = asking.lock().unwrap_or_else(PoisonError::into_inner).get(&session).cloned().filter(|_| tells_held);
+    if now == *told {
+        return true;
+    }
+    *told = now;
+    writeln!(writer, "{}", json!({ HELD_FIELD: told })).and_then(|()| writer.flush()).is_ok()
+}
+
+fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Waiting, &Arc<AtomicUsize>), (send, refusing, asking): (&Sender<Event>, &AtomicBool, &Asking), waker: &Waker) {
     let Ok(mut writer) = stream.try_clone() else { return };
     let mut reader = BufReader::new(stream);
     let Some(line) = read_line(&mut reader, Some(Instant::now() + HANDSHAKE_TIME)) else { return };
-    let (name, run, level) = match greeting(&line, expected) {
-        Greeting::Joined(name, run, level) => (name, run, level),
+    let (name, run, level, tells_held) = match greeting(&line, expected) {
+        Greeting::Joined(name, run, level, tells_held) => (name, run, level, tells_held),
         Greeting::Outdated => return turn_away(&mut writer, &mut reader),
         Greeting::Refused => return,
     };
@@ -367,11 +394,16 @@ fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Wai
         }
         waker();
         let mut closed = false;
+        let mut told: Option<String> = None;
         let response = loop {
             match answer.recv_timeout(Duration::from_millis(100)) {
                 Ok(Ok(value)) => break json!({ "ok": value }),
                 Ok(Err(message)) => break json!({ "error": message }),
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break json!({ "error": "the app closed" }),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !tell_held(&mut writer, asking, session, tells_held, &mut told) => {
+                    closed = true;
+                    break json!({ "error": "the app closed" });
+                }
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => match poll_line(&mut reader, &mut partial, Some(Duration::from_millis(20))) {
                     Poll::Waiting => continue,
                     Poll::Closed => {
@@ -395,6 +427,7 @@ fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Wai
                 },
             }
         };
+        asking.lock().unwrap_or_else(PoisonError::into_inner).remove(&session);
         if closed {
             break;
         }

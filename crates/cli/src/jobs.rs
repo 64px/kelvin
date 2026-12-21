@@ -161,6 +161,9 @@ impl Jobs {
 
 impl Running {
     fn phase(&self) -> String {
+        if self.job.waiting_on_person().is_some() {
+            return "waiting on the person".to_owned();
+        }
         let (done, total) = self.job.progress();
         if total > 0 { format!("{} {done} of {total}", self.job.label()) } else { "working".to_owned() }
     }
@@ -177,9 +180,11 @@ impl Running {
             )
         });
         let stop = if self.in_app { STOP_IN_APP.to_owned() } else { format!("do {{job: \"{id}\", stop: true}} stops it and keeps what is checked") };
+        let asked = self.job.waiting_on_person();
+        let (state, asked) = asked.map_or(("running", String::new()), |text| ("waiting_on_person", format!("asked: {text}\n")));
         ToolOutput {
             text: format!(
-                "job: {id}\nstate: running\nphase: {}\nelapsed: {} s\n{checkpoint}{draft}busy: waits return after at most 300 s. The job keeps running.\nnext: do {{job: \"{id}\", wait: 120}} waits; {stop}",
+                "job: {id}\nstate: {state}\nphase: {}\nelapsed: {} s\n{asked}{checkpoint}{draft}busy: waits return after at most 300 s. The job keeps running.\nnext: do {{job: \"{id}\", wait: 120}} waits; {stop}",
                 self.phase(),
                 self.started.elapsed().as_secs()
             ),
@@ -306,13 +311,22 @@ mod tests {
 
     struct Held {
         release: std::sync::mpsc::Receiver<()>,
+        call: Arc<kelvin_engine::core::job::Job>,
     }
 
     impl Recover for Held {
         fn recover(&mut self) {}
+
+        fn begin_call(&mut self) -> Arc<kelvin_engine::core::job::Job> {
+            self.call = Default::default();
+            self.call.clone()
+        }
     }
 
     fn held(session: &mut Held, _: &str, arguments: Value) -> Result<ToolOutput, String> {
+        if let Some(asked) = arguments["asked"].as_str() {
+            session.call.wait_on_person(Some(asked.to_owned()));
+        }
         if arguments["block"] == true {
             session.release.recv_timeout(Duration::from_secs(60)).map_err(|error| error.to_string())?;
         }
@@ -324,9 +338,22 @@ mod tests {
     }
 
     #[test]
+    fn a_job_that_waits_on_a_dialog_says_waiting_on_the_person_and_what_was_asked() {
+        let (release, released) = std::sync::mpsc::channel();
+        against(&mut Held { release: released, call: Default::default() }, &held_tools(), |client| {
+            let (early, failed) = client.call("do", json!({ "block": true, "wait": 1, "asked": "Kelvin is asking 'Q'; the person must answer it in the app" }));
+            assert!(!failed && early.starts_with("job: j1\nstate: waiting_on_person\nphase: waiting on the person\n"), "{early}");
+            assert!(early.contains("\nasked: Kelvin is asking 'Q'; the person must answer it in the app\n"), "{early}");
+            release.send(()).unwrap();
+            let (done, _) = client.call("do", json!({ "job": "j1", "wait": 30 }));
+            assert!(done.starts_with("job: j1\nstate: done\n"), "{done}");
+        });
+    }
+
+    #[test]
     fn a_call_that_outlasts_wait_returns_a_job_and_the_next_poll_gets_the_reply() {
         let (release, released) = std::sync::mpsc::channel();
-        against(&mut Held { release: released }, &held_tools(), |client| {
+        against(&mut Held { release: released, call: Default::default() }, &held_tools(), |client| {
             let (early, failed) = client.call("do", json!({ "block": true, "wait": 1 }));
             assert!(!failed && early.starts_with("job: j1\nstate: running\n"), "{early}");
             let (busy, failed) = client.call("search", json!({}));
@@ -380,7 +407,7 @@ mod tests {
     #[test]
     fn a_quick_call_has_no_job_line() {
         let (_release, released) = std::sync::mpsc::channel();
-        against(&mut Held { release: released }, &held_tools(), |client| {
+        against(&mut Held { release: released, call: Default::default() }, &held_tools(), |client| {
             assert_eq!(client.call("do", json!({})), ("answer: 42".to_owned(), false));
             let (unknown, failed) = client.call("do", json!({ "job": "j1" }));
             assert!(failed && unknown == "no job j1; no job is held", "{unknown}");

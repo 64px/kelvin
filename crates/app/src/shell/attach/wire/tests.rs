@@ -252,3 +252,39 @@ fn contract_the_documented_wire_fields_are_the_fields_the_parser_reads() {
         assert!(page.contains(&format!("`{refusal}`")), "{refusal}");
     }
 }
+
+fn read_json(reader: &mut BufReader<TcpStream>) -> Value {
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    serde_json::from_str(&line).unwrap()
+}
+
+#[test]
+fn a_held_call_gets_a_held_line_and_a_clear_line_ahead_of_its_reply_when_the_client_asked_for_them() {
+    let app = listening(None);
+    let mut client = connect(&app);
+    writeln!(client, "{}", json!({ "hello": "Probe", "token": app.token.text(), "held": true })).unwrap();
+    assert!(matches!(app.events.recv_timeout(WAIT), Ok(Event::Connected { .. })));
+    let mut reader = BufReader::new(client.try_clone().unwrap());
+    writeln!(client, "{}", json!({ "tool": "summary", "args": {} })).unwrap();
+    let Ok(Event::Call { session, reply, .. }) = app.events.recv_timeout(WAIT) else { panic!("expected a call") };
+    app.token.hold(session, "Kelvin is asking 'Q'".into());
+    assert_eq!(read_json(&mut reader), json!({ "held": "Kelvin is asking 'Q'" }));
+    app.token.release(session);
+    assert_eq!(read_json(&mut reader), json!({ "held": null }));
+    reply.send(Ok(json!({ "n": 1 }))).unwrap();
+    assert_eq!(read_json(&mut reader), json!({ "ok": { "n": 1 } }));
+}
+
+#[test]
+fn a_client_that_did_not_ask_for_held_lines_gets_only_the_reply() {
+    let app = listening(None);
+    let mut client = joined(&app);
+    let mut reader = BufReader::new(client.try_clone().unwrap());
+    writeln!(client, "{}", json!({ "tool": "summary", "args": {} })).unwrap();
+    let Ok(Event::Call { session, reply, .. }) = app.events.recv_timeout(WAIT) else { panic!("expected a call") };
+    app.token.hold(session, "Kelvin is asking 'Q'".into());
+    std::thread::sleep(Duration::from_millis(500));
+    reply.send(Ok(json!({ "n": 1 }))).unwrap();
+    assert_eq!(read_json(&mut reader), json!({ "ok": { "n": 1 } }));
+}
