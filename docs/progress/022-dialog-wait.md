@@ -35,3 +35,38 @@ No tool description changed: the new words are in results only.
 | first-run screens | no listener yet (`attach.rs:233`), so no call can arrive |
 | engine away on a command thread (`engine_away.rs:560`, `shell/mod.rs:3041`) | `poll_shell` returns before `agent_events`: the call waits with `running`; not a dialog |
 | proposal card in the agent bar (`pending`, `proposing`) | the call waits for accept or reject with `running`; not a dialog, left as is on the brief's word |
+
+## Tests (PC, seat-router, debug build)
+
+App, `shell::attach::dialog_wait_tests` (4 tests):
+- `a_call_made_while_the_recovery_dialog_is_open_is_held_and_names_the_dialog` (the bug: on main the call is refused at once with `the app has no project open`).
+- `a_held_call_gets_its_usual_answer_and_no_note_once_the_person_has_answered`.
+- `a_call_made_after_the_dialog_closed_runs_and_the_note_of_the_held_one_is_gone`.
+- `a_dialog_does_not_hold_a_call_that_has_a_design_to_run_on` (the contract: no stall of an unattended run by an info dialog).
+
+App, `shell::attach::wire::tests` (2 new): `a_held_call_gets_a_held_line_and_a_clear_line_ahead_of_its_reply_when_the_client_asked_for_them` (also: an answered call leaves no note), `a_client_that_did_not_ask_for_held_lines_gets_only_the_reply`.
+
+CLI: `session::remote::tests::a_held_line_ahead_of_the_reply_sets_the_job_note_and_the_reply_is_still_the_answer`, `jobs::tests::a_job_that_waits_on_a_dialog_says_waiting_on_the_person_and_what_was_asked`.
+
+## Break checks (one changed line each; `breaks-1.log`, `breaks-2.log`)
+
+| # | Changed line | Failed |
+| --- | --- | --- |
+| B1 | `dialog_wait.rs`: `self.engine.is_none().then` to `false.then` (never holds) | the held, released and after-closed tests |
+| B2 | same line to `true.then` (holds with a design too) | `a_dialog_does_not_hold_a_call_that_has_a_design_to_run_on` |
+| B3 | `None => token.release(session)` to `None => {}` | the released and after-closed tests |
+| B4 | `wire.rs`: no `.filter(|_| tells_held)` | `a_client_that_did_not_ask_for_held_lines_gets_only_the_reply` |
+| B5 | `wire.rs`: the held line carries `"x"` | the held-line wire test |
+| B6 | `wire.rs`: the cleanup of the note after an answered call deleted | the held-line wire test |
+| B7 | `remote.rs`: the held line is taken as the reply | the remote test |
+| B8 | `remote.rs`: the note is not stored | the remote test |
+| B9 | `jobs.rs`: state stays `running` | the jobs test |
+| B10 | `jobs.rs`: phase stays `working` | the jobs test |
+
+The first version of the after-closed test did not fail under B1 or B3 (it held no call), and it removed its scratch folder, which failed on Windows when the installed project still held a file (6 of 8 runs). It now holds a call first and leaves the folder to the lane's scratch cleanup (8 of 8 clean runs).
+
+## Notes for the orchestrator
+
+- New deviation from KiCad: none (Kelvin-only agent plumbing).
+- The existing test `practice_tests::an_agent_that_attached_before_the_tour_...` failed once in the wide `shell::attach::` run (232 tests in parallel, `heard` waits 10 s) and passed alone twice (0.6 s); not caused by this lane's change; it waits on sockets.
+- `core::job` has no tests of its own (`cargo te core::job` runs 0); the two new `Job` methods are exercised through the cli tests.
