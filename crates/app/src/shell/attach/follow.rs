@@ -1,19 +1,31 @@
-use super::bound::Design;
+use super::bound::Binding;
 use super::level::SessionLevel;
 use super::{Agents, Event, State};
 
 pub(crate) struct Departing {
     entry: (u64, String, f64),
     level: Option<SessionLevel>,
-    bound: Option<Design>,
+    bound: Option<Binding>,
 }
 
+const IDLE_AFTER: f64 = 60.0;
+
 impl Agents {
-    pub(crate) fn arrive(&mut self, departing: Departing) {
+    pub(crate) fn arrive(&mut self, departing: Departing, now: f64) {
         let session = departing.entry.0;
         self.sessions.push(departing.entry);
         self.levels.extend(departing.level.map(|level| (session, level)));
-        self.bound.extend(departing.bound.map(|bound| (session, bound)));
+        self.bound.extend(departing.bound.map(|binding| (session, Binding { busy: now, followed: true, ..binding })));
+    }
+
+    pub(crate) fn note_frame(&mut self, now: f64) {
+        self.now = self.now.max(now);
+        let working: Vec<u64> = self.sessions.iter().map(|known| known.0).filter(|session| self.works_for(*session)).collect();
+        for session in working {
+            if let Some(binding) = self.bound.get_mut(&session) {
+                binding.busy = self.now;
+            }
+        }
     }
 
     fn works_for(&self, session: u64) -> bool {
@@ -26,8 +38,9 @@ impl Agents {
 }
 
 impl State {
-    pub(crate) fn release_session(&mut self, session: u64) -> Option<Departing> {
-        if crate::shell::agentbar::serves_run(self, session) || self.agents.works_for(session) {
+    pub(crate) fn release_session(&mut self, session: u64, now: f64) -> Option<Departing> {
+        let between_steps = self.agents.bound.get(&session).is_some_and(|binding| now - binding.busy < IDLE_AFTER);
+        if crate::shell::agentbar::serves_run(self, session) || self.agents.works_for(session) || between_steps {
             return None;
         }
         let at = self.agents.sessions.iter().position(|known| known.0 == session)?;
@@ -43,6 +56,6 @@ impl State {
         other.agents.named.extend(std::mem::take(&mut self.agents.named));
         other.agents.queued.extend(std::mem::take(&mut self.agents.queued));
         other.agents.levels.extend(std::mem::take(&mut self.agents.levels));
-        other.agents.bound.extend(std::mem::take(&mut self.agents.bound));
+        other.agents.bound.extend(std::mem::take(&mut self.agents.bound).into_iter().map(|(session, binding)| (session, Binding { followed: true, ..binding })));
     }
 }

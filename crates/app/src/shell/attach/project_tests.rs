@@ -60,8 +60,12 @@ fn named(digest: Result<Value, String>) -> String {
     }
 }
 
+fn notice(reply: Result<Value, String>) -> Value {
+    serde_json::from_str(&reply.unwrap_err()).unwrap()
+}
+
 #[test]
-fn a_session_follows_the_design_the_person_opens_in_another_tab_and_the_close_of_that_tab() {
+fn an_idle_session_follows_the_design_in_front_with_one_notice_and_follows_the_close_of_that_tab() {
     let (a, b, _root) = two_designs();
     let mut s = State::blank();
     s.install(open::open(&a, s.look(), None).unwrap());
@@ -69,10 +73,60 @@ fn a_session_follows_the_design_the_person_opens_in_another_tab_and_the_close_of
     assert_eq!(named(digest(&mut s, &events)), "Board V2 / Board V2.kicad_pcb");
     workspace::park_and_add(&mut s);
     s.install(open::open(&b, s.look(), None).unwrap());
+    s.ui.now = 100.0;
+    let moved = notice(digest(&mut s, &events));
+    assert_eq!((&moved["error"], &moved["moved"], &moved["applied"]), (&json!("design_changed"), &json!(true), &json!(false)));
+    assert_eq!((&moved["bound"]["project"], &moved["active"]["project"]), (&json!("Board V2"), &json!("Board V2.1")));
     assert_eq!(named(digest(&mut s, &events)), "Board V2.1 / Board V2.1.kicad_pcb");
+    s.ui.now = 200.0;
     workspace::close_active(&mut s);
     assert_eq!(s.workspace.count(), 1);
+    let back = notice(digest(&mut s, &events));
+    assert_eq!((&back["bound"]["project"], &back["active"]["project"]), (&json!("Board V2.1"), &json!("Board V2")));
     assert_eq!(named(digest(&mut s, &events)), "Board V2 / Board V2.kicad_pcb");
+}
+
+#[test]
+fn a_session_whose_last_call_ended_10_s_ago_stays_on_its_tab_and_follows_once_60_s_have_passed() {
+    let (a, b, _root) = two_designs();
+    let mut s = State::blank();
+    s.install(open::open(&a, s.look(), None).unwrap());
+    s.ui.now = 100.0;
+    let events = connect(&mut s, None);
+    assert_eq!(named(digest(&mut s, &events)), "Board V2 / Board V2.kicad_pcb");
+    s.ui.now = 150.0;
+    assert_eq!(named(digest(&mut s, &events)), "Board V2 / Board V2.kicad_pcb");
+    workspace::park_and_add(&mut s);
+    s.install(open::open(&b, s.look(), None).unwrap());
+    s.ui.now = 160.0;
+    assert_eq!(named(digest(&mut s, &events)), "Board V2 / Board V2.kicad_pcb", "10 s after its last call it still works on its own design");
+    s.ui.now = 210.0;
+    assert_eq!(named(digest(&mut s, &events)), "Board V2 / Board V2.kicad_pcb", "the 60 s count from its last call, not from its first");
+    s.ui.now = 271.0;
+    assert_eq!(notice(digest(&mut s, &events))["moved"], true, "61 s after its last call it follows");
+    assert_eq!(named(digest(&mut s, &events)), "Board V2.1 / Board V2.1.kicad_pcb");
+}
+
+#[test]
+fn the_first_call_of_any_kind_after_a_follow_is_a_notice_that_does_nothing_and_the_next_call_works() {
+    let (a, b, _root) = two_designs();
+    let mut s = State::blank();
+    s.install(open::open(&a, s.look(), None).unwrap());
+    let events = connect(&mut s, None);
+    digest(&mut s, &events).unwrap();
+    workspace::park_and_add(&mut s);
+    s.install(open::open(&b, s.look(), None).unwrap());
+    s.ui.now = 100.0;
+    let part = json!({ "of": "U1" });
+    assert_eq!(notice(served(&mut s, &events, "summary", part.clone()))["moved"], true, "a read is told first");
+    let read = served(&mut s, &events, "summary", part).unwrap();
+    assert!(read["text"].as_str().unwrap().contains("U1"), "{read}");
+    s.ui.now = 200.0;
+    workspace::close_active(&mut s);
+    let revision = s.engine.as_ref().unwrap().revision();
+    assert_eq!(notice(served(&mut s, &events, "execute", json!({ "code": "kelvin.apply('item.move', {ids: ['U1'], dx: mm(1)}); return 1" })))["moved"], true, "a write is told first");
+    assert!(s.agents.pending.is_none() && s.engine.as_ref().unwrap().revision() == revision);
+    served(&mut s, &events, "execute", json!({ "code": "return 1" })).unwrap();
 }
 
 #[test]

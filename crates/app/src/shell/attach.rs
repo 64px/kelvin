@@ -92,7 +92,8 @@ pub struct Agents {
     denied: Vec<u64>,
     stopped_runs: Vec<String>,
     levels: BTreeMap<u64, level::SessionLevel>,
-    bound: BTreeMap<u64, bound::Design>,
+    bound: BTreeMap<u64, bound::Binding>,
+    now: f64,
     seen: stale::SeenBy,
     pub(super) pointing: Option<show::Pointing>,
 }
@@ -254,6 +255,7 @@ impl State {
     }
 
     pub fn agent_events(&mut self) -> bool {
+        self.agents.note_frame(self.ui.now);
         if self.retiring_listener.as_ref().is_some_and(|listener| listener.strong_count() == 0) {
             self.retiring_listener = None;
             self.start_agent_listener();
