@@ -220,23 +220,34 @@ fn full<T>(source: &Source, live: Arc<Board>, wanted: Wanted, (key, outside): (K
 
 fn decide(source: &Source, live: &Board, wanted: Wanted, base: &Checked) -> Result<(), Fallback> {
     let _deciding = phase("incremental: decide");
+    let ruling = phase("decide: rules");
     if !merge::rules_are_local(source) {
         return Err(Fallback::RulesReadPlaces);
     }
+    drop(ruling);
+    let referencing = phase("decide: cross references");
     if text_vars::has_cross_references(live) {
         return Err(Fallback::CrossReferences);
     }
+    drop(referencing);
     if merge::capped_narrowed(base) {
         return Err(Fallback::CappedBefore);
     }
+    let diffing = phase("decide: live diff");
     let Some(edit) = changes(&base.live, live, &HashSet::new(), &base.duplicated) else { return Err(Fallback::BoardWide) };
+    drop(diffing);
+    let counting = phase("decide: duplicates");
     if duplicates_any(live, &edit.items) {
         return Err(Fallback::BoardWide);
     }
+    drop(counting);
+    let reaching = phase("decide: reach inputs");
     let ((largest, barcode), (was_largest, was_barcode)) = (reach_inputs(live), reach_inputs(&base.live));
     if largest > was_largest || barcode && !was_barcode {
         return Err(Fallback::ReachGrows);
     }
+    drop(reaching);
+    let _teardrops = phase("decide: teardrops and zones");
     if wanted.refill && (fills::teardrops_possible(live, source.project) || fills::teardrops_possible(&base.checked, source.project)) {
         return Err(Fallback::Teardrops);
     }
