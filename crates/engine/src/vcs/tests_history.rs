@@ -395,3 +395,22 @@ fn a_view_state_file_rewritten_at_close_does_not_date_the_last_save_of_the_proje
     let offer = history.recovery_offer().expect("the autosave is the newer work");
     assert!(offer.saved + Duration::from_secs(1800) < offer.autosaved, "{offer:?}");
 }
+
+#[test]
+fn a_restore_that_fails_after_its_backup_commit_leaves_the_draft_offered() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    let history = an_autosave_over_a_saved_board(&dir);
+    write(&dir, "board.kicad_sch", "saved");
+    let (offer, expected) = history.checked_recovery_offer().expect("a crash leaves the autosave to offer");
+    let board = dir.join("board.kicad_sch");
+    let writable = std::fs::metadata(&board).unwrap().permissions();
+    let mut read_only = writable.clone();
+    read_only.set_readonly(true);
+    std::fs::set_permissions(&board, read_only).unwrap();
+    let failure = history.restore_offer(&offer, &expected).unwrap_err();
+    std::fs::set_permissions(&board, writable).unwrap();
+    assert!(failure.contains("Overlay failed"), "{failure}");
+    assert_eq!(std::fs::read_to_string(&board).unwrap(), "saved");
+    assert!(history.recovery_offer().is_some(), "the restore did not finish: the draft {} must still be offered", offer.head);
+}

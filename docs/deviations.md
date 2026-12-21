@@ -245,11 +245,23 @@ Each lane edits only its own section, so that merges stay clean.
 - Reason class: loses or corrupts work
 - KiCad source: `common/history_lock.cpp`, `HISTORY_LOCK_MANAGER::IsLockStale` and `BreakStaleLock` (lines 244 to 300), called from `acquireFileLock`
 - KiCad does: removes `.repo.lock` when its modification time is more than `HistoryLockStaleTimeout` (300 s) old, whoever holds it. The file is written once, so a restore that runs longer than 300 s (the pre-restore backup commit, the extraction and the copy of each file all run under the lock) loses the lock to the next process, and two processes then rewrite the project and the history at once.
-- Kelvin does: on macOS and Linux, `HistoryLock::hold` (`crates/engine/src/vcs/local_history.rs`) takes an exclusive `flock` on the lock file, and `break_stale_lock` removes an old file only when it can take that `flock` itself. The operating system drops the `flock` when the holder dies, so a lock left by a crashed holder is still broken after 300 s, and a lock of a running holder never is. On Windows nothing changes: the holder keeps the file open without delete sharing, so the removal of a live lock already fails. On a file system without `flock` the age rule stands alone, as in KiCad.
+- Kelvin does: on macOS and Linux, `HistoryLock::hold` (`crates/engine/src/vcs/local_history.rs`) takes an exclusive `flock` on the lock file, and `break_stale_lock` removes an old file only when it can take that `flock` itself. The operating system drops the `flock` when the holder dies, so a lock left by a crashed holder is still broken after 300 s, and a lock of a running holder never is. On Windows nothing changes: the holder keeps the file open without delete sharing, so the removal of a live lock already fails. On a file system without `flock` the age rule stands alone, as in KiCad. A process that locks a file it opened checks that its file is still the one at the path (same device and inode), and starts again when it is not; a lock that `hold` finds locked by another process is refused ("History repository is locked"); the path is removed only while the flock is held. Without these checks two processes that find the same dead holder's lock in the same few milliseconds could both end up holding a lock (`docs/formal/save-recovery/HistoryLock.tla`).
 - Why: with the exact port a long restore can have its lock taken while it still rewrites the project files.
 - Test: `a_history_lock_that_a_live_holder_has_kept_past_the_stale_limit_is_not_taken_by_a_second_process` (macOS and Linux) and `a_history_lock_left_by_a_holder_that_died_is_broken_after_the_stale_limit` (`crates/engine/src/vcs/tests_history.rs`).
 - Outputs: no file differs. A lock that is held makes the second process stop with "History repository is locked", the outcome of a fresh lock.
 - Decided: 2026-12-21, asked for by the orchestrator in the brief of lane 022-suspect-bugs.
+
+### Local history restore: the pre-restore backup commit moves HEAD only after the files are restored
+
+- Lane: 022-fv-save
+- Reason class: loses or corrupts work
+- KiCad source: `common/local_history.cpp`, `LOCAL_HISTORY::RestoreCommit` (the `commitSnapshotWithLock` call with the title "Pre-restore backup", lines 2423 to 2445)
+- KiCad does: commits the files as they are on disk ("Pre-restore backup") and moves HEAD to that commit, then copies the files of the chosen commit over the project. When the copy stops (a file changed under it, a copy fails) or the program dies, HEAD stays on the backup commit.
+- Kelvin does: `restore_locked` (`crates/engine/src/vcs/local_history.rs`) builds the same commit on a scratch copy of the index, with the same files, message, author and parent, and leaves HEAD where it was. When the copy has succeeded, HEAD moves to the backup commit, the scratch index becomes the index, and the "Restored from" commit follows as before. When the copy fails, nothing moved.
+- Why: Kelvin offers the newest draft of unsaved work from the commit at HEAD. A backup commit that holds the disk as it is, on top of that draft, makes the history say "nothing newer" and the draft is never offered again; the dialog text tells the user to reopen the project, which does not bring it back.
+- Test: `a_restore_that_fails_after_its_backup_commit_leaves_the_draft_offered` (`crates/engine/src/vcs/tests_history.rs`).
+- Outputs: no commit, message, author, parent or tag differs. After a restore that finishes the history is the same objects in the same order. Only a restore that stops leaves the history without the backup commit; its files are still in the `_restore_backup_*` folder.
+- Decided: 2026-12-21, approved by the orchestrator for lane 022-fv-save.
 
 ### IPC API `InteractiveMoveItems`: a cancelled move
 
