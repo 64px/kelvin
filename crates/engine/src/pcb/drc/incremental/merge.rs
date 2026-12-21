@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use crate::ax::region::RuleReach;
 use crate::geom::box2::Box2I;
+use crate::geom::vector2d::{V2, V2L};
 use crate::kiid::Kiid;
 
 use super::super::super::board::Board;
@@ -51,10 +52,7 @@ pub(super) fn rules_are_local(source: &Source) -> bool {
 
 pub(super) struct Plan {
     changed: HashSet<Kiid>,
-    dirty: Vec<Box2I>,
-    near_items: HashSet<Kiid>,
     near: Vec<Box2I>,
-    edge_near: Vec<Box2I>,
     nets: HashSet<i32>,
     layers: Lset,
     zones: HashSet<Kiid>,
@@ -88,9 +86,8 @@ fn dirty_region(boxes: &[Box2I]) -> Vec<Box2I> {
     boxes.iter().map(|bbox| bbox.inflated_by(EXACT_REACH)).collect()
 }
 
-fn near_region(dirty: &[Box2I], found: &[&Violation], reach: i32) -> Vec<Box2I> {
-    let around_found = found.iter().map(|violation| Box2I::by_corners(violation.position, violation.position));
-    dirty.iter().copied().chain(around_found).map(|bbox| bbox.inflated_by(reach)).collect()
+fn near_region(dirty: &[Box2I], reach: i32) -> Vec<Box2I> {
+    dirty.iter().map(|bbox| bbox.inflated_by(reach)).collect()
 }
 
 fn zone_order(board: &Board) -> HashMap<Kiid, usize> {
@@ -123,6 +120,22 @@ fn item_rank(item: ItemId, pads_first: bool) -> Option<(i32, usize, usize)> {
     })
 }
 
+fn copper_unit(item: ItemId) -> bool {
+    matches!(item, ItemId::Track(_) | ItemId::Pad { .. })
+}
+
+fn copper_units(base: &Checked, expr: &ExprBoard, zone_order: &HashMap<Kiid, usize>) -> Vec<Box2I> {
+    let everywhere = Box2I::new(V2::new(i32::MIN, i32::MIN), V2L::new(1 << 33, 1 << 33));
+    let found = base.noted.iter().map(|noted| &noted.violation).filter(|violation| scope(violation.provider) == Scope::Near && !violation.items.iter().all(|uuid| zone_order.contains_key(uuid)));
+    let items = found.flat_map(|violation| violation.items.iter());
+    items
+        .filter_map(|uuid| match base.duplicated.contains(uuid) {
+            true => Some(everywhere),
+            false => expr.item_by_uuid(uuid).filter(|&item| copper_unit(item)).map(|item| expr.bounding_box(item)),
+        })
+        .collect()
+}
+
 fn primary(violation: &Violation) -> Option<Kiid> {
     match PROVIDERS.get(usize::from(violation.provider))?.name {
         "edge_clearance" => violation.items.last().copied(),
@@ -141,12 +154,9 @@ impl Plan {
         let dirty = dirty_region(&boxes);
         nets.extend(nets_near(expr, &dirty, net_reach));
         let zone_order = zone_order(expr.board);
-        let pair = |violation: &Violation| violation.items.len() == 2 && violation.items.iter().all(|uuid| zone_order.contains_key(uuid));
-        let near_found: Vec<&Violation> = base.noted.iter().map(|noted| &noted.violation).filter(|violation| scope(violation.provider) == Scope::Near && !pair(violation)).collect();
-        let near_items: HashSet<Kiid> = near_found.iter().flat_map(|violation| violation.items.iter().copied()).collect();
-        let near = near_region(&dirty, &near_found, reach);
-        let edge_near = near_region(&dirty, &[], reach);
-        let mut plan = Plan { changed, dirty, near_items, near, edge_near, nets, layers, zones: edit.zones.clone(), zone_order, nets_whole: false, duplicated: base.duplicated.clone() };
+        let mut near = near_region(&dirty, reach);
+        near.extend(copper_units(base, expr, &zone_order));
+        let mut plan = Plan { changed, near, nets, layers, zones: edit.zones.clone(), zone_order, nets_whole: false, duplicated: base.duplicated.clone() };
         loop {
             let more: HashSet<i32> = base.noted.iter().filter(|noted| scope(noted.violation.provider) == Scope::Nets && plan.replaces(noted, expr)).flat_map(|noted| noted.nets.iter().copied()).filter(|net| !plan.nets.contains(net)).collect();
             if more.is_empty() {
@@ -202,12 +212,12 @@ impl Plan {
         checker.examine_local_items(changed);
     }
 
-    fn affected(&self, violation: &Violation) -> bool {
-        violation.items.iter().any(|uuid| self.changed.contains(uuid) || self.near_items.contains(uuid)) || self.dirty.iter().any(|bbox| bbox.contains(violation.position))
+    fn unit_of_finding_examined(&self, violation: &Violation, expr: &ExprBoard) -> bool {
+        violation.items.iter().filter_map(|uuid| expr.item_by_uuid(uuid)).filter(|&item| copper_unit(item)).all(|item| self.near.iter().any(|bbox| bbox.intersects(&expr.bounding_box(item))))
     }
 
     fn unit_examined(&self, violation: &Violation, expr: &ExprBoard) -> bool {
-        primary(violation).is_none_or(|uuid| self.changed.contains(&uuid) || expr.item_by_uuid(&uuid).is_none_or(|item| self.edge_near.iter().any(|bbox| bbox.intersects(&expr.bounding_box(item)))))
+        primary(violation).is_none_or(|uuid| self.changed.contains(&uuid) || expr.item_by_uuid(&uuid).is_none_or(|item| self.near.iter().any(|bbox| bbox.intersects(&expr.bounding_box(item)))))
     }
 
     fn replaces(&self, noted: &Noted, expr: &ExprBoard) -> bool {
@@ -216,7 +226,7 @@ impl Plan {
             Scope::Whole => true,
             Scope::Nets => self.nets_whole || noted.nets.iter().any(|net| self.nets.contains(net)) || violation.items.iter().any(|uuid| self.changed.contains(uuid)),
             Scope::Near if self.zone_pair(violation).is_some() => self.pair_examined(violation),
-            Scope::Near => self.affected(violation),
+            Scope::Near => true,
             Scope::Layers => layer_of(violation).is_none_or(|layer| self.layers.contains(PcbLayerId(layer))),
             Scope::Items => violation.items.iter().any(|uuid| self.changed.contains(uuid)),
             Scope::Edge => self.unit_examined(violation, expr),
@@ -229,7 +239,7 @@ impl Plan {
             Scope::Whole => true,
             Scope::Nets => self.nets_whole || noted.nets.iter().all(|net| self.nets.contains(net)),
             Scope::Near if self.zone_pair(violation).is_some() => self.pair_examined(violation),
-            Scope::Near => self.near.iter().any(|bbox| bbox.contains(violation.position)),
+            Scope::Near => self.unit_of_finding_examined(violation, expr),
             Scope::Layers => layer_of(violation).is_none_or(|layer| self.layers.contains(PcbLayerId(layer))),
             Scope::Items => violation.items.iter().any(|uuid| self.changed.contains(uuid)),
             Scope::Edge => self.unit_examined(violation, expr),
@@ -242,7 +252,6 @@ impl Plan {
             Scope::Items => violation.items.iter().any(|uuid| self.changed.contains(uuid)),
             Scope::Edge => self.unit_examined(violation, expr),
             Scope::Near if self.zone_pair(violation).is_some() => self.pair_examined(violation),
-            Scope::Near => self.affected(violation),
             _ => true,
         }
     }
