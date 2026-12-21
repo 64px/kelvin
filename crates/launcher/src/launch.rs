@@ -505,7 +505,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "bug: a copy that died marks the version bad after another copy of it wrote ok, and bad beats ok"]
     fn a_version_that_one_copy_failed_to_open_while_a_second_copy_of_it_opened_is_confirmed_and_is_not_left_bad() {
         let setup = setup("double");
         let state = setup.state();
