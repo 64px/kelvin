@@ -35,7 +35,7 @@ pub(super) fn scope(provider: u8) -> Scope {
         "copper_clearance" => Scope::Near,
         "edge_clearance" => Scope::Edge,
         "sliver_checker" => Scope::Layers,
-        "track_width" | "via_diameter" | "hole_size" | "annular_width" | "track_segment_length" | "text_dims" | "text_mirroring" | "disallow" => Scope::Items,
+        "track_width" | "via_diameter" | "hole_size" | "annular_width" | "track_segment_length" | "text_dims" | "text_mirroring" | "disallow" | "misc" => Scope::Items,
         _ => Scope::Whole,
     }
 }
@@ -143,6 +143,22 @@ fn primary(violation: &Violation) -> Option<Kiid> {
     }
 }
 
+fn misc_phase(violation: &Violation) -> Option<u8> {
+    Some(match violation.code {
+        DrcCode::InvalidOutline => 0,
+        DrcCode::DisabledLayerItem => 1,
+        DrcCode::UnresolvedVariable | DrcCode::GenericWarning | DrcCode::GenericError if violation.items.is_empty() => 3,
+        DrcCode::UnresolvedVariable | DrcCode::GenericWarning | DrcCode::GenericError => 2,
+        DrcCode::AssertionFailure => 4,
+        DrcCode::MissingTuningProfile => 5,
+        _ => return None,
+    })
+}
+
+fn board_wide(violation: &Violation) -> bool {
+    violation.code == DrcCode::InvalidOutline
+}
+
 fn copper_layers(edit: &Changes) -> Lset {
     edit.copper.iter().fold(Lset::default(), |layers, (_, more)| layers.or(*more))
 }
@@ -181,12 +197,16 @@ impl Plan {
             Scope::Layers => Some((violation.provider, 0, layer_of(violation)?, 0, 0)),
             Scope::Near => self.zone_pair(violation).and_then(|(a, b)| Some((violation.provider, 1, layer_of(violation)?, a, b))),
             Scope::Items | Scope::Edge => {
+                let name = PROVIDERS[usize::from(violation.provider)].name;
+                let phase = if name == "misc" { misc_phase(violation)? } else { 0 };
+                if name == "misc" && (violation.items.is_empty() || board_wide(violation)) {
+                    return Some((violation.provider, phase, 0, 0, 0));
+                }
                 let uuid = primary(violation)?;
                 if self.duplicated.contains(&uuid) {
                     return None;
                 }
-                let pads_first = PROVIDERS[usize::from(violation.provider)].name == "hole_size";
-                item_rank(expr.item_by_uuid(&uuid)?, pads_first).map(|(class, a, b)| (violation.provider, 0, class, a, b))
+                item_rank(expr.item_by_uuid(&uuid)?, name == "hole_size").map(|(class, a, b)| (violation.provider, phase, class, a, b))
             }
             _ => None,
         }
@@ -223,6 +243,7 @@ impl Plan {
     fn replaces(&self, noted: &Noted, expr: &ExprBoard) -> bool {
         let violation = &noted.violation;
         match scope(violation.provider) {
+            Scope::Items if board_wide(violation) => true,
             Scope::Whole => true,
             Scope::Nets => self.nets_whole || noted.nets.iter().any(|net| self.nets.contains(net)) || violation.items.iter().any(|uuid| self.changed.contains(uuid)),
             Scope::Near if self.zone_pair(violation).is_some() => self.pair_examined(violation),
@@ -236,6 +257,7 @@ impl Plan {
     fn examines(&self, noted: &Noted, expr: &ExprBoard) -> bool {
         let violation = &noted.violation;
         match scope(violation.provider) {
+            Scope::Items if board_wide(violation) => true,
             Scope::Whole => true,
             Scope::Nets => self.nets_whole || noted.nets.iter().all(|net| self.nets.contains(net)),
             Scope::Near if self.zone_pair(violation).is_some() => self.pair_examined(violation),
@@ -249,6 +271,7 @@ impl Plan {
     fn takes(&self, noted: &Noted, expr: &ExprBoard) -> bool {
         let violation = &noted.violation;
         match scope(violation.provider) {
+            Scope::Items if board_wide(violation) => true,
             Scope::Items => violation.items.iter().any(|uuid| self.changed.contains(uuid)),
             Scope::Edge => self.unit_examined(violation, expr),
             Scope::Near if self.zone_pair(violation).is_some() => self.pair_examined(violation),

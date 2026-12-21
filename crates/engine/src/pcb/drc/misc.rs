@@ -64,10 +64,13 @@ pub fn run(run: &mut DrcRun) -> bool {
     !run.cancelled
 }
 
-fn items_of(run: &DrcRun, types: &[i32]) -> Vec<ItemId> {
+fn examined_items_of(run: &DrcRun, types: &[i32]) -> Vec<ItemId> {
+    let (engine, pcb) = (run.engine, run.board.board);
     let mut items = Vec::new();
     run.for_each_geometry_item(types, Lset(u128::MAX), |item| {
-        items.push(item);
+        if engine.examines_local_item(item.uuid(pcb)) {
+            items.push(item);
+        }
         true
     });
     items
@@ -76,7 +79,7 @@ fn items_of(run: &DrcRun, types: &[i32]) -> Vec<ItemId> {
 fn test_disabled_layers(run: &mut DrcRun) {
     let pcb = run.board.board;
     let disabled = Lset::all_cu().without(pcb.enabled_layers);
-    let items = items_of(run, &ALL_BASIC_ITEMS);
+    let items = examined_items_of(run, &ALL_BASIC_ITEMS);
     for (index, &item) in items.iter().enumerate() {
         if run.is_error_limit_exceeded(DrcCode::DisabledLayerItem) || !run.report_progress_every(index, items.len(), 2000) {
             return;
@@ -159,7 +162,7 @@ fn has_unresolved_variable(text: &str) -> bool {
 fn test_text_vars(run: &mut DrcRun) {
     let pcb = run.board.board;
     let environment = Environment::from_process();
-    let items = items_of(run, &ITEM_TYPES);
+    let items = examined_items_of(run, &ITEM_TYPES);
     for (index, &item) in items.iter().enumerate() {
         if run.is_error_limit_exceeded(DrcCode::UnresolvedVariable) || !run.report_progress_every(index, items.len(), 2000) {
             return;
@@ -212,7 +215,7 @@ fn test_assertions(run: &mut DrcRun) {
         return;
     }
     let pcb = run.board.board;
-    for item in items_of(run, &[]) {
+    for item in examined_items_of(run, &[]) {
         if run.is_error_limit_exceeded(DrcCode::AssertionFailure) {
             continue;
         }
