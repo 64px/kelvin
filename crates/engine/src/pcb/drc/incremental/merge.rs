@@ -66,15 +66,16 @@ fn layer_of(violation: &Violation) -> Option<i32> {
     }
 }
 
-fn touched<'a>(edit: &Changes, renets: impl Iterator<Item = &'a Renet>) -> (HashSet<Kiid>, Vec<Box2I>, HashSet<i32>) {
-    let (mut items, mut boxes, mut nets) = (edit.items.clone(), edit.boxes.clone(), edit.nets.clone());
+fn touched<'a>(edit: &Changes, renets: impl Iterator<Item = &'a Renet>) -> (HashSet<Kiid>, Vec<Box2I>, HashSet<i32>, Lset) {
+    let (mut items, mut boxes, mut nets, mut layers) = (edit.items.clone(), edit.boxes.clone(), edit.nets.clone(), copper_layers(edit));
     for renet in renets {
         items.insert(renet.uuid);
         boxes.push(renet.bbox);
+        layers = layers.or(renet.layers);
         nets.insert(renet.was);
         nets.insert(renet.now);
     }
-    (items, boxes, nets)
+    (items, boxes, nets, layers)
 }
 
 fn dirty_region(boxes: &[Box2I]) -> Vec<Box2I> {
@@ -107,7 +108,7 @@ fn copper_layers(edit: &Changes) -> Lset {
 impl Plan {
     pub(super) fn of(edit: &Changes, base: &Checked, renetted: &[Renet], (reach, net_reach): (i32, i32), expr: &ExprBoard) -> Plan {
         let reach = reach.max(base.reach);
-        let (changed, boxes, mut nets) = touched(edit, base.renetted.iter().chain(renetted));
+        let (changed, boxes, mut nets, layers) = touched(edit, base.renetted.iter().chain(renetted));
         let dirty = dirty_region(&boxes);
         nets.extend(nets_near(expr, &dirty, net_reach));
         let zone_order = zone_order(expr.board);
@@ -115,7 +116,7 @@ impl Plan {
         let near_found: Vec<&Violation> = base.noted.iter().map(|noted| &noted.violation).filter(|violation| scope(violation.provider) == Scope::Near && !pair(violation)).collect();
         let near_items: HashSet<Kiid> = near_found.iter().flat_map(|violation| violation.items.iter().copied()).collect();
         let near = near_region(&dirty, &near_found, reach);
-        let mut plan = Plan { changed, dirty, near_items, near, nets, layers: copper_layers(edit), zones: edit.zones.clone(), zone_order, nets_whole: false };
+        let mut plan = Plan { changed, dirty, near_items, near, nets, layers, zones: edit.zones.clone(), zone_order, nets_whole: false };
         loop {
             let more: HashSet<i32> = base.noted.iter().filter(|noted| scope(noted.violation.provider) == Scope::Nets && plan.replaces(noted)).flat_map(|noted| noted.nets.iter().copied()).filter(|net| !plan.nets.contains(net)).collect();
             if more.is_empty() {
@@ -124,6 +125,7 @@ impl Plan {
             plan.nets.extend(more);
         }
         plan.nets_whole = base.noted.iter().any(|noted| scope(noted.violation.provider) == Scope::Nets && !plan.replaces(noted));
+        assert!(base.renetted.iter().chain(renetted).all(|renet| renet.layers.and(plan.layers) == renet.layers), "an update examines every copper layer of an item whose net changed");
         plan
     }
 

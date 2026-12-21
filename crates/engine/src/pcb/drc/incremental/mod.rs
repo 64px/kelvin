@@ -20,6 +20,7 @@ use super::super::expr::ExprBoard;
 use super::super::expr::item::ItemId;
 use super::super::item::Drawing;
 use super::super::item_bbox::{drawing_bbox, track_bbox};
+use super::super::layer::Lset;
 use super::super::text_vars;
 use super::super::zone::Zone;
 use super::super::connectivity::ConnectivityData;
@@ -80,6 +81,7 @@ struct Noted {
 struct Renet {
     uuid: Kiid,
     bbox: Box2I,
+    layers: Lset,
     was: i32,
     now: i32,
 }
@@ -313,10 +315,10 @@ fn renetted(source: &Board, propagated: &Board) -> Vec<Renet> {
         .iter()
         .zip(propagated.tracks.iter())
         .filter(|(was, now)| diff::track_net(was) != diff::track_net(now))
-        .map(|(was, now)| Renet { uuid: now.uuid(), bbox: track_bbox(propagated, now), was: diff::track_net(was), now: diff::track_net(now) });
+        .map(|(was, now)| Renet { uuid: now.uuid(), bbox: track_bbox(propagated, now), layers: diff::track_copper_layers(propagated, now), was: diff::track_net(was), now: diff::track_net(now) });
     let drawings = source.drawings.iter().zip(propagated.drawings.iter()).filter_map(|(was, now)| {
         let (before, after) = (shape_net(was)?, shape_net(now)?);
-        (before != after).then_some(Renet { uuid: now.uuid(), bbox: drawing_bbox(propagated, None, now)?, was: before, now: after })
+        (before != after).then_some(Renet { uuid: now.uuid(), bbox: drawing_bbox(propagated, None, now)?, layers: Lset::of(&[now.layer()]).and(Lset::all_cu_mask(propagated.copper_layer_count)), was: before, now: after })
     });
     tracks.chain(drawings).collect()
 }

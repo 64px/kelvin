@@ -299,6 +299,10 @@ fn update_after(path: &std::path::Path, edit: Value, wanted: Wanted) -> (Taken, 
     (taken, got, reference(&engine, wanted))
 }
 
+fn without_neck(text: &str, net: &str) -> String {
+    text.lines().filter(|line| !(line.starts_with("  (segment ") && line.contains(net))).map(|line| format!("{line}\n")).collect()
+}
+
 fn connection_width_rows(run: &Run) -> Vec<&String> {
     run.listed.0.iter().filter(|row| row.contains("ConnectionWidth")).collect()
 }
@@ -314,7 +318,7 @@ fn a_narrow_connection_finding_that_lists_another_nets_track_survives_an_edit_of
     ];
     for (about, edit) in edits {
         let path = corpus("qa/data/pcbnew", "connection_width_rules");
-        let text = std::fs::read_to_string(&path).unwrap();
+        let text = without_neck(&std::fs::read_to_string(&path).unwrap(), "(net 4)");
         let neck = "  (segment (start 112.5474 77.5716) (end 106.1212 77.5716) (width 0.25) (layer \"F.Cu\") (net 1)";
         let beside = "  (segment (start 112.5474 77.8316) (end 106.1212 77.8316) (width 0.25) (layer \"F.Cu\") (net 2) (tstamp ffffffff-0000-4000-8000-000000000199))\n";
         let at = text.find(neck).expect("the corpus board has the neck track");
@@ -328,15 +332,18 @@ fn a_narrow_connection_finding_that_lists_another_nets_track_survives_an_edit_of
 }
 
 #[test]
-fn a_track_of_another_net_moved_beside_a_neck_brings_the_rule_that_finds_it() {
+fn a_track_beside_a_neck_that_changes_net_brings_the_rule_that_finds_the_neck() {
     let wanted = Wanted { units: EdaUnits::Mm, report_all_track_errors: false, refill: true };
     let path = corpus("qa/data/pcbnew", "connection_width_rules");
-    let before = reference(&Engine::open(&path).unwrap(), wanted);
+    let text = without_neck(&std::fs::read_to_string(&path).unwrap(), "(net 1)").replace("(start 112.7252 78.5622)", "(start 112.7302 78.5622)");
+    let first = text.find("  (segment ").expect("the corpus board has tracks");
+    let beside = "  (segment (start 112 78.8222) (end 113.2 78.8222) (width 0.25) (layer \"F.Cu\") (net 4) (tstamp ffffffff-0000-4000-8000-000000000299))\n";
+    std::fs::write(&path, format!("{}{beside}{}", &text[..first], &text[first..])).unwrap();
     let net_2_neck = |run: &Run| connection_width_rows(run).iter().any(|row| row.contains("Track [net_2]"));
-    assert!(!net_2_neck(&before), "net_2's neck lies outside the high_current area, and its own rule passes it");
-    let edit = json!({ "command": "item.move", "args": { "ids": ["id:5fd40a5e-8558-46fc-9321-fcda035db40b"], "dx": "-0.2mm", "dy": "4.578mm" } });
+    assert!(!net_2_neck(&reference(&Engine::open(&path).unwrap(), wanted)), "the first item at net_2's neck is a Default class track, whose rule passes the neck");
+    let edit = json!({ "command": "item.set", "args": { "id": "id:ffffffff-0000-4000-8000-000000000299", "property": "Net", "value": "net_HC" } });
     let (taken, got, full) = update_after(&path, edit, wanted);
     assert!(matches!(taken, Taken::Updated { .. }), "{taken:?}");
-    assert!(net_2_neck(&full), "the net_HC track sorts first at net_2's neck, so the High_current rule finds it: {:#?}", connection_width_rows(&full));
+    assert!(net_2_neck(&full), "the first item is now a High_current track: {:#?}", connection_width_rows(&full));
     assert_eq!(got.listed, full.listed);
 }

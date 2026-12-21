@@ -55,6 +55,10 @@ fn zone_reaches_outline(zone: &Zone) -> bool {
     zone.is_rule_area || zone.layers.seq().into_iter().any(outline_layer)
 }
 
+pub(super) fn track_copper_layers(board: &Board, track: &BoardTrack) -> Lset {
+    track.layer_set(board.copper_layer_count, board.design.tent_vias_front, board.design.tent_vias_back).and(Lset::all_cu_mask(board.copper_layer_count))
+}
+
 pub(super) fn track_net(track: &BoardTrack) -> i32 {
     match track {
         BoardTrack::Track(segment) => segment.net,
@@ -122,7 +126,7 @@ pub(super) fn changes(old: &Board, new: &Board, same_zones: &HashSet<Kiid>, dupl
             for (board, track) in sides(old, new, was, now) {
                 let Some(track) = track else { continue };
                 let bbox = track_bbox(board, track);
-                let layers = track.layer_set(board.copper_layer_count, board.design.tent_vias_front, board.design.tent_vias_back).and(Lset::all_cu_mask(board.copper_layer_count));
+                let layers = track_copper_layers(board, track);
                 changes.copper.push((bbox, layers));
                 changes.take(vec![track.uuid()], bbox, [track_net(track)]);
             }
