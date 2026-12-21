@@ -170,6 +170,14 @@ FillAll(items, zones) ==
 (***************************************************************************)
 Finding(p, a, b, x) == [p |-> p, a |-> a, b |-> b, x |-> x]
 
+\* The providers in the order of the registry (PROVIDERS): item-local checks first, the near ones, a whole-board one
+\* in the middle, the net-wide ones, and sliver_checker last. The merge must interleave kept and fresh findings.
+PItems == 1
+PNear == 2
+PWhole == 3
+PNets == 4
+PComps == 5
+
 NearFindings(items, zones, F, r) ==
     LET pairs == {q \in Present(items) \X Present(items) :
                     q[1] < q[2] /\ items[q[1]].net # items[q[2]].net
@@ -177,8 +185,8 @@ NearFindings(items, zones, F, r) ==
         zoneCells == {q \in {<<z, c, i>> : z \in ZoneIds, c \in Cells, i \in Present(items)} :
                     q[2] \in F[q[1]] /\ items[q[3]].net # zones[q[1]].net
                     /\ Dist(q[2], items[q[3]].pos) < PairClr(r, zones[q[1]].net, items[q[3]].net, FALSE, items[q[3]].big)}
-    IN {Finding(1, q[1], q[2], Min(items[q[1]].pos, items[q[2]].pos)) : q \in pairs}
-       \cup {Finding(1, ZB + q[1], q[3], q[2]) : q \in zoneCells}
+    IN {Finding(PNear, q[1], q[2], Min(items[q[1]].pos, items[q[2]].pos)) : q \in pairs}
+       \cup {Finding(PNear, ZB + q[1], q[3], q[2]) : q \in zoneCells}
 
 NetNodes(items, zones, F, n) ==
     {<<"i", i>> : i \in {k \in Present(items) : items[k].net = n}} \cup UNION {{<<"c", z, c>> : c \in F[z]} : z \in {zz \in ZoneIds : zones[zz].net = n}}
@@ -191,7 +199,7 @@ NetOpen(items, zones, F, n) ==
 NetPos(items, zones, F, n) == LET nodes == NetNodes(items, zones, F, n) IN CHOOSE p \in {PosOf(items, x) : x \in nodes} : \A q \in {PosOf(items, x) : x \in nodes} : p <= q
 
 NetsFindings(items, zones, F, only) ==
-    {Finding(2, n, 0, NetPos(items, zones, F, n)) : n \in {m \in 1..2 : m \in only /\ NetOpen(items, zones, F, m)}}
+    {Finding(PNets, n, 0, NetPos(items, zones, F, n)) : n \in {m \in 1..2 : m \in only /\ NetOpen(items, zones, F, m)}}
 
 WholeFindings(items, zones, F) ==
     LET dangling == {k \in Present(items) : items[k].net # 0 /\ ~items[k].pad
@@ -199,7 +207,7 @@ WholeFindings(items, zones, F) ==
                        /\ ~(\E z \in ZoneIds : zones[z].net = items[k].net /\ \E c \in F[z] : Dist(c, items[k].pos) <= Conn)}
         isolated == {q \in {<<z, s>> : z \in {zz \in ZoneIds : ~ZoneAlways(zz)}, s \in Cells} :
                        q[2] \in RunStarts(F[q[1]]) /\ ~RunAnchored(items, zones, q[1], q[2], F[q[1]])}
-    IN {Finding(3, k, 0, items[k].pos) : k \in dangling} \cup {Finding(3, ZB + q[1], q[2], q[2]) : q \in isolated}
+    IN {Finding(PWhole, k, 0, items[k].pos) : k \in dangling} \cup {Finding(PWhole, ZB + q[1], q[2], q[2]) : q \in isolated}
 
 Before(f, g) ==
     \/ f.p < g.p
@@ -211,7 +219,7 @@ Ordered(S) == IF S = {} THEN <<>>
          IN <<m>> \o Ordered(S \ {m})
 
 \* provider 4: an item-local check (annular_width, track_width ...): a pad that has no net.
-ItemFindings(items) == {Finding(4, i, 0, items[i].pos) : i \in {k \in Present(items) : items[k].pad /\ items[k].net = 0}}
+ItemFindings(items) == {Finding(PItems, i, 0, items[i].pos) : i \in {k \in Present(items) : items[k].pad /\ items[k].net = 0}}
 
 \* provider 5: one finding for each connected group of three or more copper nodes (sliver_checker: one polygon union
 \* for each layer, findings by outline; the order is the position of the outline).
@@ -223,7 +231,7 @@ CompFindings(items, zones, F) ==
         comps == {ReachFrom({nd}, nodes, adj, Cardinality(nodes)) : nd \in nodes}
         lo(c) == CHOOSE p \in {PosOf(items, m) : m \in c} : \A q \in {PosOf(items, m) : m \in c} : p <= q
         hi(c) == CHOOSE p \in {PosOf(items, m) : m \in c} : \A q \in {PosOf(items, m) : m \in c} : p >= q
-    IN {Finding(5, lo(c), hi(c), lo(c)) : c \in {cc \in comps : Cardinality(cc) >= 3}}
+    IN {Finding(PComps, lo(c), hi(c), lo(c)) : c \in {cc \in comps : Cardinality(cc) >= 3}}
 
 AllFindings(items, zones, F, r) ==
     NearFindings(items, zones, F, r) \cup NetsFindings(items, zones, F, {1, 2}) \cup WholeFindings(items, zones, F)
@@ -294,10 +302,10 @@ RefillLoop(items, zones, carried, checkedOld, wanted, baseReach) ==
 (***************************************************************************)
 SeqToSet(s) == {s[k] : k \in 1..Len(s)}
 
-Scope(p) == CASE p = 1 -> "near" [] p = 2 -> "nets" [] p = 4 /\ Plan2 -> "items" [] p = 5 /\ Plan2 -> "comps" [] OTHER -> "whole"
+Scope(p) == CASE p = PNear -> "near" [] p = PNets -> "nets" [] p = PItems /\ Plan2 -> "items" [] p = PComps /\ Plan2 -> "comps" [] OTHER -> "whole"
 
-FindingIds(f) == CASE f.p = 1 -> {f.a, f.b} [] f.p = 2 \/ f.p = 5 -> {} [] OTHER -> {f.a}
-FindingNets(f) == IF f.p = 2 THEN {f.a} ELSE {}
+FindingIds(f) == CASE f.p = PNear -> {f.a, f.b} [] f.p = PNets \/ f.p = PComps -> {} [] OTHER -> {f.a}
+FindingNets(f) == IF f.p = PNets THEN {f.a} ELSE {}
 
 Plan(edit, base, renets, reach) ==
     LET reachU == Max(reach, base.reach)
@@ -306,7 +314,7 @@ Plan(edit, base, renets, reach) ==
         boxes == edit.boxes \cup {r.box : r \in allRenets}
         nets == edit.nets \cup {r.was : r \in allRenets} \cup {r.now : r \in allRenets}
         dirty == {Inflate(b, Exact) : b \in boxes}
-        nearFound == IF Plan2 \/ Break = "reexamine" THEN {} ELSE {f \in SeqToSet(base.noted) : f.p = 1}
+        nearFound == IF Plan2 \/ Break = "reexamine" THEN {} ELSE {f \in SeqToSet(base.noted) : f.p = PNear}
         nearItems == UNION {FindingIds(f) : f \in nearFound}
         near == {Inflate(b, reachU) : b \in dirty} \cup {Inflate(Box(f.x, f.x), reachU) : f \in nearFound}
     IN [changed |-> changed, dirty |-> dirty, nearItems |-> nearItems, near |-> near,
@@ -331,10 +339,10 @@ Takes(plan, f) == Scope(f.p) = "whole" \/ Scope(f.p) = "nets" \/ Scope(f.p) = "i
 
 \* The narrowed run emits, in the full run's order, what the examined items and nets produce.
 Examined(items, plan, f) ==
-    IF f.p = 1 THEN \E b \in plan.near : Meets(b, ItemBox(items[IF f.a >= ZB THEN f.b ELSE f.a]))
-    ELSE IF f.p = 2 THEN f.a \in plan.nets
-    ELSE IF f.p = 4 /\ Plan2 THEN f.a \in plan.changed
-    ELSE IF f.p = 5 /\ Plan2 THEN TouchesDirty(plan, f)
+    IF f.p = PNear THEN \E b \in plan.near : Meets(b, ItemBox(items[IF f.a >= ZB THEN f.b ELSE f.a]))
+    ELSE IF f.p = PNets THEN f.a \in plan.nets
+    ELSE IF f.p = PItems /\ Plan2 THEN f.a \in plan.changed
+    ELSE IF f.p = PComps /\ Plan2 THEN TouchesDirty(plan, f)
     ELSE TRUE
 
 RECURSIVE SortByProvider(_, _)
