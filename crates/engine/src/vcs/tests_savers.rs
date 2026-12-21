@@ -573,7 +573,6 @@ fn a_file_written_while_its_draft_is_stored_is_reported_changed() {
 }
 
 #[test]
-#[ignore = "bug: save-recovery draft-needs-a-mark: a baseline mark refused by the lock is not tried again, and a history without a mark never offers its drafts"]
 fn an_autosave_after_a_baseline_mark_that_the_lock_refused_is_still_offered() {
     let temp = Temp::new();
     let dir = project(&temp);
