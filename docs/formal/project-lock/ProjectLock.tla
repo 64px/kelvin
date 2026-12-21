@@ -39,6 +39,9 @@ Holder == CHOOSE p \in Procs : TRUE
 Free(g) == shared[g] = {} /\ excl[g] = None
 OthersHold(p, g) == (shared[g] \ {p}) # {} \/ (excl[g] # None /\ excl[g] # p)
 AfterProbe == IF Protocol = "current" THEN "ovWrite" ELSE "rOpen"
+\* A creator that fails goes on to ask whether a live process holds the lock and to reclaim it (claim::take, the app's claim); a process already in reclaim is refused.
+FailRes(p) == IF res[p] = "reclaim" THEN "refused" ELSE res[p]
+FailPc(p) == IF res[p] = "reclaim" THEN "fin" ELSE "probe1"
 Crashed == {p \in Procs : st[p] = "crashed"}
 
 Init ==
@@ -167,11 +170,19 @@ OvShare(p) ==
 \* ------------------------------------------------------------------ fixed protocol
 
 \* create_locked: write the owner through the handle that create_new returned, take the shared lock on that handle, then check that the path still names it.
+\* Mandatory (Windows): a write fails while another process holds a lock on the file. The creator then removes the file at the path only when it holds the exclusive lock on it
+\* and the path still names it (Break "removeany": the file the path names now; Break "removeunlocked": without the exclusive lock).
 TWrite(p) ==
     /\ pc[p] = "tWrite"
-    /\ wrote' = [wrote EXCEPT ![nh[p]] = TRUE]
-    /\ pc' = [pc EXCEPT ![p] = "tShare"]
-    /\ UNCHANGED <<path, gen, shared, excl, h, nh, res, st>>
+    /\ IF Mandatory /\ OthersHold(p, nh[p])
+          THEN /\ path' = IF Break = "removeany" \/ (path = nh[p] /\ (Free(nh[p]) \/ Break = "removeunlocked")) THEN 0 ELSE path
+               /\ res' = [res EXCEPT ![p] = FailRes(p)]
+               /\ pc' = [pc EXCEPT ![p] = FailPc(p)]
+               /\ wrote' = wrote
+          ELSE /\ wrote' = [wrote EXCEPT ![nh[p]] = TRUE]
+               /\ pc' = [pc EXCEPT ![p] = "tShare"]
+               /\ UNCHANGED <<path, res>>
+    /\ UNCHANGED <<gen, shared, excl, h, nh, st>>
 
 TShare(p) ==
     /\ pc[p] = "tShare"
@@ -184,8 +195,8 @@ TShare(p) ==
                     /\ res' = res
                     /\ pc' = [pc EXCEPT ![p] = "tVerify"]
                ELSE /\ shared' = shared
-                    /\ res' = [res EXCEPT ![p] = "refused"]
-                    /\ pc' = [pc EXCEPT ![p] = "fin"]
+                    /\ res' = [res EXCEPT ![p] = FailRes(p)]
+                    /\ pc' = [pc EXCEPT ![p] = FailPc(p)]
     /\ UNCHANGED <<path, gen, wrote, excl, h, nh, st>>
 
 TVerify(p) ==
@@ -193,9 +204,9 @@ TVerify(p) ==
     /\ IF path = nh[p] \/ Break = "noverify"
           THEN /\ res' = [res EXCEPT ![p] = "valid"]
                /\ shared' = shared
-          ELSE /\ res' = [res EXCEPT ![p] = "refused"]
+          ELSE /\ res' = [res EXCEPT ![p] = FailRes(p)]
                /\ shared' = IF Break = "keepshared" THEN shared ELSE [shared EXCEPT ![nh[p]] = @ \ {p}]
-    /\ pc' = [pc EXCEPT ![p] = "fin"]
+    /\ pc' = [pc EXCEPT ![p] = IF path = nh[p] \/ Break = "noverify" THEN "fin" ELSE FailPc(p)]
     /\ UNCHANGED <<path, gen, wrote, excl, h, nh, st>>
 
 \* reclaim: open the stale file, try the exclusive lock, check that the path still names it, remove it, create a new one the way new does.
@@ -207,7 +218,8 @@ ROpen(p) ==
           ELSE /\ h' = [h EXCEPT ![p] = path]
                /\ pc' = [pc EXCEPT ![p] = "rLock"]
                /\ UNCHANGED <<path, gen, wrote, nh>>
-    /\ UNCHANGED <<shared, excl, res, st>>
+    /\ res' = [res EXCEPT ![p] = "reclaim"]
+    /\ UNCHANGED <<shared, excl, st>>
 
 RLock(p) ==
     /\ pc[p] = "rLock"

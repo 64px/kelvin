@@ -70,10 +70,7 @@ fn shared_lock_soon(file: &File) -> Result<(), TryLockError> {
 
 fn replaced(lock: &Path, file: &File) -> bool {
     let Ok(ours) = file.try_clone().and_then(same_file::Handle::from_file) else { return false };
-    match same_file::Handle::from_path(lock) {
-        Ok(named) => named != ours,
-        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
-    }
+    !same_file::Handle::from_path(lock).is_ok_and(|named| named == ours)
 }
 
 #[derive(Debug)]
@@ -101,9 +98,8 @@ impl Hold {
     fn created(path: &Path, file: File) -> Option<Hold> {
         match file.try_lock_shared() {
             Err(TryLockError::WouldBlock) => return None,
-            Ok(()) if replaced(path, &file) => return None,
-            Ok(()) => {}
-            Err(TryLockError::Error(_)) => {}
+            Ok(()) | Err(TryLockError::Error(_)) if replaced(path, &file) => return None,
+            _ => {}
         }
         let key = held_key(path);
         *held_here().entry(key.clone()).or_default() += 1;
@@ -176,7 +172,9 @@ impl Lockfile {
                 self.username = user_id();
                 self.hostname = host_name();
                 if file.write_all(lock_info(&self.username, &self.hostname).as_bytes()).is_err() {
-                    let _ = std::fs::remove_file(&self.lock_filename);
+                    if file.try_lock().is_ok() && !replaced(&self.lock_filename, &file) {
+                        let _ = std::fs::remove_file(&self.lock_filename);
+                    }
                     self.file_created = false;
                     self.status = false;
                     self.error_msg = "Failed to access lock file".into();
