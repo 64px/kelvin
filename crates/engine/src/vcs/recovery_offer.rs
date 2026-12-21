@@ -200,7 +200,7 @@ impl LocalHistory {
         let _ = std::fs::remove_file(self.history.join(SAVE_JOURNAL));
     }
 
-    pub(super) fn keep_baseline(&self, as_opened: &[(String, String)]) {
+    pub fn keep_baseline(&self, as_opened: &[(String, String)]) {
         let record: String = std::iter::once(format!("{}\n", std::process::id())).chain(as_opened.iter().map(|(path, blob)| format!("{blob}\t{path}\n"))).collect();
         let file = self.history.join(PENDING_BASELINE);
         if let Err(error) = crate::atomic_file::write(&file, record.as_bytes()) {

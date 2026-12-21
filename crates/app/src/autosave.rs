@@ -280,7 +280,9 @@ fn project_state_files(engine: &Engine) -> Vec<PathBuf> {
 fn commit_save(dir: &Path, config: HistoryConfig, sources: Vec<PathBuf>, not_written: Vec<PathBuf>, baseline: Option<JoinHandle<Stored>>, tags: &[(&str, &str)]) -> bool {
     let history = LocalHistory::with_config(dir, config.clone());
     if let Some(as_opened) = stored(baseline) {
-        history.mark_as_saved(as_opened, &[], BASELINE);
+        if !history.mark_as_saved(as_opened.clone(), &[], BASELINE) {
+            history.keep_baseline(&as_opened);
+        }
     }
     let mut manager = HistoryManager::new(history.clone());
     let root = dir.to_path_buf();
