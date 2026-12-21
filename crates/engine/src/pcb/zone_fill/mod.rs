@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/zone_filler.cpp (ZONE_FILLER::Fill and its helpers), with FillAllZones of
 // pcbnew/tools/zone_filler_tool.cpp.
 
+mod board_index;
 mod connect;
 mod copper;
 mod dag;
@@ -14,6 +15,8 @@ pub(crate) mod spokes;
 #[cfg(test)]
 mod tests;
 mod zone_geom;
+
+use board_index::BoardIndex;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -49,7 +52,7 @@ use super::drc::geometry::{zone_bbox, zone_outline_poly_set, Courtyard};
 use super::expr::item::ItemId;
 use super::expr::memo::FunctionMemo;
 use super::expr::ExprBoard;
-use super::layer::{Lset, PcbLayerId, EDGE_CUTS, MARGIN};
+use super::layer::{Lset, PcbLayerId};
 use super::net_settings::NetSettings;
 use super::pad::ZoneLayerOverride;
 use super::polyline::LineChain;
@@ -473,42 +476,6 @@ pub(crate) fn expr_board<'a>(board: &'a Board, rules: &'a FillRules, connectivit
 struct RuleParts {
     courtyards: Vec<Arc<Courtyard>>,
     component_classes: Vec<Arc<ComponentClass>>,
-}
-
-struct BoardIndex {
-    boxes: HashMap<ItemId, Box2I>,
-    copper_drawings: Vec<Vec<u32>>,
-}
-
-impl BoardIndex {
-    fn new(board: &Board, worker: &Worker) -> BoardIndex {
-        let mut items: Vec<ItemId> = (0..board.tracks.len() as u32).map(ItemId::Track).collect();
-        items.extend((0..board.drawings.len() as u32).map(ItemId::Drawing));
-        for (f, fp) in board.footprints.iter().enumerate() {
-            let footprint = f as u32;
-            items.push(ItemId::Footprint(footprint));
-            items.extend((0..fp.pads.len() as u32).map(|pad| ItemId::Pad { footprint, pad }));
-            items.extend((0..fp.fields.len() as u32).map(|field| ItemId::Field { footprint, field }));
-            items.extend((0..fp.drawings.len() as u32).map(|drawing| ItemId::FpDrawing { footprint, drawing }));
-        }
-        let boxes: Vec<Vec<(ItemId, Box2I)>> =
-            items.par_chunks(64).map(|chunk| chunk.iter().map(|&item| (item, worker.expr.bounding_box(item))).collect()).collect();
-        let knockout_layers: Vec<PcbLayerId> = Lset::all_cu().seq().into_iter().chain([EDGE_CUTS, MARGIN]).collect();
-        let copper_drawings = board
-            .footprints
-            .par_iter()
-            .enumerate()
-            .map(|(f, fp)| {
-                (0..fp.drawings.len() as u32)
-                    .filter(|&drawing| {
-                        let item = ItemId::FpDrawing { footprint: f as u32, drawing };
-                        knockout_layers.iter().any(|&layer| item.is_on_layer(board, layer))
-                    })
-                    .collect()
-            })
-            .collect();
-        BoardIndex { boxes: boxes.into_iter().flatten().collect(), copper_drawings }
-    }
 }
 
 fn first_pass(board: &Board, rules: &FillRules, connectivity: &ConnectivityData, parts: &RuleParts, state: &mut FillState, to_fill: &[FillKey]) -> Option<Vec<(FillKey, FillCaches)>> {
