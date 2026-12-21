@@ -24,7 +24,12 @@ pub(super) fn mark_of(like: Option<Like>) -> &'static Icon {
 }
 
 pub(super) fn mark_icon(c: &Colors, like: Option<Like>, size: f32) -> El {
-    icon(mark_of(like), size).color(if like.is_some() { c.accent } else { c.ink_muted })
+    let color = match like {
+        Some(Like::Claude) => crate::theme::marks::claude_mark(),
+        Some(Like::Codex | Like::Droid) => c.ink,
+        None => c.ink_muted,
+    };
+    icon(mark_of(like), size).color(color)
 }
 
 pub(super) fn pill(c: &Colors, key: &'static str, width: f32) -> El {
@@ -210,7 +215,7 @@ fn ask_row(s: &State, compact: bool) -> El {
     let model = (!compact && s.agent_bar.agent().is_some_and(|agent| agent.like != Like::Droid)).then(|| {
         let choice = s.agent_bar.choice();
         let name = if choice.model.is_empty() { "Model".to_owned() } else { choice.title(Menu::Model) };
-        soft(c, "agent-model", format!("Choose model. {name}")).px(6.0).gap(4.0)
+        soft(c, "agent-model", format!("Choose model. {name}")).px(crate::theme::step::S1H).gap(crate::theme::step::S1)
             .child(Cut::Tail.text(name).font(ty::LABEL).color(c.ink).max_w(112.0).max_lines(1))
             .child(icon(&icons::CHEVRON_DOWN, 12.0).color(c.ink_muted))
             .on_press(|s: &mut State| toggle_menu(s, Menu::Model))

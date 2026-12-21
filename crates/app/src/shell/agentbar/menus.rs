@@ -80,7 +80,7 @@ pub(super) fn provider(s: &State, width: f32) -> El {
         let choice = bar.choice();
         for (field, key, title) in [(Menu::Model, "agent-menu-model", "Model"), (Menu::Effort, "agent-menu-effort", "Reasoning effort")] {
             let value = choice.title(field);
-            let entry = super::view::soft(c, key, format!("{title}. {value}")).px(space::ROW_PAD).gap(6.0).radius(radius::ROW)
+            let entry = super::view::soft(c, key, format!("{title}. {value}")).px(space::ROW_PAD).gap(crate::theme::step::S1H).radius(radius::ROW)
                 .child(text(title).font(ty::LABEL_STRONG).color(c.ink))
                 .child(rune::spacer())
                 .child(Cut::Tail.text(value).font(ty::LABEL).color(c.ink_muted).max_lines(1))
@@ -148,7 +148,7 @@ pub(super) fn options(s: &State, field: Menu, width: f32, room: f32) -> El {
     } else {
         ("Reasoning effort", &choice.effort, bar.catalog.efforts(agent.like, &choice.model))
     };
-    let mut menu = card(c, "agent-options", width).max_h(room).scroll(rune::ScrollSpec { stick_bottom: false })
+    let mut menu = super::super::chrome::scrolled(card(c, "agent-options", width).max_h(room))
         .child(note(c, format!("{} · {title}", agent.name)));
     for (id, label) in std::iter::once(("", "Default")).chain(entries.iter().copied()) {
         let value = id.to_owned();

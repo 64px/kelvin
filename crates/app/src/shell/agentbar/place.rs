@@ -54,7 +54,7 @@ fn popover(s: &State, line: Line, width: f32, room: f32) -> Option<El> {
     let at_start = |menu: El| row().w_full().child(menu);
     Some(match menu {
         Menu::Model | Menu::Effort => at_start(menus::options(s, menu, width, room)),
-        Menu::Provider => at_start(menus::provider(s, width).max_h(room).scroll(rune::ScrollSpec { stick_bottom: false })),
+        Menu::Provider => at_start(super::super::chrome::scrolled(menus::provider(s, width).max_h(room))),
         Menu::Mode => row().w_full().justify_end().child(menus::mode(s, width)),
         Menu::History => at_start(answer::history(s, width, room)),
         Menu::Edits => at_start(review::details(s, width, room)?),
