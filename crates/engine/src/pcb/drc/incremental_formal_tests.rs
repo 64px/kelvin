@@ -651,6 +651,34 @@ fn near_a_clean_pad_and_a_clean_via_get_and_lose_a_clearance_finding_with_a_movi
     assert_eq!(counts, [(1, 0), (0, 0), (0, 1), (0, 0)]);
 }
 
+fn free_pad_footprint(n: u32) -> String {
+    format!(
+        "  (footprint \"X\" (layer \"F.Cu\") (uuid \"{}\") (at 110 100)\n    (property \"Reference\" \"J1\" (at 0 -12 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 1 1) (thickness 0.15))))\n    (pad \"1\" thru_hole circle (at 0 0) (size 20 20) (drill 0.8) (layers \"*.Cu\" \"*.Mask\") (net 3 \"unconnected-(J1-Pad1)\") (pintype \"free\") (uuid \"{}\"))\n  )\n",
+        item_id(n),
+        item_id(n + 1),
+        item_id(n + 2)
+    )
+}
+
+#[test]
+#[ignore = "release: of two tracks of different nets on a 20 mm free pad the one that comes first in the track list claims the pad and the other is flagged, also when only the track that comes second, 20 mm away, is edited"]
+fn near_the_track_that_claims_a_free_pad_decides_which_far_track_on_the_pad_is_flagged() {
+    for (far, mover) in [(81, 82), (82, 81)] {
+        let far_track = plain_track(far, (92.0, 100.0), (100.5, 100.0), 1);
+        let moving = plain_track(mover, (131.0, 100.0), (122.0, 100.0), 2);
+        let tracks = if far < mover { format!("{far_track}{moving}") } else { format!("{moving}{far_track}") };
+        let items = format!("  (net 3 \"unconnected-(J1-Pad1)\")\n{OUTLINE}{}{}{}{tracks}", free_pad_footprint(70), pad_footprint(1, (92, 100), (1, "A")), pad_footprint(2, (131, 100), (2, "B")));
+        let path = synthetic(&format!("near-free-pad-{far}"), &items);
+        let width = |nm: i64| sets(&item_id(mover), "Width", json!(nm));
+        let edits = [width(4_500_000), width(250_000), width(4_500_000)];
+        let steps = agree(&format!("free pad {far} {mover}"), &path, &edits);
+        all_updated("free pad", &steps);
+        let flagged: Vec<Vec<Vec<u32>>> = steps.iter().map(|step| coded(&step.order, "ShortingItems").into_iter().map(|mut numbers| { numbers.sort(); numbers }).collect()).collect();
+        let second = far.max(mover);
+        assert_eq!(flagged, [vec![vec![72, second]], vec![], vec![vec![72, second]]]);
+    }
+}
+
 fn mirrored_text_footprint(n: u32, at: (f64, f64)) -> String {
     format!(
         "  (footprint \"X\" (layer \"F.Cu\") (uuid \"{}\") (at {} {})\n    (property \"Reference\" \"J{n}\" (at 0 -3 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 1 1) (thickness 0.15)) (justify mirror)))\n  )\n",

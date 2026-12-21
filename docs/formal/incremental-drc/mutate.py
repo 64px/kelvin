@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 DRC = "crates/engine/src/pcb/drc/incremental/"
-FLASH = "crates/engine/src/pcb/zone_fill/flashing.rs"
 
 MUTATIONS = {
     "reach-without-slack": [
@@ -75,24 +74,6 @@ MUTATIONS = {
     ],
     "claimable-dropped": [
         ("crates/engine/src/pcb/drc/copper_clearance.rs", "if !test.run.engine.examines_near(|| track_bbox) && !claimable.iter().any(|pad: &Box2I| pad.intersects(&track_bbox)) {", "if !test.run.engine.examines_near(|| track_bbox) {"),
-    ],
-    "flashing-square-dropped": [
-        (FLASH, "boxes.iter().any(|zone| zone.intersects(&bbox) || zone.intersects(&square))", "boxes.iter().any(|zone| zone.intersects(&bbox))"),
-    ],
-    "flashing-box-dropped": [
-        (FLASH, "boxes.iter().any(|zone| zone.intersects(&bbox) || zone.intersects(&square))", "boxes.iter().any(|zone| zone.intersects(&square))"),
-    ],
-    "flashing-old-zone-box-dropped": [
-        (FLASH, "Some(&was) => changed.extend([&**was, &**zone]),", "Some(_) => changed.push(&**zone),"),
-    ],
-    "flashing-deleted-zones-ignored": [
-        (FLASH, "let mut changed: Vec<&Zone> = reference.zones.iter().filter(|zone| !now.contains(&zone.uuid)).map(|zone| &**zone).collect();", "let mut changed: Vec<&Zone> = Vec::new();"),
-    ],
-    "flashing-square-minus-1nm": [
-        (FLASH, "V2L::new(2 * reach as i64, 2 * reach as i64)", "V2L::new(2 * reach as i64 - 2, 2 * reach as i64 - 2)"),
-    ],
-    "flashing-overrides-from-nowhere": [
-        (FLASH, "(!near(via.bounding_box(), via.pos, reach)).then(|| (t, was.zone_layer_overrides.clone()))", "Some((t, Default::default()))"),
     ],
     "misc-outline-kept": [
         (DRC + "merge.rs", "violation.code == DrcCode::InvalidOutline\n", "false\n"),

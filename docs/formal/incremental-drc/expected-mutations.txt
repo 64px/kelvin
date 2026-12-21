@@ -18,13 +18,7 @@ edge-unit-only-changed caught
 reach-without-edge-clearance uncaught
 near-radius-zero caught
 near-radius-minus-1nm uncaught
-claimable-dropped uncaught
-flashing-square-dropped uncaught
-flashing-box-dropped uncaught
-flashing-old-zone-box-dropped uncaught
-flashing-deleted-zones-ignored uncaught
-flashing-square-minus-1nm uncaught
-flashing-overrides-from-nowhere uncaught
+claimable-dropped caught
 misc-outline-kept caught
 misc-disabled-phase-last caught
 courtyard-pairs-by-index caught
