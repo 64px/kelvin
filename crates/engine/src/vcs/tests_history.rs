@@ -397,7 +397,6 @@ fn a_view_state_file_rewritten_at_close_does_not_date_the_last_save_of_the_proje
 }
 
 #[test]
-#[ignore = "bug: save-recovery restore-buries-draft: a restore that stops after its backup commit hides the draft from the next offer"]
 fn a_restore_that_fails_after_its_backup_commit_leaves_the_draft_offered() {
     let temp = Temp::new();
     let dir = project(&temp);
