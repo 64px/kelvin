@@ -183,6 +183,9 @@ Plans: `~/kelvin-build/022/incremental-drc/speed-plan.md` and `memory-plan.md`. 
 - `cargo check --workspace --all-targets` 0; engine tests (drc, checks, zone_fill, connectivity, ax::scene, cache, shape_poly_set, geom tests, polygon triangulation) 280 passed.
 - Break-checks, each fails as it should: M1 without the minimum-tie fallback (a probe returns a different position) and without the overlap-tie fallback (a different position at actual 0); M2 with `reach <= min` and with `a.x < ref.b.x`; M3a with one merge for a closed outline; M3c widening without the earlier triangles.
 - drc-compare with the tie counter: 301 equal, 0 different, 6 no oracle. 1,127 queries on the corpus fell back to the R-tree on an order-dependent tie (most on large planes: jetson zone 0 layer 0: 202, zone 2 layer 2: 181, zone 15 layers 4 to 10: 459), and the results stayed equal to KiCad's, so the fallback is exercised. drc-formal read M1 and M2 against the code and found them exact (2026-12-21 11:07).
+- Differential 10 %: 0 mismatches on all 9 boards.
+- held_bytes at the end of the differential run: jetson 19.59 MB (fills 4.57, findings 0.06, checked triangulations 14.50: outlines 4.59, triangles and vertices 7.61 for 446,858 triangles and 604,845 vertices, `ZoneLayer` indexes 2.30; narrow spots 0.46, texts 0); video 4.18 MB (0.95 / 0.06 / 3.17); pic_programmer 0.40 MB. Down from 26.8 MB on jetson; the 12.7 MB target is not reached yet.
+- Speed on jetson: 14 updated checks, median 2.42 s against 6.22 s for the full check (ratio 0.39; before M1 to M3d: 4.38 s against 7.89 s).
 - Gates: comments 0, dup-fn 0, swallow 0, test-bar 0; dead-pub 1 (`set_triangles` became test-only) and file-size 1 (algo.rs grew to 1,128 lines, 1,109 listed), both fixed in 495d4f1576 (the triangulation cache moved to `connectivity/algo/triangulations.rs`, algo.rs now 1,026 lines and its listing lowered to that).
 
 ### Memory step 2 (M1): zone queries on the shared `ZoneLayer` index
