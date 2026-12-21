@@ -32,9 +32,10 @@ CONSTANTS
     MostRefilled,     \* MOST_REFILLED (incremental/fills.rs)
     Refill,           \* Wanted.refill
     UseBig,           \* items may carry a clearance override
+    Plan2,            \* FALSE: round 1 (providers 4 and 5 run whole, Near re-examines). TRUE: the speed plan (every provider narrowed, merge by key, no fallback on a mix)
     Break             \* "none" or the name of one deliberate break of the algorithm
 
-BreakNames == {"none", "nets", "zones", "order", "spread", "rules", "renets", "stale", "carry", "ranreach", "copperskip", "anchor"}
+BreakNames == {"none", "nets", "zones", "order", "spread", "rules", "renets", "carry", "ranreach", "copperskip", "anchor", "reexamine", "comps", "items", "dupkey"}
 ASSUME Break \in BreakNames
 
 Cells == 0..(W - 1)
@@ -208,8 +209,24 @@ Ordered(S) == IF S = {} THEN <<>>
     ELSE LET m == CHOOSE f \in S : \A g \in S \ {f} : Before(f, g)
          IN <<m>> \o Ordered(S \ {m})
 
+\* provider 4: an item-local check (annular_width, track_width ...): a pad that has no net.
+ItemFindings(items) == {Finding(4, i, 0, items[i].pos) : i \in {k \in Present(items) : items[k].pad /\ items[k].net = 0}}
+
+\* provider 5: one finding for each connected group of three or more copper nodes (sliver_checker: one polygon union
+\* for each layer, findings by outline; the order is the position of the outline).
+CompNodes(items, zones, F) == Nodes(items, zones, F)
+
+CompFindings(items, zones, F) ==
+    LET nodes == CompNodes(items, zones, F)
+        adj == [x \in nodes, y \in nodes |-> Dist(PosOf(items, x), PosOf(items, y)) <= Conn]
+        comps == {ReachFrom({nd}, nodes, adj, Cardinality(nodes)) : nd \in nodes}
+        lo(c) == CHOOSE p \in {PosOf(items, m) : m \in c} : \A q \in {PosOf(items, m) : m \in c} : p <= q
+        hi(c) == CHOOSE p \in {PosOf(items, m) : m \in c} : \A q \in {PosOf(items, m) : m \in c} : p >= q
+    IN {Finding(5, lo(c), hi(c), lo(c)) : c \in {cc \in comps : Cardinality(cc) >= 3}}
+
 AllFindings(items, zones, F, r) ==
     NearFindings(items, zones, F, r) \cup NetsFindings(items, zones, F, {1, 2}) \cup WholeFindings(items, zones, F)
+    \cup ItemFindings(items) \cup CompFindings(items, zones, F)
 
 (***************************************************************************)
 (* The full run: incremental::full (mod.rs). prepare + refill + the DRC    *)
@@ -276,9 +293,9 @@ RefillLoop(items, zones, carried, checkedOld, wanted, baseReach) ==
 (***************************************************************************)
 SeqToSet(s) == {s[k] : k \in 1..Len(s)}
 
-Scope(p) == CASE p = 1 -> "near" [] p = 2 -> "nets" [] OTHER -> "whole"
+Scope(p) == CASE p = 1 -> "near" [] p = 2 -> "nets" [] p = 4 /\ Plan2 -> "items" [] p = 5 /\ Plan2 -> "comps" [] OTHER -> "whole"
 
-FindingIds(f) == CASE f.p = 1 -> {f.a, f.b} [] f.p = 2 -> {} [] OTHER -> {f.a}
+FindingIds(f) == CASE f.p = 1 -> {f.a, f.b} [] f.p = 2 \/ f.p = 5 -> {} [] OTHER -> {f.a}
 FindingNets(f) == IF f.p = 2 THEN {f.a} ELSE {}
 
 Plan(edit, base, renets, reach) ==
@@ -288,7 +305,7 @@ Plan(edit, base, renets, reach) ==
         boxes == edit.boxes \cup {r.box : r \in allRenets}
         nets == edit.nets \cup {r.was : r \in allRenets} \cup {r.now : r \in allRenets}
         dirty == {Inflate(b, Exact) : b \in boxes}
-        nearFound == {f \in SeqToSet(base.noted) : f.p = 1}
+        nearFound == IF Plan2 \/ Break = "reexamine" THEN {} ELSE {f \in SeqToSet(base.noted) : f.p = 1}
         nearItems == UNION {FindingIds(f) : f \in nearFound}
         near == {Inflate(b, reachU) : b \in dirty} \cup {Inflate(Box(f.x, f.x), reachU) : f \in nearFound}
     IN [changed |-> changed, dirty |-> dirty, nearItems |-> nearItems, near |-> near,
@@ -298,28 +315,46 @@ Affected(plan, f) ==
     \/ FindingIds(f) \cap (plan.changed \cup plan.nearItems) # {}
     \/ \E b \in plan.dirty : Holds(b, f.x)
 
+CompReach == IF Break = "comps" THEN Conn - 1 ELSE Conn
+
+TouchesDirty(plan, f) == \E d \in plan.dirty : Meets(Inflate(d, CompReach), Box(f.a, f.b))
+
 Replaces(plan, f) ==
     CASE Scope(f.p) = "whole" -> TRUE
       [] Scope(f.p) = "nets" -> FindingNets(f) \cap plan.nets # {} \/ FindingIds(f) \cap plan.changed # {}
+      [] Scope(f.p) = "items" -> FindingIds(f) \cap plan.changed # {}
+      [] Scope(f.p) = "comps" -> TouchesDirty(plan, f)
       [] OTHER -> Affected(plan, f)
 
-Takes(plan, f) == Scope(f.p) # "near" \/ Affected(plan, f)
+Takes(plan, f) == Scope(f.p) = "whole" \/ Scope(f.p) = "nets" \/ Scope(f.p) = "items" \/ (Scope(f.p) = "comps" /\ TouchesDirty(plan, f)) \/ (Scope(f.p) = "near" /\ Affected(plan, f))
 
 \* The narrowed run emits, in the full run's order, what the examined items and nets produce.
 Examined(items, plan, f) ==
     IF f.p = 1 THEN \E b \in plan.near : Meets(b, ItemBox(items[IF f.a >= ZB THEN f.b ELSE f.a]))
     ELSE IF f.p = 2 THEN f.a \in plan.nets
+    ELSE IF f.p = 4 /\ Plan2 THEN f.a \in plan.changed
+    ELSE IF f.p = 5 /\ Plan2 THEN TouchesDirty(plan, f)
     ELSE TRUE
 
 RECURSIVE SortByProvider(_, _)
-SortByProvider(s, p) == IF p > 3 THEN <<>>
+SortByProvider(s, p) == IF p > 5 THEN <<>>
     ELSE SelectSeq(s, LAMBDA f : f.p = p) \o SortByProvider(s, p + 1)
+
+\* A stable merge by the order key of the plan (the sort key of KiCad's loop order).
+RECURSIVE InsertByKey(_, _)
+InsertByKey(x, sorted) == IF sorted = <<>> THEN <<x>>
+    ELSE IF Before(x, Head(sorted)) THEN <<x>> \o sorted
+    ELSE <<Head(sorted)>> \o InsertByKey(x, Tail(sorted))
+
+RECURSIVE SortByKey(_)
+SortByKey(s) == IF s = <<>> THEN <<>> ELSE InsertByKey(Head(s), SortByKey(Tail(s)))
 
 Merge(plan, old, freshAll) ==
     LET kept == SelectSeq(old, LAMBDA f : ~Replaces(plan, f))
         taken == SelectSeq(freshAll, LAMBDA f : Takes(plan, f))
-        mixes == \E p \in 1..3 : (\E k \in 1..Len(kept) : kept[k].p = p) /\ (\E k \in 1..Len(taken) : taken[k].p = p)
-    IN IF mixes THEN [ok |-> FALSE]
+        mixes == \E p \in 1..5 : (\E k \in 1..Len(kept) : kept[k].p = p) /\ (\E k \in 1..Len(taken) : taken[k].p = p)
+    IN IF Plan2 THEN [ok |-> TRUE, seq |-> IF Break = "dupkey" THEN SortByProvider(kept \o taken, 1) ELSE SortByKey(kept \o taken)]
+       ELSE IF mixes THEN [ok |-> FALSE]
        ELSE IF Break = "order" THEN [ok |-> TRUE, seq |-> kept \o taken]
        ELSE [ok |-> TRUE, seq |-> SortByProvider(kept \o taken, 1)]
 

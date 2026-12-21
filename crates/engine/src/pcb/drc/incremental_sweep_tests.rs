@@ -37,7 +37,7 @@ fn env_number(name: &str, default: u64) -> u64 {
     std::env::var(name).ok().and_then(|value| value.parse().ok()).unwrap_or(default)
 }
 
-fn board_of(engine: &Engine) -> Board {
+fn board_of(engine: &Engine) -> std::sync::Arc<Board> {
     engine.design().board.as_ref().map(|(_, board)| board.clone()).expect("the design has a board")
 }
 
