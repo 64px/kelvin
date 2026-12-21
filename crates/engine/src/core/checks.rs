@@ -665,6 +665,13 @@ impl DrcInput {
         report_text(&context, &violations, severities, json)
     }
 
+    pub fn full_report(mut self, refill: bool, options: RunOptions, severities: i32, json: bool) -> Result<String, DrcRefused> {
+        if refill {
+            self.refill_zones(&ProgressReporter::new(0));
+        }
+        self.report(options, severities, json, None)
+    }
+
     pub fn check_after_edit<T>(self, base: Option<&Checked>, wanted: Wanted, progress: Option<&ProgressReporter>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation]) -> T) -> Result<Outcome<T>, Refused> {
         let source = Source { path: &self.path, project: self.project.as_ref(), rules: self.rules.as_deref(), rules_file: &self.rules_file };
         incremental::check(&source, self.board.clone(), wanted, base, progress, use_run)

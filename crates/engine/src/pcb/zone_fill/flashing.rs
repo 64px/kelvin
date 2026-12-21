@@ -1,4 +1,5 @@
 use super::*;
+use super::super::pad::ZoneLayerOverrides;
 pub(super) fn set_conditional_flashing(board: &mut Board, board_cu: Lset, max_error: i32) {
     let zones: Vec<(usize, ShapePolySet, Box2I)> =
         board.zones.iter().enumerate().map(|(i, zone)| (i, zone_outline_poly_set(zone), zone_bbox(zone))).collect();
@@ -104,14 +105,21 @@ pub(super) fn set_conditional_flashing(board: &mut Board, board_cu: Lset, max_er
         .collect();
 
     for (t, overrides) in via_overrides {
+        let mut value = ZoneLayerOverrides::default();
+        value.extend(overrides);
+        if matches!(&board.tracks[t], BoardTrack::Via(via) if via.zone_layer_overrides == value) {
+            continue;
+        }
         let BoardTrack::Via(via) = &mut board.tracks[t] else { unreachable!() };
-        via.zone_layer_overrides.clear();
-        via.zone_layer_overrides.extend(overrides);
+        via.zone_layer_overrides = value;
     }
     for (f, p, overrides) in pad_overrides {
-        let pad = &mut board.footprints[f].pads[p];
-        pad.zone_layer_overrides.reset_values();
-        pad.zone_layer_overrides.extend(overrides);
+        let mut value = board.footprints[f].pads[p].zone_layer_overrides;
+        value.reset_values();
+        value.extend(overrides);
+        if board.footprints[f].pads[p].zone_layer_overrides != value {
+            board.footprints[f].pads[p].zone_layer_overrides = value;
+        }
     }
 }
 

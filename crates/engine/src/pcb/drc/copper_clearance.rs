@@ -689,17 +689,13 @@ impl Clearance<'_, '_> {
                 continue;
             }
             let indices = zone_idx_by_layer.get(&layer).cloned().unwrap_or_default();
-            for &ii in &indices {
-                let zone = copper_zones[ii];
-                if !zone_of(pcb, zone).expect("a copper zone").fills.contains_key(&layer) {
-                    continue;
-                }
-                poly_segments.insert((ii, layer), self.run.caches.zone_segments(board, zone, layer, ZoneSegments::of));
-            }
             for (position, &ia) in indices.iter().enumerate() {
                 let zone_a = zone_of(pcb, copper_zones[ia]).expect("a copper zone");
                 for &ib in &indices[position + 1..] {
                     let zone_b = zone_of(pcb, copper_zones[ib]).expect("a copper zone");
+                    if !self.run.engine.examines_zone(zone_a.uuid) && !self.run.engine.examines_zone(zone_b.uuid) {
+                        continue;
+                    }
                     let same_net = zone_a.net == zone_b.net && zone_a.net >= 0;
                     if same_net && zone_a.priority != zone_b.priority {
                         continue;
@@ -742,7 +738,8 @@ impl Clearance<'_, '_> {
                 let constraint = self.eval(DrcConstraintType::Clearance, zone_a, zone_b, layer);
                 let clearance = constraint.value.min();
                 if !self.ignored(&constraint) && clearance > 0 {
-                    let (Some(reference), Some(test)) = (poly_segments.get(&(ia, layer)), poly_segments.get(&(ib, layer))) else { continue };
+                    let mut segments = |index: usize| poly_segments.entry((index, layer)).or_insert_with(|| self.run.caches.zone_segments(board, copper_zones[index], layer, ZoneSegments::of)).clone();
+                    let (reference, test) = (segments(ia), segments(ib));
                     let (ref_segments, test_segments, test_tree) = (&reference.segments, &test.segments, test.tree());
                     let mut candidates = Vec::new();
                     'scan: for ref_segment in ref_segments {
@@ -800,6 +797,11 @@ impl ZoneSegments {
         }
         segments.sort_by(|a, b| (a.a.x, a.a.y, a.b.x, a.b.y).cmp(&(b.a.x, b.a.y, b.b.x, b.b.y)));
         ZoneSegments { segments, tree: OnceLock::new() }
+    }
+
+    #[cfg(test)]
+    pub fn heap_bytes(&self) -> usize {
+        self.segments.capacity() * std::mem::size_of::<Seg>() + self.tree.get().map_or(0, RTree::heap_bytes)
     }
 
     fn tree(&self) -> &RTree<u32, i32> {

@@ -1,16 +1,18 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::ax::region::RuleReach;
 use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
 
+use super::super::super::board::Board;
 use super::super::super::component_class::ComponentClassSettings;
 use super::super::super::design_settings::BoardDesignSettings;
+use super::super::super::layer::{Lset, PcbLayerId};
 use super::super::code::DrcCode;
 use super::super::engine::{DrcEngine, ERROR_LIMIT, EXTENDED_ERROR_LIMIT};
 use super::super::registry::PROVIDERS;
-use super::super::report::Violation;
+use super::super::report::{MarkerLayer, Violation};
 use super::{Changes, Checked, EXACT_REACH, Noted, Renet, Source};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +20,7 @@ pub(super) enum Scope {
     Whole,
     Nets,
     Near,
+    Layers,
 }
 
 pub(super) fn scope(provider: u8) -> Scope {
@@ -25,6 +28,7 @@ pub(super) fn scope(provider: u8) -> Scope {
     match entry.name {
         "connection_width" | "zone_connections" => Scope::Nets,
         "copper_clearance" | "edge_clearance" | "disallow" => Scope::Near,
+        "sliver_checker" => Scope::Layers,
         _ => Scope::Whole,
     }
 }
@@ -45,27 +49,83 @@ pub(super) struct Plan {
     near_items: HashSet<Kiid>,
     near: Vec<Box2I>,
     nets: HashSet<i32>,
+    layers: Lset,
+    zones: HashSet<Kiid>,
+    zone_order: HashMap<Kiid, usize>,
+    nets_whole: bool,
+}
+
+type Order = (u8, u8, i32, usize, usize);
+
+fn layer_of(violation: &Violation) -> Option<i32> {
+    match violation.layer {
+        MarkerLayer::Board(layer) => Some(layer.0),
+        MarkerLayer::DrawingSheet => None,
+    }
+}
+
+fn touched<'a>(edit: &Changes, renets: impl Iterator<Item = &'a Renet>) -> (HashSet<Kiid>, Vec<Box2I>, HashSet<i32>) {
+    let (mut items, mut boxes, mut nets) = (edit.items.clone(), edit.boxes.clone(), edit.nets.clone());
+    for renet in renets {
+        items.insert(renet.uuid);
+        boxes.push(renet.bbox);
+        nets.insert(renet.was);
+        nets.insert(renet.now);
+    }
+    (items, boxes, nets)
+}
+
+fn dirty_region(boxes: &[Box2I]) -> Vec<Box2I> {
+    boxes.iter().map(|bbox| bbox.inflated_by(EXACT_REACH)).collect()
+}
+
+fn near_region(dirty: &[Box2I], found: &[&Violation], reach: i32) -> Vec<Box2I> {
+    let around_found = found.iter().map(|violation| Box2I::by_corners(violation.position, violation.position));
+    dirty.iter().copied().chain(around_found).map(|bbox| bbox.inflated_by(reach)).collect()
+}
+
+fn zone_order(board: &Board) -> HashMap<Kiid, usize> {
+    let board_zones = board.zones.iter().map(|zone| zone.uuid);
+    let footprint_zones = board.footprints.iter().flat_map(|footprint| footprint.zones.iter().map(|zone| zone.uuid));
+    board_zones.chain(footprint_zones).enumerate().map(|(rank, uuid)| (uuid, rank)).collect()
+}
+
+fn copper_layers(edit: &Changes) -> Lset {
+    edit.copper.iter().fold(Lset::default(), |layers, (_, more)| layers.or(*more))
 }
 
 impl Plan {
-    pub(super) fn of(edit: &Changes, base: &Checked, renetted: &[Renet], reach: i32) -> Plan {
+    pub(super) fn of(edit: &Changes, base: &Checked, renetted: &[Renet], reach: i32, board: &Board) -> Plan {
         let reach = reach.max(base.reach);
-        let renets = base.renetted.iter().chain(renetted);
-        let mut changed = edit.items.clone();
-        let mut boxes = edit.boxes.clone();
-        let mut nets = edit.nets.clone();
-        for renet in renets {
-            changed.insert(renet.uuid);
-            boxes.push(renet.bbox);
-            nets.insert(renet.was);
-            nets.insert(renet.now);
-        }
-        let dirty: Vec<Box2I> = boxes.iter().map(|bbox| bbox.inflated_by(EXACT_REACH)).collect();
-        let near_found: Vec<&Violation> = base.noted.iter().map(|noted| &noted.violation).filter(|violation| scope(violation.provider) == Scope::Near).collect();
+        let (changed, boxes, nets) = touched(edit, base.renetted.iter().chain(renetted));
+        let dirty = dirty_region(&boxes);
+        let zone_order = zone_order(board);
+        let pair = |violation: &Violation| violation.items.len() == 2 && violation.items.iter().all(|uuid| zone_order.contains_key(uuid));
+        let near_found: Vec<&Violation> = base.noted.iter().map(|noted| &noted.violation).filter(|violation| scope(violation.provider) == Scope::Near && !pair(violation)).collect();
         let near_items: HashSet<Kiid> = near_found.iter().flat_map(|violation| violation.items.iter().copied()).collect();
-        let mut near: Vec<Box2I> = dirty.iter().map(|bbox| bbox.inflated_by(reach)).collect();
-        near.extend(near_found.iter().map(|violation| Box2I::by_corners(violation.position, violation.position).inflated_by(reach)));
-        Plan { changed, dirty, near_items, near, nets }
+        let near = near_region(&dirty, &near_found, reach);
+        let mut plan = Plan { changed, dirty, near_items, near, nets, layers: copper_layers(edit), zones: edit.zones.clone(), zone_order, nets_whole: false };
+        plan.nets_whole = base.noted.iter().any(|noted| scope(noted.violation.provider) == Scope::Nets && !plan.replaces(noted));
+        plan
+    }
+
+    fn zone_pair(&self, violation: &Violation) -> Option<(usize, usize)> {
+        match violation.items[..] {
+            [a, b] => Some((*self.zone_order.get(&a)?, *self.zone_order.get(&b)?)),
+            _ => None,
+        }
+    }
+
+    fn order(&self, violation: &Violation) -> Option<Order> {
+        match scope(violation.provider) {
+            Scope::Layers => Some((violation.provider, 0, layer_of(violation)?, 0, 0)),
+            Scope::Near => self.zone_pair(violation).and_then(|(a, b)| Some((violation.provider, 1, layer_of(violation)?, a, b))),
+            _ => None,
+        }
+    }
+
+    fn pair_examined(&self, violation: &Violation) -> bool {
+        violation.items.iter().any(|uuid| self.zones.contains(uuid))
     }
 
     pub(super) fn examined(&self) -> usize {
@@ -73,8 +133,12 @@ impl Plan {
     }
 
     pub(super) fn apply(&self, checker: &mut DrcEngine) {
-        checker.examine_only_nets(Arc::new(self.nets.clone()));
+        if !self.nets_whole {
+            checker.examine_only_nets(Arc::new(self.nets.clone()));
+        }
         checker.examine_near(Arc::new(self.near.clone()));
+        checker.examine_layers(self.layers);
+        checker.examine_zones(Arc::new(self.zones.clone()));
     }
 
     fn affected(&self, violation: &Violation) -> bool {
@@ -85,24 +149,31 @@ impl Plan {
         let violation = &noted.violation;
         match scope(violation.provider) {
             Scope::Whole => true,
-            Scope::Nets => noted.nets.iter().any(|net| self.nets.contains(net)) || violation.items.iter().any(|uuid| self.changed.contains(uuid)),
+            Scope::Nets => self.nets_whole || noted.nets.iter().any(|net| self.nets.contains(net)) || violation.items.iter().any(|uuid| self.changed.contains(uuid)),
+            Scope::Near if self.zone_pair(violation).is_some() => self.pair_examined(violation),
             Scope::Near => self.affected(violation),
+            Scope::Layers => layer_of(violation).is_none_or(|layer| self.layers.contains(PcbLayerId(layer))),
         }
     }
 
     fn takes(&self, noted: &Noted) -> bool {
-        scope(noted.violation.provider) != Scope::Near || self.affected(&noted.violation)
+        let violation = &noted.violation;
+        match scope(violation.provider) {
+            Scope::Near if self.zone_pair(violation).is_some() => self.pair_examined(violation),
+            Scope::Near => self.affected(violation),
+            _ => true,
+        }
     }
 
     pub(super) fn merge(&self, old: &[Noted], fresh: Vec<Noted>) -> Option<Vec<Noted>> {
         let mut merged: Vec<Noted> = old.iter().filter(|noted| !self.replaces(noted)).map(Noted::clone).collect();
-        let kept: HashSet<u8> = merged.iter().map(|noted| noted.violation.provider).collect();
         let taken: Vec<Noted> = fresh.into_iter().filter(|noted| self.takes(noted)).collect();
-        if taken.iter().any(|noted| kept.contains(&noted.violation.provider)) {
+        let unordered = |found: &[Noted]| found.iter().filter(|noted| self.order(&noted.violation).is_none()).map(|noted| noted.violation.provider).collect::<HashSet<u8>>();
+        if !unordered(&merged).is_disjoint(&unordered(&taken)) {
             return None;
         }
         merged.extend(taken);
-        merged.sort_by_key(|noted| noted.violation.provider);
+        merged.sort_by_key(|noted| self.order(&noted.violation).unwrap_or((noted.violation.provider, 0, i32::MIN, 0, 0)));
         Some(merged)
     }
 }
@@ -111,12 +182,20 @@ fn limit(code: DrcCode) -> usize {
     if matches!(code, DrcCode::Clearance | DrcCode::UnconnectedItems) { EXTENDED_ERROR_LIMIT as usize } else { ERROR_LIMIT as usize }
 }
 
-pub(super) fn within_limits(merged: &[Noted], fresh_capped: &[DrcCode], design: &BoardDesignSettings, base: &Checked) -> bool {
+fn narrowed_codes<'a>(found: impl Iterator<Item = &'a Noted>) -> HashSet<DrcCode> {
     let declared = PROVIDERS.iter().enumerate().flat_map(|(index, entry)| entry.codes.iter().map(move |&code| (index as u8, code)));
-    let seen = merged.iter().chain(&base.noted).map(|noted| (noted.violation.provider, noted.violation.code));
-    let narrowed_codes: HashSet<DrcCode> = declared.chain(seen).filter(|&(provider, _)| narrowed(provider)).map(|(_, code)| code).collect();
-    narrowed_codes.into_iter().filter(|&code| !design.ignore(code)).all(|code| {
+    let seen = found.map(|noted| (noted.violation.provider, noted.violation.code));
+    declared.chain(seen).filter(|&(provider, _)| narrowed(provider)).map(|(_, code)| code).collect()
+}
+
+pub(super) fn capped_narrowed(base: &Checked) -> bool {
+    let codes = narrowed_codes(base.noted.iter());
+    base.capped.iter().any(|code| codes.contains(code))
+}
+
+pub(super) fn within_limits(merged: &[Noted], fresh_capped: &[DrcCode], design: &BoardDesignSettings, base: &Checked) -> bool {
+    narrowed_codes(merged.iter().chain(&base.noted)).into_iter().filter(|&code| !design.ignore(code)).all(|code| {
         let count = merged.iter().filter(|noted| noted.violation.code == code).count();
-        count < limit(code) && !fresh_capped.contains(&code) && !base.capped.contains(&code)
+        count < limit(code) && !fresh_capped.contains(&code)
     })
 }

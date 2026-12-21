@@ -167,6 +167,7 @@ pub struct Checks {
     pub more_open: bool,
     pub done_at: f64,
     pub ran_at: Box<Option<u64>>,
+    pub(super) updated_after_edit: bool,
     ran_for: [Option<Stamp>; 2],
     pub(super) followed: Option<(u32, String)>,
     pub released: Option<String>,
@@ -201,6 +202,7 @@ impl Default for Checks {
             more_open: false,
             done_at: 0.0,
             ran_at: Box::new(None),
+            updated_after_edit: false,
             ran_for: [None, None],
             followed: None,
             released: None,
@@ -274,6 +276,10 @@ impl Checks {
 
     pub fn out_of_date(&self, now: &Stamp) -> bool {
         self.ran_for[self.shown.index()].as_ref().is_some_and(|ran| ran != now)
+    }
+
+    pub fn updated_after_edit(&self) -> bool {
+        self.updated_after_edit
     }
 
     pub fn never_ran(&self) -> bool {
@@ -669,6 +675,7 @@ impl State {
                 self.checks.after_edit.seed(checked);
                 let violations = finished.markers.errors + finished.markers.warnings;
                 self.checks.drc = Some(finished);
+                self.checks.updated_after_edit = false;
                 self.checks.done_at = self.ui.now;
                 *self.checks.ran_at = (!cancelled).then_some(revision);
                 self.checks.ran_for[Checker::Design.index()] = (!cancelled).then(|| of.clone());
@@ -692,6 +699,7 @@ impl State {
                 match checker {
                     Checker::Design => {
                         self.checks.drc = None;
+                        self.checks.updated_after_edit = false;
                         *self.checks.ran_at = None;
                         self.checks.ran_for[Checker::Design.index()] = None;
                     }

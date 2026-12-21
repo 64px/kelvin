@@ -101,7 +101,7 @@ struct Tally {
     edits: usize,
     mismatches: usize,
     updated: usize,
-    full: BTreeMap<&'static str, usize>,
+    full: BTreeMap<String, usize>,
     kinds: BTreeMap<&'static str, usize>,
     refilled: usize,
     markers: usize,
@@ -175,8 +175,8 @@ fn walk(path: PathBuf, edits: usize, seed: u64, wanted: Wanted, tally: &mut Tall
             eprintln!("edit {about} {applied} {kind}: {taken:?} {seconds:.3} s");
         }
         match taken {
-            Taken::Full => {
-                *tally.full.entry(kind).or_default() += 1;
+            Taken::Full(fallback) => {
+                *tally.full.entry(format!("{kind}: {fallback:?}")).or_default() += 1;
                 tally.full_seconds.push(seconds);
             }
             Taken::Updated { refilled, .. } => {

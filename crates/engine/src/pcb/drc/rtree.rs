@@ -193,6 +193,11 @@ fn pad_has_hole(board: &ExprBoard, item: ItemId) -> bool {
 }
 
 impl DrcRtree {
+    #[cfg(test)]
+    pub fn heap_bytes(&self) -> usize {
+        self.trees.iter().map(RTree::heap_bytes).sum::<usize>() + self.items.capacity() * std::mem::size_of::<ItemWithShape>()
+    }
+
     pub fn new() -> DrcRtree {
         DrcRtree { trees: (0..PCB_LAYER_ID_COUNT).map(|_| RTree::new()).collect(), items: Vec::new() }
     }

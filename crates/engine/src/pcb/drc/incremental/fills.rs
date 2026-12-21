@@ -16,7 +16,7 @@ use super::super::super::zone::{TeardropType, Zone};
 use super::super::super::zone_fill::fill_board_zones_subset_keeping_nets;
 use super::{Changes, Source};
 
-const MOST_REFILLED: usize = 4;
+pub(super) const MOST_REFILLED: usize = 4;
 
 pub(super) fn teardrops_possible(board: &Board, project: Option<&ProjectFile>) -> bool {
     let design = BoardDesignSettings::load(project, board);
@@ -27,19 +27,24 @@ pub(super) fn teardrops_possible(board: &Board, project: Option<&ProjectFile>) -
         || board.tracks.iter().any(|track| matches!(track, BoardTrack::Via(via) if via.teardrop.enabled))
 }
 
-pub(super) fn carry(board: &mut Board, checked: &Board, old_live: &Board, new_live: &Board) {
+pub(super) fn carry(board: &mut Board, checked: &Board, old_live: &Board, new_live: &Board) -> HashSet<Kiid> {
     let old_zones: HashMap<Kiid, &Zone> = old_live.zones.iter().map(|zone| (zone.uuid, zone)).collect();
     let checked_zones: HashMap<Kiid, &Zone> = checked.zones.iter().map(|zone| (zone.uuid, zone)).collect();
+    let mut carried = HashSet::new();
     let zones: Vec<Zone> = new_live
         .zones
         .iter()
         .zip(board.zones.iter())
         .map(|(live, prepared)| match (old_zones.get(&live.uuid), checked_zones.get(&live.uuid)) {
-            (Some(&was), Some(&filled)) if was == live => filled.clone(),
+            (Some(&was), Some(&filled)) if was == live && filled.net == prepared.net => {
+                carried.insert(live.uuid);
+                filled.clone()
+            }
             _ => prepared.clone(),
         })
         .collect();
     board.zones = Shared::new(zones);
+    carried
 }
 
 pub(super) fn carry_copper(board: &mut Board, checked: &Board, old_live: &Board, new_live: &Board) -> bool {
@@ -79,18 +84,23 @@ fn reached(board: &Board, boxes: &[(Box2I, Lset)], reach: i32) -> HashSet<u32> {
         .collect()
 }
 
-pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: &Changes, reach: i32, progress: Option<&ProgressReporter>) -> Option<usize> {
+pub(super) fn zones_to_refill(board: &Board, edit: &Changes, reach: i32) -> HashSet<u32> {
     let mut wanted: HashSet<u32> = reached(board, &edit.copper, reach);
     wanted.extend(board.zones.iter().enumerate().filter(|(_, zone)| !zone.is_rule_area && edit.zones.contains(&zone.uuid)).map(|(index, _)| index as u32));
+    wanted
+}
+
+pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: &Changes, reach: i32, progress: Option<&ProgressReporter>) -> Option<HashSet<Kiid>> {
+    let mut wanted = zones_to_refill(board, edit, reach);
     if wanted.is_empty() {
-        return Some(0);
-    }
-    if wanted.len() > MOST_REFILLED {
-        return None;
+        return Some(HashSet::new());
     }
     crate::pcb::zone_fill::set_fill_memo_enabled(true);
     let assembled = board.clone();
     loop {
+        if wanted.len() > MOST_REFILLED {
+            wanted = board.zones.iter().enumerate().filter(|(_, zone)| !zone.is_rule_area).map(|(index, _)| index as u32).collect();
+        }
         let mut zones: Vec<u32> = wanted.iter().copied().collect();
         zones.sort_unstable();
         *board = assembled.clone();
@@ -103,10 +113,7 @@ pub(super) fn refill(board: &mut Board, checked: &Board, source: &Source, edit: 
         let before = wanted.len();
         wanted.extend(spread);
         if wanted.len() == before {
-            return Some(zones.len());
-        }
-        if wanted.len() > MOST_REFILLED {
-            return None;
+            return Some(zones.iter().map(|&index| board.zones[index as usize].uuid).collect());
         }
     }
 }

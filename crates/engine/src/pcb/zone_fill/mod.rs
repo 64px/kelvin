@@ -103,7 +103,7 @@ fn fill_every_zone(board: &mut Board, rules: &FillRules) -> FillReport {
 }
 
 pub fn fill_board_zones_without_teardrops_with_progress(board: &mut Board, path: &Path, project: Option<&ProjectFile>, progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
-    with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| {
+    with_rules_texts(memo::Pass::Whole, board, path, project, rules_text, rules_name, |board, rules| {
         fill_every_zone(board, &FillRules { progress: Some(progress), ..*rules })
     })
 }
@@ -117,11 +117,11 @@ pub fn fill_board_zones_subset(board: &mut Board, path: &Path, zones: &[u32]) ->
 }
 
 pub fn fill_board_zones_subset_with_progress(board: &mut Board, path: &Path, project: Option<&ProjectFile>, zones: &[u32], progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
-    with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| fill(board, &FillRules { progress: Some(progress), ..*rules }, zones))
+    with_rules_texts(memo::Pass::Whole, board, path, project, rules_text, rules_name, |board, rules| fill(board, &FillRules { progress: Some(progress), ..*rules }, zones))
 }
 
 pub fn fill_board_zones_subset_keeping_nets(board: &mut Board, path: &Path, project: Option<&ProjectFile>, zones: &[u32], progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
-    with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| match validate_rules(board, rules) {
+    with_rules_texts(memo::Pass::Partial, board, path, project, rules_text, rules_name, |board, rules| match validate_rules(board, rules) {
         Ok(()) => {
             let connectivity = ConnectivityData::build_keeping_nets(board);
             fill_with_connectivity(board, &FillRules { progress: Some(progress), ..*rules }, zones, Some(connectivity))
@@ -130,11 +130,14 @@ pub fn fill_board_zones_subset_keeping_nets(board: &mut Board, path: &Path, proj
     })
 }
 
-pub fn set_conditional_flashing_for_fills(board: &mut Board, project: Option<&ProjectFile>) {
+pub fn set_conditional_flashing_for_fills(board: &mut Board, path: &Path, project: Option<&ProjectFile>) {
     let max_error = BoardDesignSettings::load(project, board).max_error;
     let board_cu = Lset::all_cu_mask(board.copper_layer_count);
+    let setting = super::drc::phase::phase("flashing: set");
     flashing::set_conditional_flashing(board, board_cu, max_error);
-    flashing::reevaluate_flashing(board, board_cu, None);
+    drop(setting);
+    let _reevaluating = super::drc::phase::phase("flashing: reevaluate");
+    flashing::reevaluate_flashing(board, board_cu, memo::for_board(path).as_deref());
 }
 
 pub fn fill_zones_with_project(board: &mut Board, path: &Path, project: &ProjectFile) -> FillReport {
@@ -143,7 +146,7 @@ pub fn fill_zones_with_project(board: &mut Board, path: &Path, project: &Project
 
 pub fn fill_board_zones_with_progress(board: &mut Board, path: &Path, project: Option<&ProjectFile>, progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
     memo::set_enabled(true);
-    with_rules_texts(board, path, project, rules_text, rules_name, |board, rules| {
+    with_rules_texts(memo::Pass::Whole, board, path, project, rules_text, rules_name, |board, rules| {
         fill_all_zones(board, &FillRules { progress: Some(progress), ..*rules })
     })
 }
@@ -169,10 +172,10 @@ pub(crate) fn with_board_rules(board: &mut Board, path: &Path, run: impl FnOnce(
 
 fn with_project_rules(board: &mut Board, path: &Path, project: Option<ProjectFile>, run: impl FnOnce(&mut Board, &FillRules) -> FillReport) -> FillReport {
     let (text, name) = rules_file_text(path);
-    with_rules_texts(board, path, project.as_ref(), text.as_deref(), &name, run)
+    with_rules_texts(memo::Pass::Whole, board, path, project.as_ref(), text.as_deref(), &name, run)
 }
 
-fn with_rules_texts(board: &mut Board, path: &Path, project: Option<&ProjectFile>, rules_text: Option<&str>, rules_name: &str, run: impl FnOnce(&mut Board, &FillRules) -> FillReport) -> FillReport {
+fn with_rules_texts(pass: memo::Pass, board: &mut Board, path: &Path, project: Option<&ProjectFile>, rules_text: Option<&str>, rules_name: &str, run: impl FnOnce(&mut Board, &FillRules) -> FillReport) -> FillReport {
     op_trace::reset();
     let _scope = op_trace::scope("rules_load");
     let read = |extension: &str| std::fs::read_to_string(path.with_extension(extension)).ok();
@@ -197,7 +200,7 @@ fn with_rules_texts(board: &mut Board, path: &Path, project: Option<&ProjectFile
     let report = run(board, &rules);
     let started = std::time::Instant::now();
     if memo.is_some() {
-        memo::finish_fill(path);
+        memo::finish_fill(path, pass);
     }
     if op_trace::enabled() {
         eprintln!("TRACE after the fill: memo pass {:.3} s", started.elapsed().as_secs_f64());

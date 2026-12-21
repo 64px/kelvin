@@ -58,6 +58,7 @@ pub struct DrcCaches {
     copper_items: OnceLock<Arc<DrcRtree>>,
     copper_zone_trees: OnceMap<ItemId, Option<Arc<DrcRtree>>>,
     copper_slivers: OnceLock<Vec<Vec<V2>>>,
+    sliver_layers: Lset,
     run_caches: Option<Arc<RunCaches>>,
 }
 
@@ -185,6 +186,30 @@ impl RunCaches {
     #[cfg(test)]
     pub fn entries(&self) -> usize {
         self.zone_trees.lock().unwrap_or_else(PoisonError::into_inner).len() + self.narrow_spots.lock().unwrap_or_else(PoisonError::into_inner).len() + self.text_shapes.read().unwrap_or_else(PoisonError::into_inner).len() + self.zone_segments.lock().unwrap_or_else(PoisonError::into_inner).len()
+    }
+
+    #[cfg(test)]
+    pub fn held_bytes(&self) -> usize {
+        fn shape_bytes(shape: &Shape) -> usize {
+            std::mem::size_of::<Shape>()
+                + match shape {
+                    Shape::Compound(compound) => compound.shapes().iter().map(shape_bytes).sum(),
+                    Shape::LineChain(chain) => chain.heap_bytes(),
+                    Shape::PolySet(poly) => poly.heap_bytes(),
+                    _ => 0,
+                }
+        }
+        let trees: usize = self.zone_trees.lock().unwrap_or_else(PoisonError::into_inner).values().map(|(fills, tree)| fills.capacity() * std::mem::size_of::<(PcbLayerId, Arc<ShapePolySet>)>() + tree.heap_bytes()).sum();
+        let segments: usize = self.zone_segments.lock().unwrap_or_else(PoisonError::into_inner).values().map(|(_, segments)| segments.heap_bytes()).sum();
+        let spots: usize = self
+            .narrow_spots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .map(|entry| entry.items.capacity() * std::mem::size_of::<Copper>() + entry.widths.capacity() * 4 + entry.spots.iter().map(|spots| spots.capacity() * std::mem::size_of::<(V2, V2)>()).sum::<usize>())
+            .sum();
+        let texts: usize = self.text_shapes.read().unwrap_or_else(PoisonError::into_inner).values().map(|entry| std::mem::size_of::<TextShape>() + entry.shown.capacity() + shape_bytes(&entry.shape)).sum();
+        trees + segments + spots + texts
     }
 
     pub fn clear(&self) {
@@ -373,6 +398,7 @@ impl DrcCaches {
             copper_items: OnceLock::new(),
             copper_zone_trees: OnceMap::default(),
             copper_slivers: OnceLock::new(),
+            sliver_layers: engine.examined_layers(copper),
             run_caches: engine.run_caches(),
         }
     }
@@ -409,7 +435,7 @@ impl DrcCaches {
         if let Some(found) = self.copper_slivers.get() {
             return found;
         }
-        let found = super::sliver_checker::find_slivers(board);
+        let found = super::sliver_checker::find_slivers(board, self.sliver_layers);
         self.copper_slivers.get_or_init(|| found)
     }
 

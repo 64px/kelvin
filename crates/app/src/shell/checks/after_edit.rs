@@ -122,6 +122,7 @@ impl State {
         }
         let followed = if self.checks.shown == Checker::Design { self.followed_finding() } else { None };
         self.checks.drc = Some(Finished { markers, seconds: done.seconds, cancelled: false });
+        self.checks.updated_after_edit = true;
         *self.checks.ran_at = Some(revision);
         self.checks.set_ran_for(Checker::Design, Some(of));
         self.list_price_cliffs();

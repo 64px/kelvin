@@ -2,6 +2,7 @@ mod diff;
 mod fills;
 mod merge;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -15,14 +16,18 @@ use crate::project::project_file::ProjectFile;
 use super::super::board::Board;
 use super::super::export::{BoardFile, DateTime, Reporter};
 use super::super::expr::ExprBoard;
+use super::super::expr::item::ItemId;
 use super::super::item::Drawing;
 use super::super::item_bbox::{drawing_bbox, track_bbox};
 use super::super::text_vars;
+use super::super::zone::Zone;
 use super::super::connectivity::ConnectivityData;
+use super::super::connectivity::algo::ZoneTriangulations;
 use super::super::zone_fill::{FillReport, fill_board_zones_with_progress, set_conditional_flashing_for_fills};
-use super::cache::max_clearances;
+use super::cache::{RunCaches, max_clearances};
 use super::code::DrcCode;
 use super::engine::DrcEngine;
+use super::item_props::clearance_overrides;
 use super::phase::phase;
 use super::job::{DrcBoard, board_drawing_sheet};
 use super::provider::RunOptions;
@@ -30,7 +35,7 @@ use super::report::{ReportContext, Violation, effective_exclusions, resolve_excl
 use super::run::run_tests;
 
 pub use diff::same_frame;
-use diff::{Changes, changes};
+use diff::{Changes, changes, duplicated_uuids};
 use merge::Plan;
 
 const EXACT_REACH: i32 = 1_000_000;
@@ -87,6 +92,9 @@ pub struct Checked {
     renetted: Vec<Renet>,
     reach: i32,
     board_uuid: Kiid,
+    caches: Arc<RunCaches>,
+    live_triangulations: ZoneTriangulations,
+    duplicated: HashSet<Kiid>,
 }
 
 impl Checked {
@@ -99,13 +107,31 @@ impl Checked {
         let fill_bytes = |zone: &super::super::zone::Zone| zone.fills.values().flat_map(|fill| &fill.outlines).map(|chain| chain.points.len() * std::mem::size_of::<crate::geom::V2>()).sum::<usize>();
         let fills: usize = self.checked.zones.iter().zip(self.live.zones.iter()).filter(|(a, b)| a.fills != b.fills).map(|(zone, _)| fill_bytes(zone)).sum();
         let violations: usize = self.noted.iter().map(|noted| std::mem::size_of::<Noted>() + noted.violation.message.len() + noted.violation.items.len() * std::mem::size_of::<Kiid>() + noted.nets.len() * 4).sum();
-        fills + violations + self.renetted.len() * std::mem::size_of::<Renet>()
+        let triangulated = |held: &ZoneTriangulations| {
+            let live: std::collections::HashMap<(usize, i32), Arc<crate::geom::shape_poly_set::ShapePolySet>> = self.live.zone_triangulations.entries().into_iter().map(|(key, _, poly)| (key, poly)).collect();
+            held.entries().into_iter().filter(|(key, _, poly)| live.get(key).is_none_or(|shared| !Arc::ptr_eq(shared, poly))).map(|(_, source, poly)| poly.heap_bytes() + source.iter().map(|(points, _)| points.capacity() * std::mem::size_of::<crate::geom::V2>()).sum::<usize>()).sum::<usize>()
+        };
+        fills + violations + self.renetted.len() * std::mem::size_of::<Renet>() + self.caches.held_bytes() + triangulated(&self.checked.zone_triangulations) + triangulated(&self.live_triangulations)
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fallback {
+    NoBase,
+    RulesReadPlaces,
+    CrossReferences,
+    CappedBefore,
+    BoardWide,
+    Teardrops,
+    ReachGrows,
+    ManyZones,
+    FillUnsettled,
+    Limits,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Taken {
-    Full,
+    Full(Fallback),
     Updated { refilled: usize, examined: usize },
 }
 
@@ -129,6 +155,7 @@ struct Ran<T> {
     renetted: Vec<Renet>,
     reach: i32,
     examined: usize,
+    triangulations: ZoneTriangulations,
 }
 
 type UseRun<'a, T> = Box<dyn FnOnce(&ReportContext, &DrcEngine, &[Violation]) -> T + 'a>;
@@ -136,12 +163,14 @@ type UseRun<'a, T> = Box<dyn FnOnce(&ReportContext, &DrcEngine, &[Violation]) ->
 pub fn check<'a, T>(source: &Source, live: Arc<Board>, wanted: Wanted, base: Option<&Checked>, progress: Option<&ProgressReporter>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation]) -> T + 'a) -> Result<Outcome<T>, Refused> {
     let key = Key::of(source, wanted);
     let mut use_run: Option<UseRun<'a, T>> = Some(Box::new(use_run));
-    if let Some(base) = base.filter(|base| base.key == key)
-        && let Some(outcome) = update(source, &live, wanted, base, progress, &mut use_run)?
-    {
-        return Ok(outcome);
-    }
-    full(source, live, wanted, key, base.map_or_else(Kiid::random, |base| base.board_uuid), progress, &mut use_run)
+    let fallback = match base.filter(|base| base.key == key) {
+        Some(base) => match update(source, &live, wanted, base, progress, &mut use_run)? {
+            Ok(outcome) => return Ok(outcome),
+            Err(fallback) => fallback,
+        },
+        None => Fallback::NoBase,
+    };
+    full(source, live, wanted, key, base, fallback, progress, &mut use_run)
 }
 
 fn prepare(board: &mut Board, path: &Path) {
@@ -149,7 +178,11 @@ fn prepare(board: &mut Board, path: &Path) {
     board.synchronize_properties();
 }
 
-fn full<T>(source: &Source, live: Arc<Board>, wanted: Wanted, key: Key, board_uuid: Kiid, progress: Option<&ProgressReporter>, use_run: &mut Option<UseRun<T>>) -> Result<Outcome<T>, Refused> {
+#[allow(clippy::too_many_arguments)]
+fn full<T>(source: &Source, live: Arc<Board>, wanted: Wanted, key: Key, base: Option<&Checked>, fallback: Fallback, progress: Option<&ProgressReporter>, use_run: &mut Option<UseRun<T>>) -> Result<Outcome<T>, Refused> {
+    let board_uuid = base.map_or_else(Kiid::random, |base| base.board_uuid);
+    let caches = base.map(|base| base.caches.clone()).unwrap_or_default();
+    let live_triangulations = base.map_or_else(|| live.zone_triangulations.clone(), |base| base.live_triangulations.clone());
     let mut board = Board::clone(&live);
     let mut filled = None;
     if wanted.refill {
@@ -164,50 +197,106 @@ fn full<T>(source: &Source, live: Arc<Board>, wanted: Wanted, key: Key, board_uu
         }
     }
     prepare(&mut board, source.path);
-    let checked = Arc::new(board.clone());
-    let ran = run_checks(source, board, wanted, board_uuid, None, progress, use_run)?;
+    let mut checked = board.clone();
+    let ran = run_checks(source, board, wanted, board_uuid, None, &caches, progress, use_run)?;
     let result = ran.result.expect("a full run is never merged");
+    checked.zone_triangulations = ran.triangulations;
     let cancelled = progress.is_some_and(ProgressReporter::is_cancelled);
-    let checked = (!cancelled).then(|| Checked { key, live, checked, noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid });
-    Ok(Outcome { result, checked, taken: Taken::Full, filled })
+    let duplicated = duplicated_uuids(&live);
+    let checked = (!cancelled).then(|| Checked { key, live, checked: Arc::new(checked), noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid, caches, live_triangulations, duplicated });
+    Ok(Outcome { result, checked, taken: Taken::Full(fallback), filled })
 }
 
-fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Checked, progress: Option<&ProgressReporter>, use_run: &mut Option<UseRun<'a, T>>) -> Result<Option<Outcome<T>>, Refused> {
-    if !merge::rules_are_local(source) || text_vars::has_cross_references(live) {
-        return Ok(None);
+struct Decided {
+    live_duplicated: HashSet<Kiid>,
+    duplicated: HashSet<Kiid>,
+}
+
+fn decide(source: &Source, live: &Board, wanted: Wanted, base: &Checked) -> Result<Decided, Fallback> {
+    let _deciding = phase("incremental: decide");
+    if !merge::rules_are_local(source) {
+        return Err(Fallback::RulesReadPlaces);
     }
+    if text_vars::has_cross_references(live) {
+        return Err(Fallback::CrossReferences);
+    }
+    if merge::capped_narrowed(base) {
+        return Err(Fallback::CappedBefore);
+    }
+    let live_duplicated = duplicated_uuids(live);
+    let duplicated: HashSet<Kiid> = live_duplicated.union(&base.duplicated).copied().collect();
+    let Some(edit) = changes(&base.live, live, &HashSet::new(), &duplicated) else { return Err(Fallback::BoardWide) };
+    let ((largest, barcode), (was_largest, was_barcode)) = (reach_inputs(live), reach_inputs(&base.live));
+    if largest > was_largest || barcode && !was_barcode {
+        return Err(Fallback::ReachGrows);
+    }
+    if wanted.refill && (fills::teardrops_possible(live, source.project) || fills::teardrops_possible(&base.checked, source.project)) {
+        return Err(Fallback::Teardrops);
+    }
+    if wanted.refill && fills::zones_to_refill(live, &edit, base.reach).len() > fills::MOST_REFILLED {
+        return Err(Fallback::ManyZones);
+    }
+    Ok(Decided { live_duplicated, duplicated })
+}
+
+fn reach_inputs(board: &Board) -> (i32, bool) {
+    let zone = |zone: &Zone| if zone.is_rule_area { 0 } else { zone.clearance };
+    let board_zones = board.zones.iter().map(|zone| zone.thermal_gap.max(zone.min_thickness).max(zone.thermal_spoke_width).max(zone.clearance));
+    let footprint_zones = board.footprints.iter().flat_map(|footprint| footprint.zones.iter().map(zone));
+    let pads = board.footprints.iter().enumerate().flat_map(|(f, footprint)| (0..footprint.pads.len() as u32).filter_map(move |pad| clearance_overrides(board, ItemId::Pad { footprint: f as u32, pad }).map(|(value, _)| value)));
+    let largest = board_zones.chain(footprint_zones).chain(pads).max().unwrap_or(0);
+    (largest, board.drawings.iter().any(|drawing| matches!(drawing, Drawing::Barcode(_))))
+}
+
+fn update<'a, T>(source: &Source, live: &Arc<Board>, wanted: Wanted, base: &Checked, progress: Option<&ProgressReporter>, use_run: &mut Option<UseRun<'a, T>>) -> Result<Result<Outcome<T>, Fallback>, Refused> {
+    let Decided { live_duplicated, duplicated } = match decide(source, live, wanted, base) {
+        Ok(decided) => decided,
+        Err(fallback) => return Ok(Err(fallback)),
+    };
+    let preparing = phase("incremental: clone and prepare");
     let mut board = Board::clone(live);
+    board.zone_triangulations = base.live_triangulations.clone();
     prepare(&mut board, source.path);
+    drop(preparing);
+    let mut live_triangulations = base.live_triangulations.clone();
     let mut refilled = 0;
-    if wanted.refill {
-        if fills::teardrops_possible(live, source.project) || fills::teardrops_possible(&base.checked, source.project) {
-            return Ok(None);
-        }
+    let mut same_zones = HashSet::new();
+    if !wanted.refill || fills::carry_copper(&mut board, &base.checked, &base.live, live) {
+        board.zone_triangulations = base.checked.zone_triangulations.clone();
+    } else {
         let _refilling = phase("incremental: refill");
-        if !fills::carry_copper(&mut board, &base.checked, &base.live, live) {
-            ConnectivityData::build(&mut board);
-            fills::carry(&mut board, &base.checked, &base.live, live);
-            set_conditional_flashing_for_fills(&mut board, source.project);
-            let Some(edit) = changes(&base.checked, &board) else { return Ok(None) };
-            let refilled_zones = fills::refill(&mut board, &base.checked, source, &edit, base.reach, progress);
-            if progress.is_some_and(ProgressReporter::is_cancelled) {
-                return Err(Refused::Cancelled);
-            }
-            let Some(count) = refilled_zones else { return Ok(None) };
-            refilled = count;
+        let propagating = phase("incremental: propagate");
+        ConnectivityData::build_before_ratsnest(&mut board);
+        drop(propagating);
+        live_triangulations = board.zone_triangulations.clone();
+        same_zones = fills::carry(&mut board, &base.checked, &base.live, live);
+        board.zone_triangulations = base.checked.zone_triangulations.clone();
+        let flashing = phase("incremental: flashing");
+        set_conditional_flashing_for_fills(&mut board, source.path, source.project);
+        drop(flashing);
+        let diffing = phase("incremental: refill diff");
+        let Some(edit) = changes(&base.checked, &board, &same_zones, &duplicated) else { return Ok(Err(Fallback::BoardWide)) };
+        drop(diffing);
+        let refilled_zones = fills::refill(&mut board, &base.checked, source, &edit, base.reach, progress);
+        if progress.is_some_and(ProgressReporter::is_cancelled) {
+            return Err(Refused::Cancelled);
         }
+        let Some(zones) = refilled_zones else { return Ok(Err(Fallback::FillUnsettled)) };
+        refilled = zones.len();
+        same_zones.retain(|uuid| !zones.contains(uuid));
     }
     let diffing = phase("incremental: checked diff");
-    let Some(checked_edit) = changes(&base.checked, &board) else { return Ok(None) };
+    let Some(checked_edit) = changes(&base.checked, &board, &same_zones, &duplicated) else { return Ok(Err(Fallback::BoardWide)) };
     drop(diffing);
-    let checked = Arc::new(board.clone());
-    let ran = run_checks(source, board, wanted, base.board_uuid, Some((&checked_edit, base)), progress, use_run)?;
-    let Some(result) = ran.result else { return Ok(None) };
+    let mut checked = board.clone();
+    let ran = run_checks(source, board, wanted, base.board_uuid, Some((&checked_edit, base)), &base.caches, progress, use_run)?;
+    let Some(result) = ran.result else { return Ok(Err(Fallback::Limits)) };
     if ran.reach > base.reach {
-        return Ok(None);
+        return Ok(Err(Fallback::ReachGrows));
     }
-    let checked = Checked { key: base.key.clone(), live: live.clone(), checked, noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid: base.board_uuid };
-    Ok(Some(Outcome { result, checked: Some(checked), taken: Taken::Updated { refilled, examined: ran.examined }, filled: None }))
+    checked.zone_triangulations = ran.triangulations;
+    let checked = Checked { key: base.key.clone(), live: live.clone(), checked: Arc::new(checked), noted: ran.noted, capped: ran.capped, renetted: ran.renetted, reach: ran.reach, board_uuid: base.board_uuid, caches: base.caches.clone(), live_triangulations, duplicated: live_duplicated };
+    Ok(Ok(Outcome { result, checked: Some(checked), taken: Taken::Updated { refilled, examined: ran.examined }, filled: None }))
 }
 
 fn renetted(source: &Board, propagated: &Board) -> Vec<Renet> {
@@ -251,26 +340,36 @@ fn violation_nets(expr: &ExprBoard, violation: &Violation) -> Vec<i32> {
     violation.items.iter().filter_map(|uuid| expr.item_by_uuid(uuid)?.net(expr.board)).collect()
 }
 
-fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid, narrowing: Option<(&Changes, &Checked)>, progress: Option<&ProgressReporter>, use_run: &mut Option<UseRun<T>>) -> Result<Ran<T>, Refused> {
+#[allow(clippy::too_many_arguments)]
+fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid, narrowing: Option<(&Changes, &Checked)>, caches: &Arc<RunCaches>, progress: Option<&ProgressReporter>, use_run: &mut Option<UseRun<T>>) -> Result<Ran<T>, Refused> {
     let loading = phase("incremental: load");
     let drawing_sheet = board_drawing_sheet(source.path, &board, source.project, &mut Reporter::default());
     let unpropagated = board.clone();
+    let building = phase("load: drc board");
     let mut drc = DrcBoard::new(source.path, board, source.project.cloned());
+    drop(building);
     drc.state.drawing_sheet = Some(drawing_sheet);
     drc.state.board_uuid = board_uuid;
+    let connecting = phase("load: connectivity");
     drc.finish_connectivity();
+    drop(connecting);
     let renetted = renetted(&unpropagated, &drc.board);
     drop(unpropagated);
+    let exprs = phase("load: expr board");
     let expr = drc.expr_board();
+    drop(exprs);
+    let ruling = phase("load: rules");
     let (mut checker, error) = DrcEngine::with_rules_text(&expr, source.rules, source.rules_file);
+    drop(ruling);
     if let Some(error) = error {
         return Err(Refused::Rules(error.to_string()));
     }
+    checker.share_run_caches(caches.clone());
     drop(loading);
     let reach = reach(&checker, &expr);
     let exclusions = effective_exclusions(&expr);
     let options = RunOptions { units: wanted.units, report_all_track_errors: wanted.report_all_track_errors, test_footprints: false };
-    let plan = narrowing.map(|(edit, base)| Plan::of(edit, base, &renetted, reach));
+    let plan = narrowing.map(|(edit, base)| Plan::of(edit, base, &renetted, reach, &drc.board));
     if let Some(plan) = &plan {
         plan.apply(&mut checker);
     }
@@ -280,6 +379,8 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     if narrowing.is_some() && progress.is_some_and(ProgressReporter::is_cancelled) {
         return Err(Refused::Cancelled);
     }
+    caches.evict(&drc.board, narrowing.is_some(), narrowing.is_some());
+    let triangulations = drc.board.zone_triangulations.clone();
     let capped: Vec<DrcCode> = DrcCode::ALL.into_iter().filter(|&code| !drc.design.ignore(code) && checker.is_error_limit_exceeded(code)).collect();
     let fresh: Vec<Noted> = fresh.into_iter().map(|violation| Noted { nets: violation_nets(&expr, &violation), violation }).collect();
     let examined = plan.as_ref().map_or(0, Plan::examined);
@@ -287,7 +388,9 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
         (Some((_, base)), Some(plan)) => {
             match plan.merge(&base.noted, fresh) {
                 Some(merged) if merge::within_limits(&merged, &capped, &drc.design, base) => merged,
-                _ => return Ok(Ran { result: None, noted: Vec::new(), capped, renetted, reach, examined }),
+                _ => {
+                    return Ok(Ran { result: None, noted: Vec::new(), capped, renetted, reach, examined, triangulations });
+                }
             }
         }
         _ => fresh,
@@ -297,5 +400,5 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     resolve_exclusions(&mut violations, &exclusions);
     let context = ReportContext::new(&expr, wanted.units, board_uuid, BoardFile::new(source.path).full_name(), DateTime::now().iso8601());
     let result = use_run(&context, &checker, &violations);
-    Ok(Ran { result: Some(result), noted, capped, renetted, reach, examined })
+    Ok(Ran { result: Some(result), noted, capped, renetted, reach, examined, triangulations })
 }

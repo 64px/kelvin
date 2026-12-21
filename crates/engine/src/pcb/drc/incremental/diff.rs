@@ -97,7 +97,7 @@ fn sides<'a, T>(old: &'a Board, new: &'a Board, was: Option<&'a T>, now: Option<
     [(old, was), (new, now)]
 }
 
-pub(super) fn changes(old: &Board, new: &Board) -> Option<Changes> {
+pub(super) fn changes(old: &Board, new: &Board, same_zones: &HashSet<Kiid>, duplicated: &HashSet<Kiid>) -> Option<Changes> {
     if !same_frame(old, new) {
         return None;
     }
@@ -128,7 +128,7 @@ pub(super) fn changes(old: &Board, new: &Board) -> Option<Changes> {
         }
     }
     if !std::ptr::eq(&*old.zones, &*new.zones) {
-        for (was, now) in paired(&old.zones, &new.zones, |zone| zone.uuid, |a, b| a == b)? {
+        for (was, now) in paired(&old.zones, &new.zones, |zone| zone.uuid, |a, b| same_zones.contains(&a.uuid) || a == b)? {
             for (_, zone) in sides(old, new, was, now) {
                 let Some(zone) = zone else { continue };
                 if zone_reaches_outline(zone) {
@@ -155,24 +155,24 @@ pub(super) fn changes(old: &Board, new: &Board) -> Option<Changes> {
             }
         }
     }
-    (!shares_a_uuid(old, &changes.items) && !shares_a_uuid(new, &changes.items)).then_some(changes)
+    changes.items.is_disjoint(duplicated).then_some(changes)
 }
 
-fn shares_a_uuid(board: &Board, changed: &HashSet<Kiid>) -> bool {
-    let mut seen: HashSet<Kiid> = HashSet::new();
-    let mut shared = false;
-    let mut count = |id: Kiid| shared |= !seen.insert(id) && changed.contains(&id);
+pub(super) fn duplicated_uuids(board: &Board) -> HashSet<Kiid> {
+    let mut all: Vec<u128> = Vec::new();
+    let mut push = |id: Kiid| all.push(u128::from_be_bytes(id.0));
     for footprint in board.footprints.iter() {
-        count(footprint.uuid);
-        each_child_id(BoardRef::Footprint(footprint), &mut count);
+        push(footprint.uuid);
+        each_child_id(BoardRef::Footprint(footprint), &mut push);
     }
-    board.tracks.iter().for_each(|track| count(track.uuid()));
-    board.zones.iter().for_each(|zone| count(zone.uuid));
+    board.tracks.iter().for_each(|track| push(track.uuid()));
+    board.zones.iter().for_each(|zone| push(zone.uuid));
     for drawing in board.drawings.iter() {
-        count(drawing.uuid());
-        each_child_id(BoardRef::Drawing(drawing), &mut count);
+        push(drawing.uuid());
+        each_child_id(BoardRef::Drawing(drawing), &mut push);
     }
-    shared
+    all.sort_unstable();
+    all.windows(2).filter(|pair| pair[0] == pair[1]).map(|pair| Kiid(pair[0].to_be_bytes())).collect()
 }
 
 pub fn same_frame(a: &Board, b: &Board) -> bool {
