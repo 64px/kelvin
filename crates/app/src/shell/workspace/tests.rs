@@ -537,6 +537,25 @@ fn an_attached_agent_follows_the_tab_in_front_and_its_proposal_waits_in_the_tab_
 }
 
 #[test]
+fn a_cancel_reaches_the_proposal_in_the_tab_that_holds_it_while_another_tab_is_shown() {
+    let (mut s, _, _) = two_projects("agent-cancel");
+    assert!(activate(&mut s, 0));
+    let (send, events) = std::sync::mpsc::channel();
+    s.agents.events = Some(events);
+    send.send(super::super::attach::Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
+    s.agent_events();
+    let edit = json!({ "calls": [{ "command": "symbol.set_fields", "args": { "edits": [{ "reference": "R1", "field": "Value", "value": "agent-4k7" }] } }] });
+    let answer = agent_ask(&mut s, &send, "apply_batch", edit);
+    assert!(activate(&mut s, 1));
+    assert_eq!(tabs(&s)[0].agent.as_deref(), Some("Probe"));
+    send.send(super::super::attach::Event::Cancel { session: 1 }).unwrap();
+    s.agent_events();
+    poll(&mut s, 0.0);
+    assert_eq!(answer.recv().unwrap(), Err("cancelled by the client".to_owned()));
+    assert_eq!(tabs(&s)[0].agent, None, "the proposal is withdrawn in its own tab");
+}
+
+#[test]
 fn an_open_dialog_stays_with_its_tab_and_applies_to_its_own_project() {
     let (mut s, _, _) = two_projects("dialog");
     assert!(activate(&mut s, 0));
