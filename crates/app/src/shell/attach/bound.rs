@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use super::{State, observe, stale};
+use crate::shell::Opening;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Design {
@@ -56,6 +57,12 @@ impl State {
     }
 
     pub(super) fn no_design_refusal(&self, session: u64) -> String {
+        if let Opening::Loading { path, .. } = &self.opening {
+            return format!("the app is opening `{}`; repeat the call", path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned()));
+        }
+        if let Some(title) = self.confirm.asking() {
+            return format!("the app has no project open; Kelvin is asking '{title}', and the person must answer it in the app first");
+        }
         match self.agents.bound.get(&session) {
             Some(bound) => format!("the app has no project open; this session last served {}. Ask the person to open a project: calls follow the design that is open", bound.design.words()),
             None => "the app has no project open".to_owned(),
