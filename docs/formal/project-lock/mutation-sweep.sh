@@ -13,7 +13,7 @@ for b in $breaks; do
   $build_run "cargo te lock_race -- --test-threads=1 2>&1 | grep -E '^test .*FAILED|test result|^error'" > "$out/mut-$b.log" 2>&1
   python3 "$here/mutate.py" restore
   failed=$(grep -E '^test .*FAILED' "$out/mut-$b.log" | sed 's/^test project::lock_race_tests:://; s/ \.\.\. FAILED//' | tr '\n' ' ')
-  if grep -q '^error' "$out/mut-$b.log"; then echo "$b: error (see $out/mut-$b.log)" >> "$out/mutation-summary.txt"
+  if grep -qE '^error: (could not compile|extern location)' "$out/mut-$b.log"; then echo "$b: error (see $out/mut-$b.log)" >> "$out/mutation-summary.txt"
   elif [ -n "$failed" ]; then echo "$b: caught ($failed)" >> "$out/mutation-summary.txt"
   else echo "$b: uncaught" >> "$out/mutation-summary.txt"; fi
 done
