@@ -1,9 +1,11 @@
 // Port of KiCad 10.0.8 pcbnew/drc/drc_test_provider_diff_pair_coupling.cpp.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap};
 
 use rayon::prelude::*;
 
+use crate::geom::box2::Box2I;
 use crate::geom::eda_angle::EdaAngle;
 use crate::geom::seg::Seg;
 use crate::geom::shape::ShapeRef;
@@ -16,13 +18,15 @@ use crate::libeval::drc_rule::{DrcConstraintType, MinOptMax, Severity};
 use crate::pcb::track::Track;
 use crate::properties::ItemRef;
 
+use super::super::expr::ExprBoard;
 use super::super::expr::item::ItemId;
 use super::super::item::{PCB_ARC_T, PCB_TRACE_T, PCB_VIA_T};
 use super::super::layer::{Lset, PcbLayerId};
 use super::code::DrcCode;
 use super::describe::{item_position, track_length};
+use super::engine::DrcEngine;
 use super::eval::is_net_a_diff_pair;
-use super::provider::DrcRun;
+use super::provider::{DrcRun, for_each_geometry_item};
 
 const MIN_PARALLEL_ANGLE: f64 = 0.001;
 
@@ -290,6 +294,32 @@ fn extract_diff_pair_coupled_items(run: &DrcRun, dp: &mut DiffPairItems) {
     }
 }
 
+pub(super) fn diff_pair_boxes(board: &ExprBoard) -> HashMap<i32, Box2I> {
+    let pcb = board.board;
+    let mut pairs: HashMap<i32, bool> = HashMap::new();
+    let mut boxes: HashMap<i32, Box2I> = HashMap::new();
+    for_each_geometry_item(board, &[PCB_TRACE_T, PCB_VIA_T, PCB_ARC_T], Lset::all_cu_mask(pcb.copper_layer_count), &mut |item| {
+        if let Some(net) = item.net(pcb).filter(|&net| *pairs.entry(net).or_insert_with(|| is_net_a_diff_pair(board, net).is_some())) {
+            let bbox = board.bounding_box(item);
+            boxes.entry(net).and_modify(|reach| {
+                reach.merge(&bbox);
+            }).or_insert(bbox);
+        }
+        true
+    });
+    boxes
+}
+
+pub(super) fn pair_reach(boxes: &HashMap<i32, Box2I>, (net_p, net_n): (i32, i32)) -> Option<Box2I> {
+    let mut reach = [net_p, net_n].into_iter().filter_map(|net| boxes.get(&net).copied());
+    let first = reach.next()?;
+    Some(reach.fold(first, |mut union, bbox| *union.merge(&bbox)))
+}
+
+fn pair_examined(engine: &DrcEngine, board: &ExprBoard, boxes: &OnceCell<HashMap<i32, Box2I>>, pair: (i32, i32)) -> bool {
+    engine.examines_net(pair.0) || engine.examines_net(pair.1) || pair_reach(boxes.get_or_init(|| diff_pair_boxes(board)), pair).is_some_and(|reach| engine.examines_near(|| reach))
+}
+
 fn layer_of(run: &DrcRun, index: u32) -> PcbLayerId {
     ItemId::Track(index).layer(run.board.board)
 }
@@ -309,10 +339,14 @@ pub fn run(run: &mut DrcRun) -> bool {
         true
     });
     let mut pairs: HashMap<i32, Option<(i32, i32)>> = HashMap::new();
+    let (boxes, mut examined) = (OnceCell::new(), HashMap::new());
     for item in items {
         let ItemId::Track(index) = item else { continue };
         let Some(ref_net) = item.net(pcb) else { continue };
         let Some((net_p, net_n)) = *pairs.entry(ref_net).or_insert_with(|| is_net_a_diff_pair(run.board, ref_net)) else { continue };
+        if !*examined.entry((net_p, net_n)).or_insert_with(|| pair_examined(run.engine, run.board, &boxes, (net_p, net_n))) {
+            continue;
+        }
         let mut key = DiffPairKey {
             net_p,
             net_n,

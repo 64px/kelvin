@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::ax::region::RuleReach;
 use crate::geom::box2::Box2I;
@@ -13,6 +13,8 @@ use super::super::super::component_class::ComponentClassSettings;
 use super::super::super::design_settings::BoardDesignSettings;
 use super::super::super::layer::{Lset, PcbLayerId};
 use super::super::code::DrcCode;
+use super::super::diff_pair_coupling::{diff_pair_boxes, pair_reach};
+use super::super::eval::is_net_a_diff_pair;
 use super::super::engine::{DrcEngine, ERROR_LIMIT, EXTENDED_ERROR_LIMIT};
 use super::super::registry::PROVIDERS;
 use super::super::report::{MarkerLayer, Violation};
@@ -26,6 +28,7 @@ pub(super) enum Scope {
     Edge,
     Layers,
     Items,
+    Pairs,
 }
 
 pub(super) fn scope(provider: u8) -> Scope {
@@ -35,6 +38,7 @@ pub(super) fn scope(provider: u8) -> Scope {
         "copper_clearance" => Scope::Near,
         "edge_clearance" => Scope::Edge,
         "sliver_checker" => Scope::Layers,
+        "diff_pair_coupling" => Scope::Pairs,
         "track_width" | "via_diameter" | "hole_size" | "annular_width" | "track_segment_length" | "text_dims" | "text_mirroring" | "disallow" | "misc" | "courtyard_clearance" => Scope::Items,
         _ => Scope::Whole,
     }
@@ -60,6 +64,7 @@ pub(super) struct Plan {
     nets_whole: bool,
     duplicated: HashSet<Kiid>,
     footprint_rank: Vec<usize>,
+    diff_pair_boxes: OnceLock<HashMap<i32, Box2I>>,
 }
 
 type Order = (u8, u8, i32, usize, usize);
@@ -184,7 +189,7 @@ impl Plan {
         let mut near = near_region(&dirty, reach);
         near.extend(copper_units(base, expr, &zone_order));
         let footprint_rank = footprint_rank(expr.board);
-        let mut plan = Plan { changed, near, nets, layers, zones: edit.zones.clone(), zone_order, nets_whole: false, duplicated: base.duplicated.clone(), footprint_rank };
+        let mut plan = Plan { changed, near, nets, layers, zones: edit.zones.clone(), zone_order, nets_whole: false, duplicated: base.duplicated.clone(), footprint_rank, diff_pair_boxes: OnceLock::new() };
         loop {
             let more: HashSet<i32> = base.noted.iter().filter(|noted| scope(noted.violation.provider) == Scope::Nets && plan.replaces(noted, expr)).flat_map(|noted| noted.nets.iter().copied()).filter(|net| !plan.nets.contains(net)).collect();
             if more.is_empty() {
@@ -208,6 +213,11 @@ impl Plan {
         match scope(violation.provider) {
             Scope::Layers => Some((violation.provider, 0, layer_of(violation)?, 0, 0)),
             Scope::Near => self.zone_pair(violation).and_then(|(a, b)| Some((violation.provider, 1, layer_of(violation)?, a, b))),
+            Scope::Pairs => {
+                let uuid = violation.items.first().filter(|&uuid| !self.duplicated.contains(uuid))?;
+                let (net_p, net_n) = is_net_a_diff_pair(expr, expr.item_by_uuid(uuid)?.net(expr.board)?)?;
+                Some((violation.provider, 0, net_p, net_n as usize, 0))
+            }
             Scope::Items | Scope::Edge => {
                 let name = PROVIDERS[usize::from(violation.provider)].name;
                 let phase = if name == "misc" { misc_phase(violation)? } else { 0 };
@@ -242,6 +252,12 @@ impl Plan {
         }
     }
 
+    fn diff_pair_examined(&self, noted: &Noted, expr: &ExprBoard) -> bool {
+        let Some(pair) = noted.nets.iter().find_map(|&net| is_net_a_diff_pair(expr, net)) else { return true };
+        let near = |reach: Box2I| self.near.iter().any(|bbox| bbox.intersects(&reach));
+        self.nets_whole || self.nets.contains(&pair.0) || self.nets.contains(&pair.1) || pair_reach(self.diff_pair_boxes.get_or_init(|| diff_pair_boxes(expr)), pair).is_some_and(near)
+    }
+
     fn pair_examined(&self, violation: &Violation) -> bool {
         violation.items.iter().any(|uuid| self.zones.contains(uuid))
     }
@@ -273,6 +289,7 @@ impl Plan {
     fn replaces(&self, noted: &Noted, expr: &ExprBoard) -> bool {
         let violation = &noted.violation;
         match scope(violation.provider) {
+            Scope::Pairs => self.diff_pair_examined(noted, expr),
             Scope::Items if board_wide(violation) => true,
             Scope::Whole => true,
             Scope::Nets => self.nets_whole || noted.nets.iter().any(|net| self.nets.contains(net)) || violation.items.iter().any(|uuid| self.changed.contains(uuid)),
@@ -287,6 +304,7 @@ impl Plan {
     fn examines(&self, noted: &Noted, expr: &ExprBoard) -> bool {
         let violation = &noted.violation;
         match scope(violation.provider) {
+            Scope::Pairs => self.diff_pair_examined(noted, expr),
             Scope::Items if board_wide(violation) => true,
             Scope::Whole => true,
             Scope::Nets => self.nets_whole || noted.nets.iter().all(|net| self.nets.contains(net)),
@@ -301,6 +319,7 @@ impl Plan {
     fn takes(&self, noted: &Noted, expr: &ExprBoard) -> bool {
         let violation = &noted.violation;
         match scope(violation.provider) {
+            Scope::Pairs => self.diff_pair_examined(noted, expr),
             Scope::Items if board_wide(violation) => true,
             Scope::Items => violation.items.iter().any(|uuid| self.changed.contains(uuid)),
             Scope::Edge => self.unit_examined(violation, expr),
