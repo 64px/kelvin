@@ -35,7 +35,7 @@ CONSTANTS
     Plan2,            \* FALSE: round 1 (providers 4 and 5 run whole, Near re-examines). TRUE: the speed plan (every provider narrowed, merge by key, no fallback on a mix)
     Break             \* "none" or the name of one deliberate break of the algorithm
 
-BreakNames == {"none", "nets", "zones", "order", "spread", "rules", "renets", "carry", "ranreach", "copperskip", "anchor", "reexamine", "comps", "items", "dupkey"}
+BreakNames == {"none", "nets", "zones", "order", "spread", "rules", "renets", "carry", "ranreach", "copperskip", "anchor", "reexamine", "comps", "dupkey"}
 ASSUME Break \in BreakNames
 
 Cells == 0..(W - 1)
