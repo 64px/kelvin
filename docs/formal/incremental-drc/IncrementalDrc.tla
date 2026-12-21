@@ -26,6 +26,7 @@ CONSTANTS
     W,                \* cells 0..W-1
     NSlots,           \* item slots 1..NSlots (board order = slot order)
     MaxEdits,         \* bound on the number of edits
+    AlwaysTwo,        \* the higher-priority zone also removes islands, so its fill depends on pads far away
     Exact,            \* EXACT_REACH (incremental/mod.rs): slack added to every radius
     ReachDelta,       \* 0 is the code. -1 is the break "inflate by radius - 1"
     ItemHalf,         \* half extent of an item box (item_bbox.rs)
@@ -67,7 +68,7 @@ ItemOrNone == Item \cup {NoItem}
 Zone == [span: Spans, net: {1, 2}]
 Board == [items: [Slots -> ItemOrNone], zones: [ZoneIds -> Zone], docFill: [ZoneIds -> SUBSET Cells], rules: Rules]
 
-ZoneAlways(z) == z = 1
+ZoneAlways(z) == z = 1 \/ (z = 2 /\ AlwaysTwo)
 ClrPair(r) == IF r = 1 THEN 2 ELSE 3
 ClrNetless == 1
 ClrBig == 3
