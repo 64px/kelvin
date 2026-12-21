@@ -70,6 +70,7 @@ pub(super) struct Step {
     pub(super) taken: Taken,
     pub(super) difference: Option<String>,
     pub(super) markers: usize,
+    pub(super) order: Vec<String>,
 }
 
 pub(super) fn walk_edits(path: &PathBuf, edits: &[Value], wanted: Wanted) -> Vec<Step> {
@@ -81,7 +82,7 @@ pub(super) fn walk_edits(path: &PathBuf, edits: &[Value], wanted: Wanted) -> Vec
         apply(&mut engine, edit.clone()).unwrap_or_else(|error| panic!("edit {index} {edit}: {error}"));
         let (got, checked, taken) = incremental(&engine, wanted, Some(&base));
         let full = reference(&engine, wanted);
-        steps.push(Step { taken, difference: differs(&got, &full), markers: full.listed.0.len() });
+        steps.push(Step { taken, difference: differs(&got, &full), markers: full.listed.0.len(), order: in_order(&full.markers, &full.board) });
         base = checked;
     }
     steps
@@ -184,4 +185,50 @@ fn tracks_that_lose_their_net_with_a_far_pad_start_to_violate_a_neighbour_of_tha
     let edits = [deletes("cccccccc-0000-4000-8000-0000000000f1")];
     let steps = agree("pad deleted", &path, &edits);
     eprintln!("renet chain: {:?}", steps.iter().map(|step| (step.taken, step.markers)).collect::<Vec<_>>());
+}
+
+fn pad_footprint(n: u32, at: (u32, u32), net: (u32, &str)) -> String {
+    let id = |part: u32| format!("eeeeeeee-0000-4000-8000-0000000{n:02}{part:03}");
+    format!(
+        "  (footprint \"X\" (layer \"F.Cu\") (uuid \"{}\") (at {} {})\n    (property \"Reference\" \"J{n}\" (at 0 -3 0) (layer \"F.SilkS\") (uuid \"{}\") (effects (font (size 1 1) (thickness 0.15))))\n    (pad \"1\" smd rect (at 0 0) (size 2 2) (layers \"F.Cu\" \"F.Mask\") (net {} \"{}\") (uuid \"{}\"))\n  )\n",
+        id(1),
+        at.0,
+        at.1,
+        id(2),
+        net.0,
+        net.1,
+        id(3)
+    )
+}
+
+#[test]
+#[ignore = "release: the merge keeps a narrow-connection finding of an untouched net and puts it after the unconnected-items finding that the whole-board provider reports again"]
+fn a_kept_narrow_connection_finding_is_listed_after_the_fresh_unconnected_items_finding() {
+    let neck = "  (segment (start 100 100) (end 120 100) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"eeeeeeee-0000-4000-8000-000000000a01\"))\n";
+    let lone = "  (segment (start 150 130) (end 160 130) (width 0.25) (layer \"F.Cu\") (net 3) (uuid \"eeeeeeee-0000-4000-8000-000000000a02\"))\n";
+    let items = format!("  (net 3 \"C\")\n{OUTLINE}{}{}{}{}{neck}{lone}", pad_footprint(1, (100, 100), (1, "A")), pad_footprint(2, (120, 100), (1, "A")), pad_footprint(3, (100, 120), (2, "B")), pad_footprint(4, (120, 120), (2, "B")));
+    let path = synthetic("kept-neck", &items);
+    with_rules(&path, "(version 1)\n(rule \"neck\" (constraint connection_width (min 0.5mm)))\n");
+    let edits = [moves("eeeeeeee-0000-4000-8000-000000000a02", "0mm", "0.05mm"), moves("eeeeeeee-0000-4000-8000-000000000a02", "0mm", "-0.05mm")];
+    let steps = agree("a far lone track moves", &path, &edits);
+    assert!(steps.iter().all(|step| matches!(step.taken, Taken::Updated { .. })), "{:?}", steps.iter().map(|step| step.taken).collect::<Vec<_>>());
+    for step in &steps {
+        let position = |code: &str| step.order.iter().position(|row| row.starts_with(code));
+        let (unconnected, narrow) = (position("UnconnectedItems"), position("ConnectionWidth"));
+        assert!(unconnected.is_some() && narrow.is_some() && unconnected < narrow, "{:#?}", step.order);
+    }
+}
+
+#[test]
+#[ignore = "release: a netless track takes net A when a track of A is moved onto it, and the new net-A rule against a net-B track at its far end must be found although the moved track is 20 mm away"]
+fn a_track_that_takes_a_net_from_a_touching_track_is_examined_against_its_far_neighbour() {
+    let neighbour = "  (segment (start 120 103) (end 140 103) (width 0.25) (layer \"F.Cu\") (net 2) (uuid \"ffffffff-0000-4000-8000-0000000000a1\"))\n";
+    let mover = "  (segment (start 100 110) (end 100 105) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"ffffffff-0000-4000-8000-0000000000b3\"))\n";
+    let chain = "  (segment (start 100 100) (end 140 100) (width 0.25) (layer \"F.Cu\") (net 0) (uuid \"ffffffff-0000-4000-8000-0000000000c2\"))\n";
+    let path = synthetic("renet-far-neighbour", &format!("{OUTLINE}{neighbour}{mover}{chain}"));
+    with_rules(&path, "(version 1)\n(rule \"ab\" (constraint clearance (min 3mm)) (condition \"A.NetName == 'A' && B.NetName == 'B'\"))\n(rule \"ba\" (constraint clearance (min 3mm)) (condition \"A.NetName == 'B' && B.NetName == 'A'\"))\n");
+    let edits = [moves("ffffffff-0000-4000-8000-0000000000b3", "0mm", "-5mm")];
+    let steps = agree("the mover touches the chain", &path, &edits);
+    assert!(matches!(steps[0].taken, Taken::Updated { .. }), "{:?}", steps[0].taken);
+    assert!(steps[0].order.iter().any(|row| row.starts_with("Clearance")), "{:#?}", steps[0].order);
 }

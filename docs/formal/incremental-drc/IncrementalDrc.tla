@@ -50,7 +50,7 @@ ZoneIds == {1, 2}
 ZB == 10
 Conn == 1
 FillClr == 1
-Rules == {1, 2}
+Rules == {1, 2, 3}
 
 Max(a, b) == IF a > b THEN a ELSE b
 Min(a, b) == IF a < b THEN a ELSE b
@@ -69,8 +69,10 @@ Zone == [span: Spans, net: {1, 2}]
 Board == [items: [Slots -> ItemOrNone], zones: [ZoneIds -> Zone], docFill: [ZoneIds -> SUBSET Cells], rules: Rules]
 
 ZoneAlways(z) == z = 1 \/ (z = 2 /\ AlwaysTwo)
-ClrPair(r) == IF r = 1 THEN 2 ELSE 3
-ClrNetless == 1
+\* Rules 1 and 2 differ in the clearance of two nets (the larger one raises the reach). Rules 3 asks less of two nets and
+\* more of a netless item, so the largest clearance stays the same while findings far from any edit appear.
+ClrPair(r) == CASE r = 1 -> 2 [] r = 2 -> 3 [] OTHER -> 1
+ClrNetless(r) == IF r = 3 THEN 3 ELSE 1
 ClrBig == 3
 
 Present(items) == {i \in Slots : items[i] # NoItem}
@@ -87,11 +89,11 @@ ReachFrom(seed, nodes, adj, n) == IF n = 0 THEN seed
 (***************************************************************************)
 PairClr(r, na, nb, bigA, bigB) ==
     IF na = nb THEN 0
-    ELSE Max(IF na = 0 \/ nb = 0 THEN ClrNetless ELSE ClrPair(r), IF bigA \/ bigB THEN ClrBig ELSE 0)
+    ELSE Max(IF na = 0 \/ nb = 0 THEN ClrNetless(r) ELSE ClrPair(r), IF bigA \/ bigB THEN ClrBig ELSE 0)
 
 AnyBig(items) == \E i \in Present(items) : items[i].big
 
-MaxClearance(r, items) == Max(Max(ClrPair(r), ClrNetless), IF AnyBig(items) THEN ClrBig ELSE 0)
+MaxClearance(r, items) == Max(Max(ClrPair(r), ClrNetless(r)), IF AnyBig(items) THEN ClrBig ELSE 0)
 
 \* reach() in incremental/mod.rs: the largest distance any rule asks for, plus EXACT_REACH.
 ReachOf(r, items) == MaxClearance(r, items) + Exact + ReachDelta
