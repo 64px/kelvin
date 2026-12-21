@@ -68,7 +68,7 @@ pub(super) fn in_order(markers: &DrcMarkers, board: &str) -> Vec<String> {
     markers.violations().iter().map(|violation| format!("{:?} {} {:?}", violation.code, violation.serialize(), violation.position).replace(board, "BOARD")).collect()
 }
 
-fn listed(context: &ReportContext, markers: &DrcMarkers) -> Run {
+pub(super) fn listed(context: &ReportContext, markers: &DrcMarkers) -> Run {
     let board = context.board_uuid.to_string();
     let plain = |text: String| text.replace(&board, "BOARD");
     let mut rows: Vec<String> = markers
