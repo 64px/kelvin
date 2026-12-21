@@ -13,8 +13,10 @@ for kv in "$@"; do
   sed -i.bak "s|^    $key = .*|    $key = $val|" "$cfg"
 done
 rm -f "$cfg.bak"
-cd "$here" && java -XX:+UseParallelGC -Xmx${HEAP:-4g} -cp "$jar" tlc2.TLC -workers ${WORKERS:-6} -metadir "$out/$name.meta" -config "$cfg" IncrementalDrc.tla > "$out/$name.out" 2>&1
+mode=""
+[ -n "$SIMULATE" ] && mode="-simulate num=$SIMULATE -depth ${DEPTH:-60}"
+cd "$here" && java -XX:+UseParallelGC -Xmx${HEAP:-4g} -cp "$jar" tlc2.TLC -workers ${WORKERS:-6} $mode -metadir "$out/$name.meta" -config "$cfg" IncrementalDrc.tla > "$out/$name.out" 2>&1
 status=$?
 rm -rf "$out/$name.meta"
-grep -E "Model checking completed|Invariant .* is violated|states generated|Error:" "$out/$name.out" | head -5
+grep -E "Model checking completed|Invariant .* is violated|states generated|Error:|Finished|traces" "$out/$name.out" | head -5
 exit $status
