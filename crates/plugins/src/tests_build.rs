@@ -28,6 +28,23 @@ fn a_connected_pin_without_a_copper_pad_refuses_the_whole_board_before_placement
     assert_eq!(fixed["placed"], 2, "{fixed}");
 }
 
+const CREATE_LOCAL_FOO: &str = r#"kelvin.lib.create({library:"Local", register:true, brief:true, name:"Foo", reference:"J",
+  package:{type:"connector", rows:1, columns:2, pitch:2.54, body:[5.08,2.54], pad:[1.7,1.7], drill:1.0},
+  pins:[{number:1,name:"A",type:"passive"},{number:2,name:"B",type:"passive"}]})"#;
+
+#[test]
+fn issue_40_a_script_builds_from_the_library_it_created_and_a_preview_says_the_part_is_not_there_yet() {
+    let (_dir, mut engine) = project("build-own-library-apply");
+    let script = format!(r#"{CREATE_LOCAL_FOO}; return kelvin.build({{parts: [{{ref: "J1", symbol: "Local:Foo", footprint: "Local:Foo"}}]}})"#);
+    let built = value(go(&mut engine, &script, Mode::Apply));
+    assert_eq!(built["placed"], 1, "{built}");
+
+    let (_dir, mut engine) = project("build-own-library-preview");
+    let planned = value(go(&mut engine, &format!("return {CREATE_LOCAL_FOO}"), Mode::Preview));
+    let notes = planned["notes"].to_string();
+    assert!(notes.contains("preview writes nothing") && notes.contains("Local:Foo"), "{planned}");
+}
+
 #[test]
 fn resolving_parts_keeps_pin_65_and_flags_a_wrong_package_without_guessing() {
     let (_dir, mut engine) = project("resolve-parts");
