@@ -36,7 +36,7 @@ CONSTANTS
     Plan2,            \* FALSE: round 1 (providers 4 and 5 run whole, Near re-examines). TRUE: the speed plan (every provider narrowed, merge by key, no fallback on a mix)
     Break             \* "none" or the name of one deliberate break of the algorithm
 
-BreakNames == {"none", "nets", "zones", "order", "spread", "rules", "renets", "carry", "ranreach", "copperskip", "anchor", "reexamine", "comps", "dupkey"}
+BreakNames == {"none", "nets", "zones", "order", "spread", "rules", "renets", "carry", "ranreach", "copperskip", "anchor", "reexamine", "nearbox", "comps", "dupkey"}
 ASSUME Break \in BreakNames
 
 Cells == 0..(W - 1)
@@ -320,7 +320,7 @@ Plan(edit, base, renets, reach) ==
         dirty == {Inflate(b, Exact) : b \in boxes}
         nearFound == IF Plan2 \/ Break = "reexamine" THEN {} ELSE {f \in SeqToSet(base.noted) : f.p = PNear}
         nearItems == UNION {FindingIds(f) : f \in nearFound}
-        near == {Inflate(b, reachU) : b \in dirty} \cup {Inflate(Box(f.x, f.x), reachU) : f \in nearFound}
+        near == {Inflate(b, reachU) : b \in dirty} \cup (IF Break = "nearbox" THEN {} ELSE {Inflate(Box(f.x, f.x), reachU) : f \in nearFound})
     IN [changed |-> changed, dirty |-> dirty, nearItems |-> nearItems, near |-> near,
         nets |-> IF Break = "nets" THEN {} ELSE nets]
 

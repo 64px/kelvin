@@ -26,3 +26,4 @@ clean-planFALSE-twoTRUE Plan2=FALSE AlwaysTwo=TRUE
 clean-planTRUE-twoFALSE Plan2=TRUE AlwaysTwo=FALSE
 clean-planTRUE-twoTRUE Plan2=TRUE AlwaysTwo=TRUE
 clean-planFALSE-big Plan2=FALSE AlwaysTwo=TRUE UseBig=TRUE
+break-nearbox-planFALSE Break="nearbox" Plan2=FALSE AlwaysTwo=TRUE
