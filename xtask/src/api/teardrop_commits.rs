@@ -38,7 +38,7 @@ pub fn top_level_item(board: &Board, id: Kiid) -> Option<BoardItem> {
         return Some(BoardItem::Drawing(drawing.clone()));
     }
     if let Some(zone) = board.zones.iter().find(|zone| zone.uuid == id) {
-        return Some(BoardItem::Zone(zone.clone()));
+        return Some(BoardItem::Zone(kelvin_engine::pcb::zone::Zone::clone(zone)));
     }
     board.points.iter().find(|point| point.uuid == id).map(|point| BoardItem::Point(point.clone()))
 }
