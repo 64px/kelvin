@@ -17,7 +17,7 @@
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS MaxVer, Break   \* Break: "none", or one deliberate break: "label", "drop", "share", "merge"
+CONSTANTS MaxVer, Break   \* Break: "none", or one deliberate break: "label", "drop", "share", "merge", "lose"
 
 None == 0
 Versions == 1..MaxVer
@@ -77,7 +77,7 @@ FinishAfterEdit ==
     /\ job' = NoJob /\ jobBase' = NoBase
     /\ IF job.stopped
        THEN /\ base' = (IF Break = "drop" THEN NoBase ELSE jobBase)
-            /\ UNCHANGED shown
+            /\ shown' = (IF Break = "lose" THEN NoShown ELSE shown)
        ELSE /\ base' = [src |-> job.of, live |-> job.of]
             /\ shown' = IF explicit = None THEN [content |-> job.of, label |-> IF Break = "label" THEN ver ELSE job.of] ELSE shown
     /\ UNCHANGED <<ver, gesture, open, explicit, mergeOf, had>>
@@ -128,6 +128,12 @@ JobOwnsBase == job.of # None => base = NoBase
 
 \* A base that no explicit Run threw away is never lost: the job holds it, or the panel does (a stopped job gives it back).
 NoLostBase == had => (base # NoBase \/ job.of # None)
+
+\* A stopped check changes nothing the panel shows: the findings of the last full or finished check stay.
+CancelKeepsShown == [][(job.of # None /\ job.stopped /\ job'.of = None) => shown' = shown]_vars
+
+\* Once the panel shows findings it never goes back to showing none.
+ShownIsKept == [][shown.label # None => shown'.label # None]_vars
 
 \* The base never belongs to a version newer than the document.
 BaseNotFromTheFuture == base.live # None => base.live <= ver
