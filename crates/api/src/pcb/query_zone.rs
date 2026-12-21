@@ -57,7 +57,7 @@ fn with_zone(board: &Board, zone: Zone) -> (Board, usize) {
             index
         }
         None => {
-            board.zones.push(zone);
+            board.zones.push(zone.into());
             board.zones.len() - 1
         }
     };

@@ -231,7 +231,7 @@ pub(super) fn damaged_within_reach<'a>(design: &Design, project: Option<&Project
     };
     marked.clear();
     mark(design, board, &zone_boxes(board, zone_reach), pickers, true, &mut marked);
-    let mut spreading: Vec<&Zone> = board.zones.iter().filter(|zone| holds_pour(zone) && marked.contains(&zone.uuid)).collect();
+    let mut spreading: Vec<&Zone> = board.zones.iter().map(|zone| &**zone).filter(|zone| holds_pour(zone) && marked.contains(&zone.uuid)).collect();
     while let Some(higher) = spreading.pop() {
         for lower in board.zones.iter().filter(|zone| holds_pour(zone)) {
             if lower.net != higher.net

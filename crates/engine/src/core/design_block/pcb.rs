@@ -156,7 +156,7 @@ pub(super) fn push_item(board: &mut Board, item: BoardItem) {
         BoardItem::Footprint(footprint) => board.footprints.push(footprint.into()),
         BoardItem::Drawing(drawing) => board.drawings.push(drawing),
         BoardItem::Track(track) => board.tracks.push(track),
-        BoardItem::Zone(zone) => board.zones.push(zone),
+        BoardItem::Zone(zone) => board.zones.push(zone.into()),
         BoardItem::Point(point) => board.points.push(point),
         BoardItem::Group(group) => board.groups.push(group),
         BoardItem::Generator(generator) => board.generators.push(generator),

@@ -11,6 +11,7 @@ use super::super::super::footprint_bbox::{BoardVisibility, footprint_bbox};
 use super::super::super::item::Drawing;
 use super::super::super::item_bbox::{drawing_bbox, track_bbox};
 use super::super::super::layer::{EDGE_CUTS, Lset, MARGIN, PcbLayerId};
+use super::super::super::shared::Shared;
 use super::super::super::track::BoardTrack;
 use super::super::super::zone::Zone;
 
@@ -127,8 +128,8 @@ pub(super) fn changes(old: &Board, new: &Board, same_zones: &HashSet<Kiid>, dupl
             }
         }
     }
-    if !std::ptr::eq(&*old.zones, &*new.zones) {
-        for (was, now) in paired(&old.zones, &new.zones, |zone| zone.uuid, |a, b| same_zones.contains(&a.uuid) || a == b)? {
+    if !Shared::all_ptr_eq(&old.zones, &new.zones) {
+        for (was, now) in paired(&old.zones, &new.zones, |zone| zone.uuid, |a, b| Shared::ptr_eq(a, b) || same_zones.contains(&a.uuid) || a == b)? {
             for (_, zone) in sides(old, new, was, now) {
                 let Some(zone) = zone else { continue };
                 if zone_reaches_outline(zone) {

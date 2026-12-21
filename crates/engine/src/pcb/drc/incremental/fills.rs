@@ -28,22 +28,22 @@ pub(super) fn teardrops_possible(board: &Board, project: Option<&ProjectFile>) -
 }
 
 pub(super) fn carry(board: &mut Board, checked: &Board, old_live: &Board, new_live: &Board) -> HashSet<Kiid> {
-    let old_zones: HashMap<Kiid, &Zone> = old_live.zones.iter().map(|zone| (zone.uuid, zone)).collect();
-    let checked_zones: HashMap<Kiid, &Zone> = checked.zones.iter().map(|zone| (zone.uuid, zone)).collect();
+    let old_zones: HashMap<Kiid, &Shared<Zone>> = old_live.zones.iter().map(|zone| (zone.uuid, zone)).collect();
+    let checked_zones: HashMap<Kiid, &Shared<Zone>> = checked.zones.iter().map(|zone| (zone.uuid, zone)).collect();
     let mut carried = HashSet::new();
-    let zones: Vec<Zone> = new_live
+    let zones: Vec<Shared<Zone>> = new_live
         .zones
         .iter()
         .zip(board.zones.iter())
         .map(|(live, prepared)| match (old_zones.get(&live.uuid), checked_zones.get(&live.uuid)) {
-            (Some(&was), Some(&filled)) if was == live && filled.net == prepared.net => {
+            (Some(&was), Some(&filled)) if (Shared::ptr_eq(was, live) || was == live) && filled.net == prepared.net => {
                 carried.insert(live.uuid);
                 filled.clone()
             }
             _ => prepared.clone(),
         })
         .collect();
-    board.zones = Shared::new(zones);
+    board.zones = zones;
     carried
 }
 
@@ -51,7 +51,7 @@ pub(super) fn carry_copper(board: &mut Board, checked: &Board, old_live: &Board,
     let copper = |drawings: &[Drawing]| drawings.iter().filter(|drawing| drawing.layer().is_copper()).cloned().collect::<Vec<Drawing>>();
     let footprints_kept = old_live.footprints.len() == new_live.footprints.len()
         && old_live.footprints.iter().zip(new_live.footprints.iter()).all(|(was, now)| std::ptr::eq(&**was, &**now) || **was == **now);
-    if !footprints_kept || old_live.tracks != new_live.tracks || old_live.zones != new_live.zones || copper(&old_live.drawings) != copper(&new_live.drawings) {
+    if !footprints_kept || old_live.tracks != new_live.tracks || !(Shared::all_ptr_eq(&old_live.zones, &new_live.zones) || old_live.zones == new_live.zones) || copper(&old_live.drawings) != copper(&new_live.drawings) {
         return false;
     }
     board.tracks = checked.tracks.clone();
@@ -64,11 +64,11 @@ pub(super) fn carry_copper(board: &mut Board, checked: &Board, old_live: &Board,
 }
 
 fn fill_changed(board: &Board, checked: &Board, zones: &[u32]) -> Vec<(Box2I, Lset)> {
-    let before: HashMap<Kiid, &Zone> = checked.zones.iter().map(|zone| (zone.uuid, zone)).collect();
+    let before: HashMap<Kiid, &Shared<Zone>> = checked.zones.iter().map(|zone| (zone.uuid, zone)).collect();
     zones
         .iter()
         .map(|&index| &board.zones[index as usize])
-        .filter(|zone| before.get(&zone.uuid).is_none_or(|was| was.fills != zone.fills || was.is_filled != zone.is_filled))
+        .filter(|zone| before.get(&zone.uuid).is_none_or(|was| !Shared::ptr_eq(was, zone) && (was.fills != zone.fills || was.is_filled != zone.is_filled)))
         .map(|zone| (zone_bbox(zone), zone.layers))
         .collect()
 }

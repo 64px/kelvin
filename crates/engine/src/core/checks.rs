@@ -723,7 +723,7 @@ fn with_drc<T>(engine: &Engine, args: &Args, use_run: impl FnOnce(&ReportContext
 
 fn zone_fill_json(filled: &Board, report: &FillReport) -> Value {
     let fillable = |zone: &&Zone| !zone.is_rule_area;
-    let zones: Vec<&Zone> = filled.zones.iter().filter(fillable).collect();
+    let zones: Vec<&Zone> = filled.zones.iter().map(|zone| &**zone).filter(fillable).collect();
     let empty: Vec<String> = zones.iter().filter(|zone| zone.fills.values().all(|fill| fill.outlines.is_empty())).map(|zone| zone.uuid.to_string()).collect();
     let footprint_zones = filled.footprints.iter().flat_map(|footprint| &footprint.zones).filter(fillable).count();
     let complete = report.refill_converged && report.refused.is_empty();

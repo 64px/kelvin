@@ -662,7 +662,7 @@ fn changes(old: &Board, new: &Board, unique: bool) -> Option<Diff> {
             changes.push(Change { nets, boxes, items, part_or_zone: false, full: false, touch });
         }
     }
-    if !std::ptr::eq(&*old.zones, &*new.zones) {
+    if !crate::pcb::shared::Shared::all_ptr_eq(&old.zones, &new.zones) {
         for (was, now) in paired(&old.zones, &new.zones, unique, |zone| zone.uuid, |a, b| a == b)? {
             let full = [was, now].into_iter().flatten().any(|zone: &Zone| zone.is_rule_area || zone.layers.seq().into_iter().any(outline_layer));
             before.extend(was.map(|zone| zone.uuid));

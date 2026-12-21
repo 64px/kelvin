@@ -329,7 +329,7 @@ fn interactive_courtyard_conflicts_with_a_footprint_keepout() {
     zone.layers = Lset::of(&[F_CU]);
     let corner = |x: f64, y: f64| V2::new(mm_to_iu(x), mm_to_iu(y));
     zone.outline = vec![LineChain { points: vec![corner(-5.0, -5.0), corner(5.0, -5.0), corner(5.0, 5.0), corner(-5.0, 5.0)], closed: true, ..LineChain::default() }];
-    board.zones.push(zone);
+    board.zones.push(zone.into());
     let drc = DrcBoard::from_board(board);
     let expr = drc.expr_board();
     let engine = drc.engine(&expr);

@@ -207,7 +207,7 @@ impl PickGeometry {
     pub fn carried(old: std::sync::Arc<PickGeometry>, old_board: &Board, board: &Board) -> PickGeometry {
         let footprints = kept_places(&old_board.footprints, &board.footprints, |fp| fp.uuid, |a, b| std::ptr::eq::<Footprint>(&**a, &**b) || a == b);
         let drawings = if std::ptr::eq(&*old_board.drawings, &*board.drawings) { (0..board.drawings.len()).map(Some).collect() } else { kept_places(&old_board.drawings, &board.drawings, Drawing::uuid, |a, b| a == b) };
-        let zones = if std::ptr::eq(&*old_board.zones, &*board.zones) { (0..board.zones.len()).map(Some).collect() } else { kept_places(&old_board.zones, &board.zones, |zone| zone.uuid, |a, b| a == b) };
+        let zones = if crate::pcb::shared::Shared::all_ptr_eq(&old_board.zones, &board.zones) { (0..board.zones.len()).map(Some).collect() } else { kept_places(&old_board.zones, &board.zones, |zone| zone.uuid, |a, b| a == b) };
         let place = |list: &[Option<usize>], i: u32| list.get(i as usize).copied().flatten().map(|j| j as u32);
         let moved = |item: ItemId| -> Option<ItemId> {
             Some(match item {

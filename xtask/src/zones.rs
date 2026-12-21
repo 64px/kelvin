@@ -178,7 +178,7 @@ fn compare_layer(ours: &Zone, theirs: &Zone, layer: PcbLayerId) -> Option<LayerD
 }
 
 fn zone_pairs<'a>(ours: &'a Board, theirs: &'a Board) -> Vec<(usize, &'a Zone, &'a Zone)> {
-    let kicad_pours: HashMap<_, &Zone> = theirs.zones.iter().filter(|zone| !zone.is_teardrop_area()).map(|zone| (zone.uuid, zone)).collect();
+    let kicad_pours: HashMap<_, &Zone> = theirs.zones.iter().map(|zone| &**zone).filter(|zone| !zone.is_teardrop_area()).map(|zone| (zone.uuid, zone)).collect();
     let same_outline = |a: &Zone, b: &Zone| a.layers == b.layers && a.outline.iter().map(|chain| &chain.points).eq(b.outline.iter().map(|chain| &chain.points));
     let mut taken: HashSet<_> = HashSet::new();
     let mut pairs: Vec<(usize, &Zone, &Zone)> = Vec::new();
@@ -202,7 +202,7 @@ fn zone_pairs<'a>(ours: &'a Board, theirs: &'a Board) -> Vec<(usize, &'a Zone, &
             Ordering::Equal
         }
     });
-    let kicad_teardrops: Vec<&Zone> = theirs.zones.iter().filter(|zone| zone.is_teardrop_area()).collect();
+    let kicad_teardrops: Vec<&Zone> = theirs.zones.iter().map(|zone| &**zone).filter(|zone| zone.is_teardrop_area()).collect();
     if our_teardrops.len() == kicad_teardrops.len() {
         pairs.extend(our_teardrops.into_iter().zip(kicad_teardrops).map(|((index, a), b)| (index, a, b)));
     }
