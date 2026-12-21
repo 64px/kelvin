@@ -20,6 +20,7 @@ use super::incremental_tests::{Run, apply, corpus, incremental, listed, referenc
 use super::marker_list::DrcMarkers;
 
 const FAR: i32 = 25_000_000;
+const CHAIN_STEPS: usize = 8;
 
 #[derive(Default)]
 struct Tally {
@@ -221,6 +222,40 @@ fn batched_edits(path: &Path, wanted: Wanted, about: &str, rounds: usize, until:
     }
 }
 
+fn chained_edits(path: &Path, wanted: Wanted, about: &str, chains: usize, until: Instant, tally: &mut Tally) {
+    let mut engine = Engine::open(path).unwrap();
+    let (_, mut base, _) = incremental(&engine, wanted, None);
+    let mut dice = Dice(0x2545_f491_4f6c_dd1d);
+    let depth = engine.undo_depth();
+    for chain in 0..chains {
+        let mut done = 0;
+        for step in 0..CHAIN_STEPS * 3 {
+            if done == CHAIN_STEPS || Instant::now() > until {
+                break;
+            }
+            let kind = KINDS[dice.below(KINDS.len())];
+            if kind == "undo" {
+                if engine.undo_depth() <= depth {
+                    continue;
+                }
+                engine.undo().expect("the history has an entry");
+            } else {
+                let Some(call) = random_call(kind, &board_of(&engine), &mut dice) else { continue };
+                if apply(&mut engine, call).is_err() {
+                    continue;
+                }
+            }
+            follow(&engine, wanted, &mut base, about, &format!("chain {chain} step {step} {kind}"), tally);
+            done += 1;
+        }
+        while engine.undo_depth() > depth {
+            engine.undo().expect("the history has an entry");
+        }
+        let (_, rebuilt, _) = incremental(&engine, wanted, None);
+        base = rebuilt;
+    }
+}
+
 fn plant_clearance_finding(engine: &mut Engine, beside: Option<Kiid>) -> bool {
     let board = board_of(engine);
     let Some(anchor) = segments(&board).into_iter().find(|track| track.mid.is_none() && track.net != 0 && track.layer.is_copper() && (track.start.x == track.end.x) != (track.start.y == track.end.y) && (track.start.x - track.end.x).abs() + (track.start.y - track.end.y).abs() >= 1_000_000 && beside.is_none_or(|uuid| track.uuid == uuid)) else { return false };
@@ -329,6 +364,7 @@ fn every_corpus_board_gives_the_same_findings_after_single_edits_and_boundary_pr
         }
         gap_edits(&path, wanted, &about, anchors, until, &mut tally);
         batched_edits(&path, wanted, &about, env_number("KELVIN_SWEEP_BATCHES", 8) as usize, until, &mut tally);
+        chained_edits(&path, wanted, &about, env_number("KELVIN_SWEEP_CHAINS", 2) as usize, until, &mut tally);
         if wanted.refill {
             merged_edits(&path, wanted, &about, cap, until, &mut tally);
         }
