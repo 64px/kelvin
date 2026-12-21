@@ -311,7 +311,7 @@ impl Scene {
         canonical_order(&mut global);
         canonical_order(&mut local);
         let margin = needed.max(board_reach(&propagated));
-        scoped.run_caches().evict(&propagated, false, false);
+        scoped.run_caches().evict(false, false);
         let unique = unique_uuids(&prepared);
         Scene { global, local, refused: refused.map(|refused| refused.to_string()), named: reach.named(&propagated), renetted: renetted(&prepared, &propagated), scoped, source: prepared, margin, dirty: None, connectivity: Mutex::new(Some(connectivity)), silk, silk_pending: HashSet::new(), narrowed: Narrowed::default(), unique, boxes: OnceLock::new(), courtyards, layers }
     }
@@ -431,7 +431,7 @@ impl Scene {
         let mut local: Vec<Found> = base.local.iter().filter(|found| kept(found)).cloned().chain(fresh).chain(fresh_maintained).collect();
         canonical_order(&mut global);
         canonical_order(&mut local);
-        scoped.run_caches().evict(&propagated, silk_skipped, narrowed.skips(DrcCode::ConnectionWidth));
+        scoped.run_caches().evict(silk_skipped, narrowed.skips(DrcCode::ConnectionWidth));
         Scene { global, local, refused: base.refused.clone(), named, renetted: own, scoped, source: prepared, margin, dirty: Some(dirty.len()), connectivity: Mutex::new(Some(connectivity)), silk, silk_pending, narrowed, unique: base.unique, boxes, courtyards, layers }
     }
 
