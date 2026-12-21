@@ -134,8 +134,14 @@ impl ConnectivityData {
     pub fn build(board: &mut impl NetTarget) -> ConnectivityData {
         let _building = crate::pcb::drc::phase::phase("connectivity: build");
         let mut data = ConnectivityData::default();
+        let items = crate::pcb::drc::phase::phase("connectivity: items");
         data.algo.build(board.board());
-        data.internal_recalculate_ratsnest(board);
+        drop(items);
+        let propagating = crate::pcb::drc::phase::phase("connectivity: propagate");
+        data.propagate_nets(board);
+        drop(propagating);
+        let _ratsnest = crate::pcb::drc::phase::phase("connectivity: ratsnest");
+        data.rebuild_ratsnest(board);
         data
     }
 
