@@ -379,7 +379,7 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     if narrowing.is_some() && progress.is_some_and(ProgressReporter::is_cancelled) {
         return Err(Refused::Cancelled);
     }
-    caches.evict(&drc.board, narrowing.is_some(), narrowing.is_some());
+    caches.clear();
     let triangulations = drc.board.zone_triangulations.clone();
     let capped: Vec<DrcCode> = DrcCode::ALL.into_iter().filter(|&code| !drc.design.ignore(code) && checker.is_error_limit_exceeded(code)).collect();
     let fresh: Vec<Noted> = fresh.into_iter().map(|violation| Noted { nets: violation_nets(&expr, &violation), violation }).collect();

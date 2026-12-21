@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/drc/drc_test_provider_diff_pair_coupling.cpp.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use rayon::prelude::*;
 
@@ -188,9 +188,10 @@ fn extract_diff_pair_coupled_items(run: &DrcRun, dp: &mut DiffPairItems) {
         ItemRef::Pad(pad) => pad.hit_test(track.start, 0, max_error) ^ pad.hit_test(track.end, 0, max_error),
         _ => false,
     };
+    let segments_n = of_kind(run, &dp.items_n, false);
     for (ip, sp) in of_kind(run, &dp.items_p, false) {
         let mut coupled_vec = Vec::new();
-        for (in_, sn) in of_kind(run, &dp.items_n, false) {
+        for &(in_, sn) in &segments_n {
             if sn.layer != sp.layer {
                 continue;
             }
@@ -238,9 +239,10 @@ fn extract_diff_pair_coupled_items(run: &DrcRun, dp: &mut DiffPairItems) {
             }
         }
     }
+    let arcs_n = of_kind(run, &dp.items_n, true);
     for (ip, sp) in of_kind(run, &dp.items_p, true) {
         let mut coupled_vec = Vec::new();
-        for (in_, sn) in of_kind(run, &dp.items_n, true) {
+        for &(in_, sn) in &arcs_n {
             if sn.layer != sp.layer {
                 continue;
             }
@@ -297,16 +299,20 @@ pub fn run(run: &mut DrcRun) -> bool {
     let epsilon = run.board.drc_epsilon() as i64;
     let copper = Lset::all_cu_mask(pcb.copper_layer_count);
     let mut dp_rule_matches: Vec<(DiffPairKey, DiffPairItems)> = Vec::new();
+    if [DrcConstraintType::DiffPairGap, DrcConstraintType::MaxUncoupled].into_iter().all(|ty| !run.engine.has_rules_for_constraint_type(ty)) {
+        return true;
+    }
     run.board.rebuild_from_to_cache();
     let mut items = Vec::new();
     run.for_each_geometry_item(&[PCB_TRACE_T, PCB_VIA_T, PCB_ARC_T], copper, |item| {
         items.push(item);
         true
     });
+    let mut pairs: HashMap<i32, Option<(i32, i32)>> = HashMap::new();
     for item in items {
         let ItemId::Track(index) = item else { continue };
         let Some(ref_net) = item.net(pcb) else { continue };
-        let Some((net_p, net_n)) = is_net_a_diff_pair(run.board, ref_net) else { continue };
+        let Some((net_p, net_n)) = *pairs.entry(ref_net).or_insert_with(|| is_net_a_diff_pair(run.board, ref_net)) else { continue };
         let mut key = DiffPairKey {
             net_p,
             net_n,
