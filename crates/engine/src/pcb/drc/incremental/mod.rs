@@ -167,7 +167,9 @@ type UseRun<'a, T> = Box<dyn FnOnce(&ReportContext, &DrcEngine, &[Violation]) ->
 
 pub fn check<'a, T>(source: &Source, live: Arc<Board>, wanted: Wanted, base: Option<&Checked>, progress: Option<&ProgressReporter>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation]) -> T + 'a) -> Result<Outcome<T>, Refused> {
     let key = Key::of(source, wanted);
+    let digesting = phase("incremental: outside digest");
     let outside = outside::outside_digest(source.path, &live, source.project, std::env::vars_os());
+    drop(digesting);
     let mut use_run: Option<UseRun<'a, T>> = Some(Box::new(use_run));
     let fallback = match base.filter(|base| base.key == key) {
         Some(base) if base.outside != outside => Fallback::OutsideChanged,
