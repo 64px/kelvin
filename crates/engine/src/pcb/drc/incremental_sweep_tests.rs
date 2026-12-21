@@ -193,6 +193,7 @@ fn batched_edits(path: &Path, wanted: Wanted, about: &str, rounds: usize, until:
             return;
         }
         let wanted_edits = 2 + dice.below(2);
+        let depth = engine.undo_depth();
         let mut labels: Vec<&str> = Vec::new();
         for _ in 0..wanted_edits * 4 {
             if labels.len() == wanted_edits {
@@ -213,8 +214,8 @@ fn batched_edits(path: &Path, wanted: Wanted, about: &str, rounds: usize, until:
         let (got, _, taken) = incremental(&engine, wanted, Some(&base));
         let full = reference(&engine, wanted);
         record(tally, about, &format!("batch {}", labels.join("+")), taken, &got, &full);
-        for _ in &labels {
-            engine.undo().expect("the edit is in the history");
+        while engine.undo_depth() > depth {
+            engine.undo().expect("the history has an entry");
         }
     }
 }
