@@ -200,3 +200,62 @@ fn a_kill_at_each_step_of_a_download_and_unpack_leaves_the_running_version_whole
         let _ = std::fs::remove_dir_all(&fixture.directory);
     }
 }
+
+const SETTLE_HOME: &str = "KELVIN_CRASH_SETTLE_HOME";
+const BULK: &str = "bulk";
+
+fn bulk_unit(unit: &Path, version: &str) {
+    fake_unit(unit, version);
+    for folder in 0..40 {
+        let inside = unit.join("share").join(BULK).join(format!("d{folder}"));
+        std::fs::create_dir_all(&inside).unwrap();
+        for file in 0..150 {
+            std::fs::write(inside.join(format!("f{file}")), b"x").unwrap();
+        }
+    }
+    target::write_inventory(unit).unwrap();
+}
+
+#[test]
+fn crash_child_settle() {
+    let Ok(home) = std::env::var(SETTLE_HOME) else { return };
+    let home = PathBuf::from(home);
+    let state = home.parent().unwrap().to_path_buf();
+    let root = state.parent().unwrap().to_path_buf();
+    let install = Install { unit: root.join(layout::app_folder_name("0.3.0")), root, state };
+    settle(&install, &home, "0.1.1");
+}
+
+#[test]
+#[ignore = "bug: a kill during the final delete leaves retired-<id>/unit partly deleted without its record, and resume leaves it alone for good"]
+fn a_kill_in_the_middle_of_deleting_a_retired_folder_leaves_nothing_that_the_next_cleanup_cannot_remove() {
+    let directory = scratch("settle-mid");
+    let install = fake_install(&directory, OLD);
+    let work = Work(install.state.clone());
+    fake_unit(&install.root.join(layout::app_folder_name("0.3.0")), "0.3.0");
+    layout::confirm(&install.state, "0.3.0").unwrap();
+    let id = journal::fresh_id();
+    let home = install.state.join(format!("{RETIRED}{id}"));
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("from"), record("0.1.1", &id)).unwrap();
+    bulk_unit(&home.join("unit"), "0.1.1");
+    let name = format!("{}::crash_child_settle", module_path!().split_once("::").unwrap().1);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", &name, "--nocapture", "--test-threads=1"]).env(SETTLE_HOME, &home).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+    let bulk_in = |folder: &str| home.join(folder).join("share").join(BULK);
+    let started = std::time::Instant::now();
+    loop {
+        let begun = ["unit", "deleting"].iter().any(|folder| std::fs::read_dir(bulk_in(folder)).is_ok_and(|entries| entries.count() < 40));
+        assert!(child.try_wait().unwrap().is_none() && started.elapsed().as_secs() < 60, "the child ended before its deletion could be seen");
+        if begun {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(["unit", "deleting"].iter().any(|folder| bulk_in(folder).exists()), "the kill came after the deletion ended");
+    super::tidy(&install, &work, "0.3.0");
+    assert_eq!(retired_homes(&install), Vec::<PathBuf>::new(), "a retired folder is left after a kill in the middle of its deletion");
+    assert!(starts(&install));
+    let _ = std::fs::remove_dir_all(&directory);
+}
