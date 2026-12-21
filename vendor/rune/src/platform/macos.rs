@@ -2,11 +2,11 @@
 
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 use objc2_foundation::MainThreadMarker;
-use objc2::{ClassType, DeclaredClass, declare_class, msg_send, msg_send_id, mutability};
+use objc2::{ClassType, DeclaredClass, declare_class, msg_send, mutability};
 use objc2::rc::Retained;
-use objc2_app_kit::{NSEvent, NSPanel, NSWindow, NSResponder, NSScreen, NSView};
-use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize};
-use crate::{KeyPolicy, OverlayInput, OverlayLevel, OverlayOptions, OverlaySupport};
+use objc2_app_kit::{NSPanel, NSWindow, NSResponder, NSScreen};
+use objc2_foundation::{NSObject, NSRect};
+use crate::{KeyPolicy, OverlayInput, OverlayOptions, OverlaySupport};
 use std::{cell::{Cell, RefCell}, rc::Rc, time::Instant};
 
 pub(crate) mod appearance;

@@ -63,7 +63,7 @@ mod mac {
         static REOPEN: RefCell<Option<Box<dyn Fn() -> bool>>> = const { RefCell::new(None) };
     }
 
-    unsafe extern "C" fn reopen_event(_: &AnyObject, _: Sel, _event: *mut AnyObject, _reply: *mut AnyObject) {
+    unsafe extern "C" fn reopen_event(_: *mut AnyObject, _: Sel, _event: *mut AnyObject, _reply: *mut AnyObject) {
         let sent = std::panic::catch_unwind(|| {
             REOPEN.with(|reopen| reopen.try_borrow().ok().and_then(|f| f.as_ref().map(|f| f())).unwrap_or(false))
         });

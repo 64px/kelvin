@@ -5,7 +5,7 @@
 //! action on the key window's view when that is a Rune window's, and otherwise sends it down the
 //! responder chain as an item without a target would. Nothing is added to winit's view class.
 //! Main thread only.
-use super::{default_macos, standard::{self, KeyDown, Standard, ITEMS}};
+use super::{default_macos, standard::{self, KeyDown, Standard}};
 use crate::runtime::Unhandled;
 use std::{cell::{Cell, RefCell}, sync::Arc};
 use objc2::{ClassType, DeclaredClass, declare_class, msg_send, msg_send_id, mutability, rc::Retained, runtime::{AnyClass, AnyObject}};
@@ -23,7 +23,7 @@ thread_local! {
 }
 
 declare_class!(
-    struct StandardTarget;
+    pub(super) struct StandardTarget;
     unsafe impl ClassType for StandardTarget {
         type Super = NSObject;
         type Mutability = mutability::MainThreadOnly;
@@ -49,13 +49,13 @@ declare_class!(
         fn close(&self, sender: *mut AnyObject) { act("performClose:", sender) }
         #[method(validateMenuItem:)]
         fn validate(&self, item: &NSMenuItem) -> bool {
-            if rune_view().is_some() { return true; }
-            let Some(mtm) = MainThreadMarker::new() else { return false };
+            if rune_view().is_some() { return true.into(); }
+            let Some(mtm) = MainThreadMarker::new() else { return false.into() };
             // SAFETY: main thread; asks the responder chain who would take the action.
             unsafe {
-                let Some(action) = item.action() else { return false };
+                let Some(action) = item.action() else { return false.into() };
                 let target: *mut AnyObject = msg_send![&*NSApplication::sharedApplication(mtm), targetForAction: action, to: std::ptr::null::<AnyObject>(), from: item];
-                !target.is_null()
+                (!target.is_null()).into()
             }
         }
     }
@@ -64,7 +64,7 @@ declare_class!(
 /// The target the standard items take, made once.
 pub(super) fn target(mtm: MainThreadMarker) -> Retained<StandardTarget> {
     // SAFETY: `init` on a freshly allocated main-thread object with no ivars.
-    TARGET.with(|t| t.borrow_mut().get_or_insert_with(|| unsafe { msg_send_id![mtm.alloc::<StandardTarget>().set_ivars(()), init] }).clone())
+    TARGET.with(|t| t.borrow_mut().get_or_insert_with(|| unsafe { msg_send_id![super(mtm.alloc::<StandardTarget>().set_ivars(())), init] }).clone())
 }
 
 /// The key window's view, when it is a Rune window's: the first responder of a window that is not a panel.

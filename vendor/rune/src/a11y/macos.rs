@@ -1,32 +1,77 @@
-//! NSAccessibility for a window: AccessKit subclasses winit's content view at run time to
-//! answer for its children, focus and hit tests.
+//! NSAccessibility for a window: AccessKit subclasses a view of Rune's own at run time to
+//! answer for its children, focus and hit tests. The view is a subview of winit's content view
+//! that covers it and takes no mouse events; winit's view and its class are not touched.
 
-use objc2::runtime::{AnyClass, AnyObject};
-use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use objc2::rc::Retained;
+use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
+use objc2::{msg_send, msg_send_id, sel};
+use objc2_app_kit::NSView;
+use objc2_foundation::NSPoint;
 
 use super::{Actions, Activation};
+use crate::platform::macos::content_view;
 
-pub(super) struct Adapter(accesskit_macos::SubclassingAdapter, DisplayOptions);
+const HOST_CLASS: &str = "RuneAccessibilityHost";
+
+const SIZABLE: usize = 2 | 16;
+
+unsafe extern "C" fn lets_mouse_through(_: &AnyObject, _: Sel, _: NSPoint) -> *mut AnyObject {
+    std::ptr::null_mut()
+}
+
+unsafe extern "C" fn flipped(_: &AnyObject, _: Sel) -> Bool {
+    Bool::YES
+}
+
+fn host_class() -> Option<&'static AnyClass> {
+    if let Some(class) = AnyClass::get(HOST_CLASS) { return Some(class); }
+    let mut builder = ClassBuilder::new(HOST_CLASS, AnyClass::get("NSView")?)?;
+    // SAFETY: the signatures match -[NSView hitTest:] and -[NSView isFlipped].
+    unsafe {
+        builder.add_method(sel!(hitTest:), lets_mouse_through as unsafe extern "C" fn(_, _, _) -> _);
+        builder.add_method(sel!(isFlipped), flipped as unsafe extern "C" fn(_, _) -> _);
+    }
+    Some(builder.register())
+}
+
+struct Host(Retained<NSView>);
+
+impl Host {
+    fn over(content: &NSView) -> Option<Self> {
+        // SAFETY: reading a live view on the main thread.
+        if !unsafe { content.isFlipped() } {
+            eprintln!("rune: accessibility unavailable for a window: its content view is not flipped");
+            return None;
+        }
+        let class = host_class()?;
+        // SAFETY: a new view of Rune's class, added to a live view on the main thread.
+        unsafe {
+            let host: Retained<NSView> = msg_send_id![msg_send_id![class, alloc], initWithFrame: content.bounds()];
+            let _: () = msg_send![&*host, setAutoresizingMask: SIZABLE];
+            content.addSubview(&host);
+            Some(Host(host))
+        }
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        // SAFETY: the view is Rune's own and the adapter has already put its class back.
+        unsafe { self.0.removeFromSuperview() }
+    }
+}
+
+pub(super) struct Adapter(accesskit_macos::SubclassingAdapter, DisplayOptions, Host);
 
 impl Adapter {
     pub(super) fn new(window: &winit::window::Window, activation: Activation, actions: Actions) -> Option<Self> {
-        let RawWindowHandle::AppKit(h) = window.window_handle().ok()?.as_raw() else { return None };
-        let view = h.ns_view.as_ptr();
-        // AccessKit can't subclass a view key-value observing already subclassed (it would
-        // panic): such a view keeps no tree, and says so.
-        // SAFETY: `view` is winit's live NSView; `class` takes no arguments.
-        let (reported, actual): (&AnyClass, &AnyClass) = unsafe {
-            let object = &*(view as *const AnyObject);
-            (objc2::msg_send![object, class], object.class())
-        };
-        if !std::ptr::eq(reported, actual) {
-            eprintln!("rune: accessibility unavailable for a window: its view is already observed ({})", actual.name());
-            return None;
-        }
+        let content = content_view(window)?;
+        let host = Host::over(&content)?;
         let options = DisplayOptions::watch(activation.0.clone());
-        // SAFETY: `view` is a valid NSView that outlives the adapter (the window owns it, and
-        // hosts drop the adapter before the window).
-        Some(Adapter(unsafe { accesskit_macos::SubclassingAdapter::new(view, activation, actions) }, options))
+        // SAFETY: the host is a valid NSView of Rune's own that nothing observes, and it
+        // outlives the adapter (the adapter is dropped first).
+        let adapter = unsafe { accesskit_macos::SubclassingAdapter::new(Retained::as_ptr(&host.0).cast_mut().cast(), activation, actions) };
+        Some(Adapter(adapter, options, host))
     }
 
     pub(super) fn update(&mut self, update: accesskit::TreeUpdate) {

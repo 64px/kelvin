@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use objc2::runtime::{AnyClass, AnyObject, ClassBuilder, NSObject, Sel};
 use objc2::{ClassType, class, msg_send, sel};
 
-pub(crate) type Handler = unsafe extern "C" fn(&AnyObject, Sel, *mut AnyObject, *mut AnyObject);
+pub(crate) type Handler = unsafe extern "C" fn(*mut AnyObject, Sel, *mut AnyObject, *mut AnyObject);
 
 const fn code(name: &[u8; 4]) -> u32 { u32::from_be_bytes(*name) }
 

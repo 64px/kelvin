@@ -247,9 +247,8 @@ pub(crate) fn prepare() {
     INBOX.launched(super::instance::launch_links());
 }
 
-/// A link from a later launch of the app (Windows, Linux, `single_instance`), or the Dock menu's
-/// jump list entry (macOS, `native_menu`).
-#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+/// A link from a later launch of the app (Windows, Linux, `single_instance`).
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub(crate) fn receive(url: String) { INBOX.receive(url); }
 
 /// A file from a later launch of the app (Windows, Linux, `single_instance`).
@@ -323,7 +322,7 @@ mod mac {
     }
 
     /// The open-documents Apple event (`odoc`): each file URL in its direct object is a file.
-    unsafe extern "C" fn open_documents(_: &AnyObject, _: Sel, event: *mut AnyObject, _reply: *mut AnyObject) {
+    unsafe extern "C" fn open_documents(_: *mut AnyObject, _: Sel, event: *mut AnyObject, _reply: *mut AnyObject) {
         let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             autoreleasepool(|_| {
                 // SAFETY: AppKit passes the event, or nil.

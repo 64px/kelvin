@@ -55,7 +55,7 @@ fn go_ahead() -> bool {
     true
 }
 
-unsafe extern "C" fn quit_event(_: &AnyObject, _: Sel, _event: *mut AnyObject, reply: *mut AnyObject) {
+unsafe extern "C" fn quit_event(_: *mut AnyObject, _: Sel, _event: *mut AnyObject, reply: *mut AnyObject) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     if go_ahead() {
         // SAFETY: main thread; with no delegate answer, `terminate:` goes ahead.
@@ -69,25 +69,26 @@ unsafe extern "C" fn quit_event(_: &AnyObject, _: Sel, _event: *mut AnyObject, r
 /// Gives each item of the app's menus whose action is `terminate:` and that has no target the
 /// quit target of Rune's own. Main thread; once the menu holds the item.
 pub(super) fn claim_menu_items(app: &NSApplication) {
-    let Some(root) = app.mainMenu() else { return };
+    // SAFETY: main thread; reading the app's menu.
+    let Some(root) = (unsafe { app.mainMenu() }) else { return };
     let target = TARGET.with(|t| t.borrow_mut().get_or_insert_with(|| {
         let mtm = MainThreadMarker::from(app);
         // SAFETY: `init` on a freshly allocated main-thread object with no ivars.
-        unsafe { msg_send_id![mtm.alloc::<QuitTarget>().set_ivars(()), init] }
+        unsafe { msg_send_id![super(mtm.alloc::<QuitTarget>().set_ivars(())), init] }
     }).clone());
     claim(&root, &target);
 }
 
 fn claim(menu: &NSMenu, target: &QuitTarget) {
-    for index in 0..menu.numberOfItems() {
-        let Some(item) = menu.itemAtIndex(index) else { continue };
-        // SAFETY: AppKit's own menu items, on the main thread.
-        unsafe {
+    // SAFETY: AppKit's own menus and items, on the main thread.
+    unsafe {
+        for index in 0..menu.numberOfItems() {
+            let Some(item) = menu.itemAtIndex(index) else { continue };
             if item.action() == Some(sel!(terminate:)) && item.target().is_none() {
                 item.setTarget(Some(target));
             }
+            if let Some(submenu) = item.submenu() { claim(&submenu, target); }
         }
-        if let Some(submenu) = item.submenu() { claim(&submenu, target); }
     }
 }
 

@@ -62,6 +62,8 @@ thread_local! {
     static SPOTS: RefCell<HashMap<usize, (f64, f64)>> = RefCell::new(HashMap::new());
     /// Each window's notification observers, with the views the frame observers watch.
     static WATCHES: RefCell<HashMap<usize, Watch>> = RefCell::new(HashMap::new());
+    /// Each window's pitch between the buttons, measured once while AppKit's own layout holds them.
+    static PITCHES: RefCell<HashMap<usize, f64>> = RefCell::new(HashMap::new());
     /// Set while Rune places, so the frames it sets don't place again.
     static PLACING: Cell<bool> = const { Cell::new(false) };
 }
@@ -79,6 +81,7 @@ impl Spot {
 impl Drop for Spot {
     fn drop(&mut self) {
         let _ = SPOTS.try_with(|s| s.borrow_mut().remove(&self.0));
+        let _ = PITCHES.try_with(|p| p.borrow_mut().remove(&self.0));
         let _ = WATCHES.try_with(|w| w.borrow_mut().remove(&self.0));
     }
 }
@@ -127,7 +130,19 @@ fn place_in(win: &NSWindow, (x, y): (f64, f64)) {
     // own `windowTitlebarLayoutDirection` follows the localization and has no setter, so Rune places
     // them, as it does the spot.
     let rtl = crate::labels::rtl();
-    let pitch = (mini.frame().origin.x - close.frame().origin.x).abs();
+    let key = win as *const NSWindow as usize;
+    let pitch = match PITCHES.with(|p| p.borrow().get(&key).copied()) {
+        Some(pitch) => pitch,
+        None => {
+            let measured = (mini.frame().origin.x - close.frame().origin.x).abs();
+            if measured < close.frame().size.width {
+                PLACING.with(|p| p.set(false));
+                return;
+            }
+            PITCHES.with(|p| p.borrow_mut().insert(key, measured));
+            measured
+        }
+    };
     let mut frame = container.frame();
     frame.size.height = close.frame().size.height + 2.0 * y;
     frame.origin.y = win.frame().size.height - frame.size.height;
@@ -173,8 +188,7 @@ fn watch(win: &Retained<NSWindow>, key: usize) {
     };
     let mut tokens: Vec<Retained<NSObject>> = WINDOW_NOTIFICATIONS.iter().filter_map(|name| observe(name, win)).collect();
     for view in [&close, &mini, &zoom, &container] {
-        // SAFETY: a public NSView setter, on AppKit's own view, on the main thread.
-        unsafe { view.setPostsFrameChangedNotifications(true) };
+        view.setPostsFrameChangedNotifications(true);
         tokens.extend(observe(FRAME_CHANGED, view));
     }
     WATCHES.with(|w| w.borrow_mut().insert(key, Watch { tokens, views }));

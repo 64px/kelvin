@@ -290,7 +290,7 @@ thread_local! {
 /// The content view of the window `info`'s drag is over.
 unsafe fn content_view(info: &AnyObject) -> Option<Retained<NSView>> {
     let window: Option<Retained<NSWindow>> = unsafe { msg_send_id![info, draggingDestinationWindow] };
-    unsafe { window?.contentView() }
+    window?.contentView()
 }
 
 unsafe fn pasteboard(info: &AnyObject) -> Retained<NSPasteboard> { unsafe { msg_send_id![info, draggingPasteboard] } }
