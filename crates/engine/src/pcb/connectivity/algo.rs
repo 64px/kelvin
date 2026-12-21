@@ -257,7 +257,7 @@ fn zone_fill_entry(board: &Board, zone: usize, layer: PcbLayerId, threads: Threa
     entry
 }
 
-fn zone_layer_items(board: &Board, zone: usize, layer: PcbLayerId) -> Vec<Arc<ZoneLayer>> {
+pub(crate) fn zone_layer_items(board: &Board, zone: usize, layer: PcbLayerId) -> Vec<Arc<ZoneLayer>> {
     let teardrop = is_teardrop(&board.zones[zone]);
     let (fill, layers) = zone_fill_entry(board, zone, layer, Threads::Pool);
     let build = || (0..fill.outline_count()).map(|j| Arc::new(ZoneLayer::new(&fill, layer, j, teardrop))).collect::<Vec<_>>();

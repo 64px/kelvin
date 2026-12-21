@@ -172,6 +172,18 @@ impl ZoneLayer {
         [bbox.x(), bbox.y(), bbox.right(), bbox.bottom()]
     }
 
+    pub fn fill(&self) -> &Arc<ShapePolySet> {
+        &self.fill
+    }
+
+    pub fn indexed_triangles(&self) -> Option<usize> {
+        (!self.teardrop).then_some(self.index.ids.len())
+    }
+
+    pub fn any_triangle(&self, query: [i32; 4], mut hit: impl FnMut(TriRef<'_>) -> bool) -> bool {
+        self.index.any(query, &|id| self.tri_box(id), |id| hit(self.tri(id)))
+    }
+
     pub fn may_touch_track(&self, track_bbox: Box2I) -> bool {
         let query = [track_bbox.x(), track_bbox.y(), track_bbox.right(), track_bbox.bottom()];
         self.teardrop || self.index.top_overlaps(&query, &|id| self.tri_box(id))

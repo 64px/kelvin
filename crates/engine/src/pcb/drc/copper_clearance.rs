@@ -318,7 +318,7 @@ impl Clearance<'_, '_> {
             return;
         }
         let treeing = phase::accrue("zone tree");
-        let Some(zone_tree) = self.run.caches.copper_zone_tree(board, zone_item) else { return };
+        let Some(zone_query) = self.run.caches.copper_zone(board, zone_item) else { return };
         drop(treeing);
         let mut constraint = Constraint::new(DrcConstraintType::Null);
         let mut clearance = -1;
@@ -337,7 +337,7 @@ impl Clearance<'_, '_> {
         let _query = phase::accrue("zone query");
         if !self.ignored(&constraint) && clearance > 0 {
             let item_shape = effective_parent_shape(board, item, layer);
-            if let Some((actual, pos)) = zone_tree.query_colliding_actual(&item_bbox, item_shape.as_ref(), layer, self.sub_e(clearance)) {
+            if let Some((actual, pos)) = zone_query.query_colliding_actual(board, &item_bbox, item_shape.as_ref(), layer, self.sub_e(clearance)) {
                 let detail = self.clearance_detail(&constraint, clearance, actual);
                 let path = self.item_path(pos, item, zone_item, layer, actual);
                 self.report_with_path(DrcCode::Clearance, [item, zone_item], pos, layer, &detail, Some(&constraint), path);
@@ -353,7 +353,7 @@ impl Clearance<'_, '_> {
                 let constraint = self.eval(DrcConstraintType::HoleClearance, item, zone_item, layer);
                 let clearance = constraint.value.min();
                 if !self.ignored(&constraint) && clearance > 0 {
-                    if let Some((actual, pos)) = zone_tree.query_colliding_actual(&item_bbox, ShapeRef::Segment(&hole), layer, self.sub_e(clearance)) {
+                    if let Some((actual, pos)) = zone_query.query_colliding_actual(board, &item_bbox, ShapeRef::Segment(&hole), layer, self.sub_e(clearance)) {
                         let detail = self.clearance_detail(&constraint, clearance, actual);
                         let zone_shape = board.effective_shape(zone_item, layer);
                         let path = DrcRun::two_shape_path(pos, ShapeRef::Segment(&hole), zone_shape.as_ref(), actual);
@@ -383,9 +383,9 @@ impl Clearance<'_, '_> {
         if !worst_case_bbox.intersects(&self.run.caches.zone_bbox(zone_item)) {
             return;
         }
-        let Some(zone_tree) = self.run.caches.copper_zone_tree(board, zone_item) else { return };
+        let Some(zone_query) = self.run.caches.copper_zone(board, zone_item) else { return };
         let item_shape = board.effective_shape(text, layer);
-        if inherited_net.is_none() && zone_tree.query_colliding_box(&item_bbox, item_shape.as_ref(), layer) {
+        if inherited_net.is_none() && zone_query.query_colliding_box(board, &item_bbox, item_shape.as_ref(), layer) {
             *inherited_net = Some(zone.net);
         }
         if *inherited_net == Some(zone.net) {
@@ -394,7 +394,7 @@ impl Clearance<'_, '_> {
         let constraint = self.eval(DrcConstraintType::Clearance, text, zone_item, layer);
         let clearance = constraint.value.min();
         if !self.ignored(&constraint) && clearance >= 0 {
-            if let Some((actual, pos)) = zone_tree.query_colliding_actual(&item_bbox, item_shape.as_ref(), layer, self.sub_e(clearance)) {
+            if let Some((actual, pos)) = zone_query.query_colliding_actual(board, &item_bbox, item_shape.as_ref(), layer, self.sub_e(clearance)) {
                 let (code, detail) = match *inherited_net {
                     Some(inherited) if test_shorts && actual == 0 => (DrcCode::ShortingItems, nets_detail(board, inherited, zone.net)),
                     _ => (DrcCode::Clearance, self.clearance_detail(&constraint, clearance, actual)),

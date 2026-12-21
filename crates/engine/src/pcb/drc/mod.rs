@@ -56,6 +56,7 @@ pub mod track_segment_length;
 pub mod track_width;
 pub mod via_diameter;
 pub mod zone_connections;
+pub mod zone_query;
 
 #[cfg(test)]
 mod tests;

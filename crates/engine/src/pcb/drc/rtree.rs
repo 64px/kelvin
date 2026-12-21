@@ -8,6 +8,7 @@ use rayon::prelude::*;
 use crate::geom::box2::Box2I;
 use crate::geom::rtree::RTree;
 use crate::geom::shape::{Shape, ShapeRef, ShapeType};
+use crate::geom::shape_line_chain::ShapeLineChain;
 use crate::geom::shape_line_chain_base::LineChainBase;
 use crate::geom::shape_poly_set::TriRef;
 use crate::geom::shape_poly_set::ShapePolySet;
@@ -193,11 +194,6 @@ fn pad_has_hole(board: &ExprBoard, item: ItemId) -> bool {
 }
 
 impl DrcRtree {
-    #[cfg(test)]
-    pub fn heap_bytes(&self) -> usize {
-        self.trees.iter().map(RTree::heap_bytes).sum::<usize>() + self.items.capacity() * std::mem::size_of::<ItemWithShape>()
-    }
-
     pub fn new() -> DrcRtree {
         DrcRtree { trees: (0..PCB_LAYER_ID_COUNT).map(|_| RTree::new()).collect(), items: Vec::new() }
     }
@@ -410,37 +406,12 @@ impl DrcRtree {
 
     pub fn query_colliding_box(&self, bbox: &Box2I, ref_shape: ShapeRef, layer: PcbLayerId) -> bool {
         let (min, max) = rect(bbox);
+        let outline = box_query_outline(ref_shape);
         let mut collision = false;
-        let poly = match ref_shape {
-            ShapeRef::PolySet(poly) if poly.outline_count() == 1 && poly.hole_count(0) == 0 => Some(poly),
-            _ => None,
-        };
-        match poly {
-            Some(poly) => {
-                let outline = poly.coutline(0);
-                self.search(layer, min, max, |entry| {
-                    let ShapeRef::Tri(tri) = entry.shape() else { return true };
-                    for index in 0..tri.get_segment_count() as i32 {
-                        if outline.collide_seg(&tri.get_segment(index), 0, None, None) {
-                            collision = true;
-                            return false;
-                        }
-                    }
-                    if tri.point_inside(outline.cpoint(0), 0, false) {
-                        collision = true;
-                        return false;
-                    }
-                    true
-                });
-            }
-            None => self.search(layer, min, max, |entry| {
-                if ref_shape.collide(&entry.shape(), 0, None, None) {
-                    collision = true;
-                    return false;
-                }
-                true
-            }),
-        }
+        self.search(layer, min, max, |entry| {
+            collision = box_query_hits(outline, ref_shape, entry.shape());
+            !collision
+        });
         collision
     }
 
@@ -563,6 +534,19 @@ impl DrcRtree {
         found
     }
 
+}
+
+pub fn box_query_outline<'a>(ref_shape: ShapeRef<'a>) -> Option<&'a ShapeLineChain> {
+    match ref_shape {
+        ShapeRef::PolySet(poly) if poly.outline_count() == 1 && poly.hole_count(0) == 0 => Some(poly.coutline(0)),
+        _ => None,
+    }
+}
+
+pub fn box_query_hits(outline: Option<&ShapeLineChain>, ref_shape: ShapeRef, entry: ShapeRef) -> bool {
+    let Some(outline) = outline else { return ref_shape.collide(&entry, 0, None, None) };
+    let ShapeRef::Tri(tri) = entry else { return false };
+    (0..tri.get_segment_count() as i32).any(|index| outline.collide_seg(&tri.get_segment(index), 0, None, None)) || tri.point_inside(outline.cpoint(0), 0, false)
 }
 
 pub fn boxes_overlap(a: &Box2I, b: &Box2I) -> bool {

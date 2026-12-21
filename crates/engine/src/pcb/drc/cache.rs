@@ -35,6 +35,7 @@ use super::item_props::{clearance_overrides, is_on_copper_layer, zone_of};
 use super::provider::for_each_geometry_item;
 use super::copper_clearance::ZoneSegments;
 use super::rtree::DrcRtree;
+use super::zone_query::CopperZone;
 
 const _: fn() = || {
     fn send_sync<T: Send + Sync>() {}
@@ -56,13 +57,11 @@ pub struct DrcCaches {
     item_clearance: OnceLock<i32>,
     zone_bboxes: HashMap<ItemId, Box2I>,
     copper_items: OnceLock<Arc<DrcRtree>>,
-    copper_zone_trees: OnceMap<ItemId, Option<Arc<DrcRtree>>>,
+    copper_zone_queries: OnceMap<ItemId, Option<Arc<CopperZone>>>,
     copper_slivers: OnceLock<Vec<Vec<V2>>>,
     sliver_layers: Lset,
     run_caches: Option<Arc<RunCaches>>,
 }
-
-type ZoneFills = Vec<(PcbLayerId, Arc<ShapePolySet>)>;
 
 pub type Spots = Vec<(V2, V2)>;
 
@@ -133,25 +132,12 @@ struct TextShape {
 #[derive(Default)]
 pub struct RunCaches {
     generation: AtomicU64,
-    zone_trees: Mutex<HashMap<(ItemId, Kiid), (ZoneFills, Arc<DrcRtree>)>>,
     narrow_spots: Mutex<HashMap<(i32, PcbLayerId), Arc<NarrowSpots>>>,
     text_shapes: RwLock<HashMap<Kiid, Arc<TextShape>>>,
     zone_segments: Mutex<HashMap<(ItemId, Kiid, PcbLayerId), (Arc<ShapePolySet>, Arc<ZoneSegments>)>>,
 }
 
 impl RunCaches {
-    fn zone_tree(&self, zone: (ItemId, Kiid), fills: ZoneFills, build: impl FnOnce() -> DrcRtree) -> Arc<DrcRtree> {
-        if let Some((built_from, tree)) = self.zone_trees.lock().unwrap_or_else(PoisonError::into_inner).get(&zone)
-            && built_from.len() == fills.len()
-            && built_from.iter().zip(&fills).all(|((a, a_fill), (b, b_fill))| a == b && Arc::ptr_eq(a_fill, b_fill))
-        {
-            return tree.clone();
-        }
-        let tree = Arc::new(build());
-        self.zone_trees.lock().unwrap_or_else(PoisonError::into_inner).insert(zone, (fills, tree.clone()));
-        tree
-    }
-
     fn zone_segments(&self, key: (ItemId, Kiid, PcbLayerId), fill: Arc<ShapePolySet>, build: impl FnOnce(&ShapePolySet) -> ZoneSegments) -> Arc<ZoneSegments> {
         if let Some((built_from, segments)) = self.zone_segments.lock().unwrap_or_else(PoisonError::into_inner).get(&key)
             && Arc::ptr_eq(built_from, &fill)
@@ -178,7 +164,7 @@ impl RunCaches {
 
     #[cfg(test)]
     pub fn entries(&self) -> usize {
-        self.zone_trees.lock().unwrap_or_else(PoisonError::into_inner).len() + self.narrow_spots.lock().unwrap_or_else(PoisonError::into_inner).len() + self.text_shapes.read().unwrap_or_else(PoisonError::into_inner).len() + self.zone_segments.lock().unwrap_or_else(PoisonError::into_inner).len()
+        self.narrow_spots.lock().unwrap_or_else(PoisonError::into_inner).len() + self.text_shapes.read().unwrap_or_else(PoisonError::into_inner).len() + self.zone_segments.lock().unwrap_or_else(PoisonError::into_inner).len()
     }
 
     #[cfg(test)]
@@ -192,7 +178,6 @@ impl RunCaches {
                     _ => 0,
                 }
         }
-        let trees: usize = self.zone_trees.lock().unwrap_or_else(PoisonError::into_inner).values().map(|(fills, tree)| fills.capacity() * std::mem::size_of::<(PcbLayerId, Arc<ShapePolySet>)>() + tree.heap_bytes()).sum();
         let segments: usize = self.zone_segments.lock().unwrap_or_else(PoisonError::into_inner).values().map(|(_, segments)| segments.heap_bytes()).sum();
         let spots: usize = self
             .narrow_spots
@@ -202,11 +187,10 @@ impl RunCaches {
             .map(|entry| std::mem::size_of::<NarrowSpots>() + entry.spots.capacity() * std::mem::size_of::<Spots>() + entry.spots.iter().map(|spots| spots.capacity() * std::mem::size_of::<(V2, V2)>()).sum::<usize>())
             .sum();
         let texts: usize = self.text_shapes.read().unwrap_or_else(PoisonError::into_inner).values().map(|entry| std::mem::size_of::<TextShape>() + entry.shown.capacity() + shape_bytes(&entry.shape)).sum();
-        trees + segments + spots + texts
+        segments + spots + texts
     }
 
     pub fn clear(&self) {
-        self.zone_trees.lock().unwrap_or_else(PoisonError::into_inner).clear();
         self.narrow_spots.lock().unwrap_or_else(PoisonError::into_inner).clear();
         self.text_shapes.write().unwrap_or_else(PoisonError::into_inner).clear();
         self.zone_segments.lock().unwrap_or_else(PoisonError::into_inner).clear();
@@ -215,7 +199,6 @@ impl RunCaches {
     pub fn between_checks(&self, board: &Board, keep_narrow_spots: bool) {
         self.evict(board, false, keep_narrow_spots);
         self.text_shapes.write().unwrap_or_else(PoisonError::into_inner).clear();
-        self.zone_trees.lock().unwrap_or_else(PoisonError::into_inner).clear();
         self.zone_segments.lock().unwrap_or_else(PoisonError::into_inner).clear();
     }
 
@@ -229,7 +212,6 @@ impl RunCaches {
             ItemId::FpZone { footprint, zone } => board.footprints.get(footprint as usize).and_then(|footprint| footprint.zones.get(zone as usize)),
             _ => None,
         };
-        self.zone_trees.lock().unwrap_or_else(PoisonError::into_inner).retain(|&(zone, uuid), _| live(zone).is_some_and(|data| data.uuid == uuid));
         self.zone_segments.lock().unwrap_or_else(PoisonError::into_inner).retain(|&(zone, uuid, _), _| live(zone).is_some_and(|data| data.uuid == uuid));
     }
 
@@ -396,7 +378,7 @@ impl DrcCaches {
             item_clearance: OnceLock::new(),
             zone_bboxes,
             copper_items: OnceLock::new(),
-            copper_zone_trees: OnceMap::default(),
+            copper_zone_queries: OnceMap::default(),
             copper_slivers: OnceLock::new(),
             sliver_layers: engine.examined_layers(copper),
             run_caches: engine.run_caches(),
@@ -491,30 +473,13 @@ impl DrcCaches {
         }
     }
 
-    pub fn copper_zone_tree(&self, board: &ExprBoard, zone: ItemId) -> Option<Arc<DrcRtree>> {
-        self.copper_zone_trees.get_or_init(zone, || {
-            let pcb = board.board;
-            let data = zone_of(pcb, zone)?;
-            if data.is_rule_area || !is_on_copper_layer(pcb, zone) {
+    pub fn copper_zone(&self, board: &ExprBoard, zone: ItemId) -> Option<Arc<CopperZone>> {
+        self.copper_zone_queries.get_or_init(zone, || {
+            let data = zone_of(board.board, zone)?;
+            if data.is_rule_area || !is_on_copper_layer(board.board, zone) {
                 return None;
             }
-            let build = || {
-                let mut tree = DrcRtree::new();
-                for layer in data.layers.seq() {
-                    if layer.is_copper() {
-                        tree.insert(board, zone, layer, 0, false);
-                    }
-                }
-                tree
-            };
-            Some(match &self.run_caches {
-                Some(shared) => {
-                    let filled = data.layers.seq().into_iter().filter(|layer| layer.is_copper() && data.fills.contains_key(layer));
-                    let fills = filled.map(|layer| (layer, board.zone_fill(zone, layer))).collect();
-                    shared.zone_tree((zone, data.uuid), fills, build)
-                }
-                None => Arc::new(build()),
-            })
+            CopperZone::new(board, zone).map(Arc::new)
         })
     }
 }

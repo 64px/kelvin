@@ -170,8 +170,8 @@ fn min_checker(run: &mut DrcRun, spots: &[(V2, V2)], layer: PcbLayerId, min_widt
             if !zone_of(run.board.board, zone).is_some_and(|z| z.hit_test_filled_area(layer, location, min_width)) {
                 continue;
             }
-            let Some(tree) = run.caches.copper_zone_tree(run.board, zone) else { continue };
-            if !tree.objects_at(location, layer, min_width).is_empty() {
+            let Some(query) = run.caches.copper_zone(run.board, zone) else { continue };
+            if query.has_object_at(run.board, location, layer, min_width) {
                 contributing.push(zone);
             }
         }
