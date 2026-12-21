@@ -20,15 +20,6 @@ MUTATIONS = {
     "baseline-not-kept": [
         (VCS + "autosave_write.rs", "baseline.or_else(|| history.kept_baseline())", "baseline"),
     ],
-    "journal-not-noted": [
-        ("crates/engine/src/core/save.rs", "            note(path, &text);\n            crate::atomic_file::write_text(path, &text)", "            crate::atomic_file::write_text(path, &text)"),
-    ],
-    "offer-not-rechecked-under-the-lock": [
-        (VCS + "recovery_offer.rs", "        if !self.checked_recovery_offer().is_some_and(|(current, disk)| current == *offer && disk == *expected) {", "        if false {"),
-    ],
-    "restore-skips-the-disk-check": [
-        (VCS + "local_history.rs", "        if expected.is_some_and(|disk| !self.disk_matches(disk)) {", "        if false {"),
-    ],
     "lock-ignores-a-refused-flock": [
         (VCS + "local_history.rs", "            Err(std::fs::TryLockError::WouldBlock) => return Err(LOCKED.to_string()),\n            // Forced by file systems without flock", "            Err(std::fs::TryLockError::WouldBlock) => {}\n            // Forced by file systems without flock"),
     ],

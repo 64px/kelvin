@@ -539,7 +539,9 @@ impl State {
             }
             let committed = commit_save(&dir, config.clone(), history_files, not_written, baseline, &tags);
             #[cfg(test)]
-            if STOP_BEFORE_THE_UNSAVED_DRAFT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&dir) {
+            let stopped = STOP_BEFORE_THE_UNSAVED_DRAFT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&dir);
+            #[cfg(test)]
+            if stopped {
                 return committed;
             }
             if let Some(unsaved) = unsaved {

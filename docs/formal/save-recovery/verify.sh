@@ -21,11 +21,11 @@ case "$1" in
     MATRIX="$here/matrix-deep.txt" OUT="$out/tlc-deep" HEAP=6g WORKERS=3 "$here/run-all.sh" || status=1
     ;;
   tests)
-    $build_run "cargo te vcs::; echo ENGINE=\$?; cargo test -p kelvin-app autosave::; echo APP=\$?; cargo test -p kelvin-app autosave::tests::a_kill_between -- --ignored; echo BUGB=\$?" > "$out/tests.log" 2>&1
+    $build_run "cargo te vcs::; echo ENGINE=\$?; cargo test -p kelvin-app autosave::; echo APP=\$?; cargo test -p kelvin-app library_save_kill -- --ignored; echo BUGB=\$?" > "$out/tests.log" 2>&1
     grep -E "^(ENGINE|APP|BUGB)=|^test result" "$out/tests.log"
     grep -q "^ENGINE=0" "$out/tests.log" || status=1
     grep -q "^APP=0" "$out/tests.log" || status=1
-    if grep -q "^BUGB=0" "$out/tests.log"; then echo "bug B passes: remove its #[ignore], delete 'known bug B' from the skill"; status=1; else echo "ok    bug B still fails (known bug)"; fi
+    if grep -q "test result: FAILED. 0 passed; 1 failed" "$out/tests.log"; then echo "ok    bug B still fails (known bug)"; else echo "bug B no longer fails (or did not run): remove its #[ignore], delete 'Known bugs' B from the skill"; status=1; fi
     ;;
   unix)
     "$HOME/kelvin-build/lane-cargo" "${MAC_LANE:-022-fv-save}" test -p kelvin-engine --lib vcs::tests_history::a_history_lock > "$out/unix.log" 2>&1
