@@ -25,14 +25,14 @@ fn writes_or_saves(tool: &str, args: &Value) -> bool {
 }
 
 fn reads_the_digest(tool: &str, args: &Value) -> bool {
-    observe::steps(tool, args).iter().any(|(tool, args)| *tool == "summary" && args["of"].is_null())
+    observe::steps(tool, args).iter().any(|(tool, args)| *tool == "summary" && args["of"].is_null() && args["format"] != "json")
 }
 
 impl State {
     fn active_design(&self) -> Option<Design> {
         let engine = self.engine.as_ref()?;
         let design = engine.design();
-        let path = engine.project.as_ref().map_or_else(|| design.dir.clone(), |project| project.path.clone());
+        let path = engine.project.as_ref().map(|project| project.path.clone()).or_else(|| design.board.as_ref().map(|(path, _)| path.clone())).unwrap_or_else(|| design.dir.clone());
         let name = engine.project.as_ref().map_or_else(|| design.dir.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned()), |project| project.name.clone());
         Some(Design { name, path })
     }

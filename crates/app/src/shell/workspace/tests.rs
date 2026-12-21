@@ -501,7 +501,7 @@ fn agent_ask(s: &mut State, send: &std::sync::mpsc::Sender<super::super::attach:
 }
 
 #[test]
-fn an_attached_agent_stays_with_its_project_when_the_window_shows_another_tab() {
+fn an_attached_agent_follows_the_tab_in_front_and_its_proposal_waits_in_the_tab_it_was_made_in() {
     let (mut s, _, _) = two_projects("agent");
     assert!(activate(&mut s, 0));
     let (send, events) = std::sync::mpsc::channel();
@@ -512,10 +512,19 @@ fn an_attached_agent_stays_with_its_project_when_the_window_shows_another_tab() 
     assert!(activate(&mut s, 1));
     assert!(s.agents.events.is_some(), "the window keeps the agent listener");
     let after_switch = agent_ask(&mut s, &send, "summary", json!({})).recv().unwrap().unwrap();
-    assert_eq!(after_switch, on_pic, "the session still reads its own project");
-    let ecc83_depth = s.engine.as_ref().unwrap().undo_depth();
+    assert_ne!(after_switch, on_pic, "the session reads the project that is shown");
+    assert!(activate(&mut s, 0));
+    let back = agent_ask(&mut s, &send, "summary", json!({})).recv().unwrap().unwrap();
+    assert_eq!(back, on_pic, "and follows the window back");
+    let ecc83_depth = {
+        assert!(activate(&mut s, 1));
+        let depth = s.engine.as_ref().unwrap().undo_depth();
+        assert!(activate(&mut s, 0));
+        depth
+    };
     let edit = json!({ "calls": [{ "command": "symbol.set_fields", "args": { "edits": [{ "reference": "R1", "field": "Value", "value": "agent-4k7" }] } }] });
     let answer = agent_ask(&mut s, &send, "apply_batch", edit);
+    assert!(activate(&mut s, 1));
     assert_eq!(tabs(&s)[0].agent.as_deref(), Some("Probe"), "the pic_programmer tab shows the proposal that waits in it");
     assert_eq!(s.engine.as_ref().unwrap().undo_depth(), ecc83_depth, "the shown project is untouched");
     assert!(activate(&mut s, 0));

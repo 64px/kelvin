@@ -104,7 +104,7 @@ The app also answers every engine command and every design query by its own name
 
 ### Which design a session serves
 
-A session serves the design in the tab the person has in front of them. Open another project in a new tab and the session's next call reads it; close that tab and the session goes back to the one before. A session whose proposal still waits for review, whose call still runs, or that belongs to an agent started from the agent bar stays with its tab until that ends. Each session keeps the design it last read as its bound design. After the open design changed, the first write (`execute`, `plugin` run, `edit`, `apply_batch`, a command by its own name, `save`, `vcs`, `project`, `render` with `save`) is refused and nothing changes: `{"error": "design_changed", "applied": false, "bound": {"project", "path"}, "active": {"project", "path"}, "next": ...}`. A whole `summary`, or `open` without `focus`, reads the design that is open now and binds the session to it; reads of any other kind already answer from the open design.
+A session serves the design in the tab the person has in front of them. Open another project in a new tab and the session's next call reads it; close that tab and the session goes back to the one before. A session whose proposal still waits for review, whose call still runs, or that belongs to an agent started from the agent bar stays with its tab until that ends. Each session keeps the design it last read as its bound design. After the open design changed, the first write (`execute`, `plugin` run, `edit`, `apply_batch`, a command by its own name, `save`, `vcs`, `project`, `render` with `save`) is refused and nothing changes: `{"error": "design_changed", "applied": false, "bound": {"project", "path"}, "active": {"project", "path"}, "next": ...}`. A whole `summary` that is not `format: "json"` (`open` reads one) reads the design that is open now and binds the session to it; reads of any other kind already answer from the open design. The `format: "json"` summary that `do` reads after a script never rebinds, so a `do` cannot save a design that its script did not edit.
 
 The whole `summary` (`open` and `kelvin.summary()` in a script) carries `app: {pid, port, project}`: the process that answered, the port it listens on and the path of the open project file. A call that answers without this field was not answered by the app. A standalone `kelvin mcp PROJECT` session never has it.
 
@@ -114,12 +114,13 @@ A level refusal in an attached session reads `this session runs at level L: the 
 
 A write that rests on an old read is refused, and nothing changes. Attached sessions in Trusted mode apply at once, so the app keeps, per session, the revision of the agent's last read (`open`, `render`, any query) or last passed write, and refuses the next write when a change that the agent did not make came after it. Review and Auto-apply are not guarded by default: Review shows a proposal to the person, and Auto-apply puts the person in front of each run. `if_revision` guards them too.
 
-Guarded calls are `execute`, `plugin` run, `edit`, `apply_batch` and every command by its own name; `undo` and `save` are not. Two refusals, both `{"applied": false}`:
+Guarded calls are `execute`, `plugin` run, `edit`, `apply_batch` and every command by its own name; `undo` and `save` are not. Three refusals, all `{"applied": false}`:
 
 | `error` | When | Fields |
 | --- | --- | --- |
 | `stale_revision` | The design changed since the agent's read, or since the revision in `if_revision` | `you_saw`, `now`, `changed` (the last 4 changes: `by`, `what`, `items`, `more_items`), `earlier_changes`, `changed_unknown` (more than 64 edits since, so the list is partial), `next` |
 | `user_is_dragging` | The person holds an item in a drag or a tool gesture | `next` |
+| `design_changed` | Another design is open than the one the session last read (`save`, `vcs`, `project` and `render` with `save` are guarded too) | `bound`, `active` (each `project`, `path`), `next` |
 
 `do` takes `if_revision`, the revision a call rests on (`kelvin.summary().revision` in a script, `now` in a refusal). The app refuses the call when its revision is another number, in every mode. In a local `kelvin mcp` session the `do` tool makes the same check. The agent's own edits never count as a change, so its writes in a row pass. `open {}` reads the design as it is now, and the same call then passes.
 

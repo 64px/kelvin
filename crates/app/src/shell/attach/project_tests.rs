@@ -106,7 +106,10 @@ fn a_write_after_another_design_was_opened_names_both_designs_changes_nothing_an
         assert_eq!(refused["applied"], false);
     }
     assert!(s.agents.pending.is_none() && s.engine.as_ref().unwrap().revision() == revision);
-    assert_eq!(named(digest(&mut s, &events)), "Board V2.1 / Board V2.1.kicad_pcb");
+    digest(&mut s, &events).unwrap();
+    assert!(served(&mut s, &events, "execute", json!({ "code": "return 1" })).unwrap_err().contains("design_changed"), "the json summary that a do reads after its script is not a read of the design");
+    let read = served(&mut s, &events, "summary", json!({})).unwrap();
+    assert!(read["text"].as_str().unwrap().contains("Board V2.1"), "{read}");
     served(&mut s, &events, "execute", json!({ "code": "return 1" })).unwrap();
 }
 
@@ -121,7 +124,7 @@ fn closing_a_tab_keeps_the_level_the_server_asked_for() {
     digest(&mut s, &events).unwrap();
     workspace::close_active(&mut s);
     assert!(served(&mut s, &events, "edit", json!({ "calls": [] })).unwrap_err().contains("design_changed"));
-    digest(&mut s, &events).unwrap();
+    served(&mut s, &events, "summary", json!({})).unwrap();
     let moved = json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] });
     let refused = served(&mut s, &events, "edit", moved).unwrap_err();
     assert!(refused.contains("needs level design"), "{refused}");
