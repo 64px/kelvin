@@ -7,7 +7,8 @@ Branch `022-rune-macos`, from `main` at b9b7ec3300. Evidence: `~/kelvin-build/02
 Rune never changes the class of an object it did not create, and never adds, replaces or exchanges a method on a class it did not
 create (AppKit, QuartzCore, winit's classes, any private class). It may define and register classes of its own (`ClassBuilder`,
 `declare_class!`, a new name), make instances of them, and use public API. A class or selector newer than macOS 11.0 is used only
-after a runtime check with a fallback. `cargo xtask rune-class-check` keeps the rule (see "The check").
+after a runtime check with a fallback. `cargo xtask rune-class-check` keeps the rule (see "The check"); it reads only
+`vendor/rune` and `crates`, so it cannot see what a dependency does. One exception is kept: AccessKit's adapter (row 20).
 
 ## Inventory
 
@@ -37,7 +38,7 @@ none (`crates/app/src/shell/bell.rs` calls `NSBeep`, `crates/app/src/navlib/load
 | 17 | `platform/macos/cursor.rs` `image_cursor` | Reads `cursor.pdf` from HIServices' cursor resource folder by path (`move`, `cell`, now also `zoomin`, `zoomout`) | WebKit's cursors as winit loads them | Undocumented file path; no class or method change; a missing file gives `None` and the public cursor | Kept (fails safe) |
 | 18 | `tooling/interaction/stack.rs` | `dladdr` over loaded images to name a stack frame | Debug stack dumps | Read-only | Kept (not a class change) |
 | 19 | `crates/app/src/navlib/loader.rs` | `dlsym` into the 3Dconnexion library when present | Space mouse | Not a class change | Kept |
-| 20 | `a11y/macos.rs` | `accesskit_macos::SubclassingAdapter::new` on winit's content view: AccessKit makes the subclass `AccessKitSubclassOfWinitView` and `object_setClass`es the view (found by the probe, which listed the class of the content view: `RuneDragRegions_RuneDrops_AccessKitSubclassOfWinitView`; a source grep of `vendor/rune` and `crates` cannot see it, the call is in the dependency) | The window's children, focus and hit tests for VoiceOver | isa swap of winit's view (and the panic its own comment names when something observes the view first) | Replaced: AccessKit subclasses a view of Rune's own class (`RuneAccessibilityHost`: `hitTest:` answers nil, `isFlipped` YES like winit's view) that is a subview covering winit's content view. The adapter drops first and puts the class back, then the view leaves its superview |
+| 20 | `a11y/macos.rs` | `accesskit_macos::SubclassingAdapter::new` on winit's content view: AccessKit makes the subclass `AccessKitSubclassOfWinitView` and `object_setClass`es the view (the call is in the dependency, so no source grep of `vendor/rune` and `crates` sees it) | The window's children, focus and hit tests for VoiceOver | isa swap of winit's view | **Kept, the one exception** (same code as `main`). It swaps winit's own view class, not a private AppKit class; it is AccessKit's supported adapter for winit; the alternative (AccessKit on a subview of Rune's own) was built and broke VoiceOver focus, and no public setter restores it (see "Focus") |
 
 Dependencies of Rune (winit, raw-window-metal, wgpu-hal) change or subclass AppKit classes in their own source; they are outside
 `vendor/rune` and `crates` and outside this rule's check. winit is the pinned Rune revision; a change there is a source patch, not
@@ -53,7 +54,21 @@ merge-gate checks.
 
 ## Done
 
-Inventory: 20 rows, above. Rows 1 to 13 and 20 replaced or removed, 14 to 19 kept (checked, or Rune's own classes, or no class change). Row 20 is the one a source grep cannot find: AccessKit's `SubclassingAdapter` swapped the class of winit's content view. The first Mac-mini probe printed the view's class (`RuneDragRegions_RuneDrops_AccessKitSubclassOfWinitView`), which is how it showed up; after the fix the same probe prints `WinitView`.
+Inventory: 20 rows, above. Rows 1 to 13 replaced or removed, 14 to 19 kept (checked, or Rune's own classes, or no class change), row 20 kept as the one exception. A probe found row 20: it printed the content view's class (`RuneDragRegions_RuneDrops_AccessKitSubclassOfWinitView`), which no source grep can show.
+
+### Focus (row 20)
+
+Run on a Rune-only harness, not on Kelvin: a window with one autofocused `text_input`, built against `main`'s `vendor/rune` and the branch's (`focus/main.rs`), queried from inside the process (`focus/focus2.m`). Kelvin itself was not asked: a full `kelvin-app` build did not fit above the mini's 3 GB floor. The app was active and its window key in every run.
+
+| Build | First responder | `window` and `NSApp` `accessibilityFocusedUIElement` | Log |
+| --- | --- | --- | --- |
+| `main` | subclass of winit's view | `AXTextField` "hello" | `focus/main.log` |
+| AccessKit on a Rune subview (2764578240 before the rebase) | `WinitView` | the window (`AXWindow`); only the host view answered `AXTextField` | `focus/branch-host-view.log` |
+| Row 20 reverted (this head) | `AccessKitSubclassOfWinitView` | `AXTextField` "hello" | `focus/branch-final.log` |
+
+So the subview lost the focused control for VoiceOver. Public routes tried from the running process: `setAccessibilityFocusedUIElement:` exists on neither window, view nor app; `setAccessibilityApplicationFocusedUIElement:` and `accessibilitySetOverrideValue:forAttribute:` exist on all three and changed neither answer (`focus/branch-setters.log`). Making the host first responder was ruled out: winit's view keeps key and IME input.
+
+The `AX window focused` difference recorded earlier (nil in `main`, `WinitWindow` in the fix) was this.
 
 ### The check
 
@@ -65,7 +80,7 @@ Main's build against this branch's build, same probe. Logs and shots in `~/kelvi
 
 | State | Result |
 | --- | --- |
-| View tree after launch | `NSThemeFrame > WinitView (plain class) > RuneAccessibilityHost (AccessKit subclass of Rune's own class) + RuneTitlebarGuard`. No foreign class changed. Main showed the swapped `RuneDragRegions_RuneDrops_AccessKitSubclassOfWinitView`. |
+| View tree after launch (2764578240, host view) | `WinitView (plain class) > RuneAccessibilityHost + RuneTitlebarGuard`. At the final head the content view is `AccessKitSubclassOfWinitView` (row 20) and no Rune subclass is on it. Main showed `RuneDragRegions_RuneDrops_AccessKitSubclassOfWinitView`. |
 | Traffic lights at launch, settled, after two Tabs, resize bigger, resize smaller | Close, minimise, zoom at the same centres as main: (27, 26), (50, 26), (73, 26). My first build put minimise and zoom 12 points apart: `place_in` measured the pitch while AppKit's layout had moved the buttons. Fixed by measuring the pitch once per window (`PITCHES`), and the second build matches main. |
 | Traffic lights, zoom, unzoom, full screen in and out, dark, light, system, minimise, restore, after drop | Fix build only (main's last probe run was cut after resize-smaller): back at (27, 50, 73 / 26) after every state except full screen, where AppKit's own spot (16, 39, 62 / 1032) stays, as in the placement code (`place_in` returns in full screen). |
 | Picture, resize smaller (1000x700) | Main and fix build pixel-identical: 0 pixels differ by more than 8 (`shots (1)/main-resize-smaller.png`, `fix-resize-smaller.png`; judged by eye too). Resize bigger: the two runs had different window sizes (1600x800 against 1160x600), so no pixel comparison. |
@@ -76,10 +91,13 @@ Main's build against this branch's build, same probe. Logs and shots in `~/kelvi
 | Present time (`--trace`, transparent shadow) | Frames present in the screenshots I opened (launch, resize, dark, open); the wgpu Metal backend reports no present times by design (row 4). Not measured: the `--trace` numbers. |
 | Accessibility | The window has 4 children (the AccessKit group plus the three buttons) in both builds; the tree has 5 nodes at launch and 29 once settled in both; hit tests return AccessKit nodes in both. |
 
-Two Tabs show no focus ring in my build (`tabshots/03-tab2.png`) and no AX-focused node in either build's log; recorded as the same in both builds. One difference is seen and not chased: `window.accessibilityFocusedUIElement` answers nil in main's build and the window (`WinitWindow`) in mine, in every state. The host view is not the first responder, so AppKit's own focus query stops at winit's view. Untested: whether VoiceOver's keyboard-focus following changes when a Rune control has focus, because neither build puts focus on any node under the probe's synthetic keys.
+Two Tabs show no focus ring in my build (`tabshots/03-tab2.png`) and no AX-focused node in either build's log; recorded as the same in both builds.
+
+These Kelvin runs were made on 2764578240, with the host view. The head differs from it in `a11y/macos.rs` (now `main`'s file) and in words of the check message and docs; Kelvin was not rebuilt after that.
 
 ### What stays untested
 
+- VoiceOver itself: the focus result is from AppKit's query in the harness, not from a VoiceOver session on Kelvin.
 - Rune's unit tests of the touched modules on the mini (`cargo test -p rune --lib -- window::mac platform:: native_menu:: quit:: open_url:: frame::present_time gpu::metal a11y::`): not run. The build was stopped three times by the lane's own disk guard (a fourth run died with the session) (free space 2.6 to 2.9 GB against the 3 GB floor; the mini's disk is shared with `target-022-attach-sim` and other lanes, which are not mine to delete); I did not lower the floor. The test cfg of `vendor/rune` also does not compile on this tree, in files that this branch does not touch: `gpu/metal/shader_tests.rs` reads `rune-fx`/`rune-light` shaders that are not vendored, and `overlay/lost_release_tests.rs:319` lacks `hold` and `hold_input` in `AppSpec`. I worked around both on the mini only (not in the worktree) to get past compile; the disk then stopped the build before any test ran, so no Rune test has run on the mini.
 - Real macOS 26.1 (the reporter's version): no such machine. Only macOS 27.0.1 ran.
 - Full screen, dark, minimise and the drop on main's build: its last probe run was cut after resize-smaller (an earlier full run's log was overwritten), so those states have no side-by-side with main.
@@ -88,4 +106,4 @@ Two Tabs show no focus ring in my build (`tabshots/03-tab2.png`) and no AX-focus
 
 ### Commits
 
-`0799980cf2` (the first pass, written without a build) and the follow-up of this run (traffic-light pitch, AccessKit host view, class check, docs). Windows: `PC_SEAT=seat-router pc-sh 022-rune-macos 'cargo check --workspace --all-targets'` finished with exit 0 (`pc-cargo-check.log`; the four xtask warnings are in `route_bench.rs` and `document_script.rs`, not in this branch's files).
+`0799980cf2` (the first pass, written without a build) and the follow-up of this run (traffic-light pitch, class check, docs), then the row 20 revert. Windows (run again on the final head after the rebase onto e2c382eb5b, `pc-final.log`, exit 0): `PC_SEAT=seat-router pc-sh 022-rune-macos 'cargo check --workspace --all-targets'` finished with exit 0 (`pc-cargo-check.log`; the four xtask warnings are in `route_bench.rs` and `document_script.rs`, not in this branch's files).

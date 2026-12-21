@@ -26,7 +26,7 @@ pub fn run(args: &[&str]) -> ExitCode {
     for problem in &problems {
         println!("{problem}");
     }
-    println!("rune-class-check: {} problems; Rune makes its own classes and never changes the class of an object it did not create, nor adds or replaces a method on a class it did not create", problems.len());
+    println!("rune-class-check: {} problems; Rune makes its own classes and never changes the class of an object it did not create, nor adds or replaces a method on a class it did not create (dependencies are not read; AccessKit's adapter is the one known exception)", problems.len());
     if problems.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
