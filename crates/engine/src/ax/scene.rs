@@ -358,7 +358,7 @@ impl Scene {
             let boxes = changes.iter().flat_map(|change| change.boxes.iter().copied()).collect();
             let margin = base.margin.max(board_reach(propagated)).saturating_add(EXACT_REACH).saturating_add(design.solder_mask_to_copper_clearance.max(0));
             examined = Arc::new(changed.iter().copied().chain(renetted.iter().map(|(id, _)| *id)).collect());
-            narrowed = narrow::narrowed(Edit { boxes, items: &changed, renetted: &renetted, touch, nets: nets.clone(), margin, base: &base.global, board_uuid }, propagated, names);
+            narrowed = narrow::narrowed(Edit { boxes, items: &changed, renetted: &renetted, touch, nets: nets.clone(), margin, base: &base.global, board_uuid, net_reach: design.min_conn.saturating_mul(2), sought: items }, propagated, names);
             *stash.borrow_mut() = Some(own);
             Narrowing { items: Some(examined.clone()), courtyards: kept_courtyards.clone(), layers: kept_layers, ..narrowed.narrowing() }
         };
@@ -391,9 +391,6 @@ impl Scene {
         let (fresh_maintained, mut global): (Vec<Found>, Vec<Found>) = global.into_iter().partition(|found| is_maintained(found.provider));
         let _splice = phase("updated: splice and sub board");
         let net_of_found = |uuid: &Kiid| items.net_of(uuid, &propagated);
-        if narrowed.needs_nets() {
-            items.prime(&base.global.iter().filter_map(|found| found.uuids.first().copied()).collect::<Vec<_>>());
-        }
         global.extend(base.global.iter().filter(|found| narrowed.carries(found, net_of_found)).cloned());
         let silk_skipped = narrowed.skips(DrcCode::SilkClearance);
         let (silk, silk_pending) = if silk_skipped { (base.silk.clone(), Arc::unwrap_or_clone(stale)) } else { (silk, HashSet::new()) };
