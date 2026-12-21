@@ -110,7 +110,8 @@ impl Checked {
         let triangulated = |held: &ZoneTriangulations| {
             let live: std::collections::HashMap<(usize, i32), Arc<crate::geom::shape_poly_set::ShapePolySet>> = self.live.zone_triangulations.entries().into_iter().collect();
             let layers: std::collections::HashMap<(usize, i32), usize> = held.zone_layer_bytes().into_iter().collect();
-            held.entries().into_iter().filter(|(key, poly)| live.get(key).is_none_or(|shared| !Arc::ptr_eq(shared, poly))).map(|(key, poly)| poly.heap_bytes() + layers.get(&key).copied().unwrap_or(0)).sum::<usize>()
+            let mut counted = std::collections::HashSet::new();
+            held.entries().into_iter().filter(|(key, poly)| live.get(key).is_none_or(|shared| !Arc::ptr_eq(shared, poly))).map(|(key, poly)| (if counted.insert(Arc::as_ptr(&poly)) { poly.heap_bytes() } else { 0 }) + layers.get(&key).copied().unwrap_or(0)).sum::<usize>()
         };
         fills + violations + self.renetted.len() * std::mem::size_of::<Renet>() + self.caches.held_bytes() + triangulated(&self.checked.zone_triangulations) + triangulated(&self.live_triangulations)
     }
