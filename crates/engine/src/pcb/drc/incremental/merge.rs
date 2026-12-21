@@ -363,3 +363,7 @@ pub(super) fn within_limits(merged: &[Noted], fresh_capped: &[DrcCode], design: 
         count < limit(code) && !fresh_capped.contains(&code)
     })
 }
+
+#[cfg(test)]
+#[path = "merge_tests.rs"]
+mod tests;
