@@ -198,7 +198,7 @@ fn fifty_thousand_random_damages_of_a_payload_are_refused_or_decode_to_valid_ind
                 Ok(fills) => {
                     for polygons in fills.into_iter().flatten() {
                         for polygon in polygons {
-                            assert!(polygon.triangles().iter().all(|tri| [tri.a, tri.b, tri.c].iter().all(|&index| index >= 0 && (index as usize) < polygon.vertices().len())));
+                            assert!(polygon.triangles().all(|tri| [tri.a, tri.b, tri.c].iter().all(|&index| index >= 0 && (index as usize) < polygon.vertices().len())));
                         }
                     }
                     0

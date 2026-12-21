@@ -63,7 +63,7 @@ impl ItemWithShape {
             Subshape::Triangle { poly, triangle } => match self.parent_shape.as_ref() {
                 ShapeRef::PolySet(set) => {
                     let tpoly = set.triangulated_polygon(*poly);
-                    ShapeRef::Tri(TriRef { tri: tpoly.triangles()[*triangle as usize], parent: tpoly })
+                    ShapeRef::Tri(TriRef { tri: tpoly.triangle(*triangle as usize), parent: tpoly })
                 }
                 _ => unreachable!("a triangle has a polygon parent"),
             },

@@ -146,7 +146,7 @@ impl ZoneLayer {
             let tri_poly = fill.triangulated_polygon(ii as i32);
             if tri_poly.get_source_outline_index() == subpoly_index {
                 zl.polys.push((count, ii));
-                count = u32::try_from(count as usize + tri_poly.triangles().len()).expect("a fill outline holds fewer than 2^32 triangles");
+                count = u32::try_from(count as usize + tri_poly.get_triangle_count()).expect("a fill outline holds fewer than 2^32 triangles");
             }
         }
         let mut entries = Vec::with_capacity(count as usize);
@@ -164,7 +164,7 @@ impl ZoneLayer {
     fn tri(&self, id: u32) -> TriRef<'_> {
         let (first, ii) = self.polys[self.polys.partition_point(|&(first, _)| first <= id) - 1];
         let poly = self.fill.triangulated_polygon(ii as i32);
-        TriRef { tri: poly.triangles()[(id - first) as usize], parent: poly }
+        TriRef { tri: poly.triangle((id - first) as usize), parent: poly }
     }
 
     fn tri_box(&self, id: u32) -> [i32; 4] {
