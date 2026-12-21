@@ -40,7 +40,10 @@ MUTATIONS = {
         (DRC + "merge.rs", "scope(noted.violation.provider) == Scope::Nets && plan.replaces(noted)).flat_map", "scope(noted.violation.provider) == Scope::Nets && false).flat_map"),
     ],
     "layers-not-examined": [
-        (DRC + "merge.rs", "layers: copper_layers(edit),", "layers: Lset::default(),"),
+        (DRC + "merge.rs", "near, nets, layers, zones: edit.zones.clone()", "near, nets, layers: Lset::default(), zones: edit.zones.clone()"),
+    ],
+    "renet-layers-dropped": [
+        (DRC + "merge.rs", "        layers = layers.or(renet.layers);\n", ""),
     ],
     "zone-pair-key-flat": [
         (DRC + "merge.rs", "Some((violation.provider, 1, layer_of(violation)?, a, b))", "Some((violation.provider, 1, layer_of(violation)?, 0, 0))"),

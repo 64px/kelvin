@@ -10,6 +10,7 @@ break-renets-planFALSE Break="renets" Plan2=FALSE AlwaysTwo=TRUE
 break-copperskip-planFALSE Break="copperskip" Plan2=FALSE AlwaysTwo=TRUE
 break-ranreach-planFALSE Break="ranreach" Plan2=FALSE AlwaysTwo=TRUE UseBig=TRUE
 break-radius-minus-1-planFALSE Plan2=FALSE AlwaysTwo=TRUE Exact=0 ReachDelta=-1
+break-radius-minus-2-planFALSE Plan2=FALSE AlwaysTwo=TRUE Exact=0 ReachDelta=-2
 break-nets-planTRUE Break="nets" Plan2=TRUE AlwaysTwo=TRUE
 break-zones-planTRUE Break="zones" Plan2=TRUE AlwaysTwo=TRUE
 break-spread-planTRUE Break="spread" Plan2=TRUE AlwaysTwo=TRUE
@@ -21,6 +22,7 @@ break-comps-planTRUE Break="comps" Plan2=TRUE AlwaysTwo=TRUE
 break-dupkey-planTRUE Break="dupkey" Plan2=TRUE AlwaysTwo=TRUE
 break-ranreach-planTRUE Break="ranreach" Plan2=TRUE AlwaysTwo=TRUE UseBig=TRUE
 break-radius-minus-1-planTRUE Plan2=TRUE AlwaysTwo=TRUE Exact=0 ReachDelta=-1
+break-radius-minus-2-planTRUE Plan2=TRUE AlwaysTwo=TRUE Exact=0 ReachDelta=-2
 clean-planFALSE-twoFALSE Plan2=FALSE AlwaysTwo=FALSE
 clean-planFALSE-twoTRUE Plan2=FALSE AlwaysTwo=TRUE
 clean-planTRUE-twoFALSE Plan2=TRUE AlwaysTwo=FALSE
