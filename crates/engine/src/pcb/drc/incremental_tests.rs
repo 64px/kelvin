@@ -299,7 +299,7 @@ fn update_after(path: &std::path::Path, edit: Value, wanted: Wanted) -> (Taken, 
     (taken, got, reference(&engine, wanted))
 }
 
-fn without_neck(text: &str, net: &str) -> String {
+pub(super) fn without_neck(text: &str, net: &str) -> String {
     text.lines().filter(|line| !(line.starts_with("  (segment ") && line.contains(net))).map(|line| format!("{line}\n")).collect()
 }
 

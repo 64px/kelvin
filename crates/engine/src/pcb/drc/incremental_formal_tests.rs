@@ -10,7 +10,7 @@ use crate::libeval::units::EdaUnits;
 use crate::pcb::layer::F_CU;
 
 use super::incremental::{Checked, Taken, Wanted};
-use super::incremental_tests::{Run, apply, corpus, in_order, incremental, reference};
+use super::incremental_tests::{Run, apply, corpus, in_order, incremental, reference, without_neck};
 
 const HEAD: &str = "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"9.0\")\n  (general (thickness 1.6))\n  (paper \"A4\")\n  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n  (setup (pad_to_mask_clearance 0))\n  (net 0 \"\")\n  (net 1 \"A\")\n  (net 2 \"B\")\n";
 
@@ -239,7 +239,7 @@ fn a_narrow_connection_finding_that_lists_another_nets_track_survives_an_edit_of
     let far = "5fd40a5e-8558-46fc-9321-fcda035db40b";
     for (about, edit) in [("far net B track deleted", deletes(far)), ("far net B track moved", moves(far, "0.05mm", "0mm")), ("far net B track widened", sets(far, "Width", json!(900_000)))] {
         let path = corpus("qa/data/pcbnew", "connection_width_rules");
-        let text = std::fs::read_to_string(&path).unwrap();
+        let text = without_neck(&std::fs::read_to_string(&path).unwrap(), "(net 4)");
         let neck = "  (segment (start 112.5474 77.5716) (end 106.1212 77.5716) (width 0.25) (layer \"F.Cu\") (net 1)";
         let beside = "  (segment (start 112.5474 77.8316) (end 106.1212 77.8316) (width 0.25) (layer \"F.Cu\") (net 2) (tstamp ffffffff-0000-4000-8000-000000000199))\n";
         let at = text.find(neck).expect("the corpus board has the neck track");
