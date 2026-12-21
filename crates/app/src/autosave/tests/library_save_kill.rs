@@ -1,4 +1,5 @@
 use super::*;
+use crate::autosave::kill_point::STOP_BEFORE_THE_UNSAVED_DRAFT;
 
 #[test]
 #[ignore = "bug: save-recovery partial-save-buries-draft: the mark of a save lands over the draft of a document it did not save, and the new draft comes later; the fix builds both commits as objects and moves HEAD once (docs/progress/022-fv-save.md)"]
