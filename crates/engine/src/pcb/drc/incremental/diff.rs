@@ -180,8 +180,8 @@ fn copper_shapes(board: &Board) -> Vec<(usize, &Drawing)> {
     board.drawings.iter().enumerate().filter(|(_, drawing)| matches!(drawing, Drawing::Shape(shape) if shape.layer.is_copper())).collect()
 }
 
-pub(super) fn same_copper(a: &Board, b: &Board) -> bool {
-    Shared::all_ptr_eq(&a.footprints, &b.footprints) && std::ptr::eq(&*a.tracks, &*b.tracks) && Shared::all_ptr_eq(&a.zones, &b.zones) && copper_shapes(a) == copper_shapes(b)
+pub(super) fn same_copper_but_tracks(a: &Board, b: &Board) -> bool {
+    Shared::all_ptr_eq(&a.footprints, &b.footprints) && Shared::all_ptr_eq(&a.zones, &b.zones) && copper_shapes(a) == copper_shapes(b)
 }
 
 pub(super) fn duplicated_uuids(board: &Board) -> HashSet<Kiid> {

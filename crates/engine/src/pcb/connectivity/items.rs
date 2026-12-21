@@ -43,7 +43,7 @@ impl CnAnchor {
 pub enum ItemGeometry {
     None,
     Pad(Box<PadShapes>),
-    Shape(ShapeCompound),
+    Shape(Box<ShapeCompound>),
 }
 
 pub struct ZoneLayer {
@@ -438,14 +438,30 @@ pub struct CnList {
 }
 
 impl CnList {
+    pub(crate) fn shrink_to_fit(&mut self) {
+        for item in &mut self.items {
+            item.connected.shrink_to_fit();
+            item.anchors.shrink_to_fit();
+        }
+        self.items.shrink_to_fit();
+        self.order.shrink_to_fit();
+        self.anchors.shrink_to_fit();
+        self.index.shrink_to_fit();
+    }
+
     #[cfg(test)]
     pub(crate) fn heap_bytes(&self) -> usize {
-        let item = |item: &CnItem| item.connected.capacity() * std::mem::size_of::<ItemId>() + item.anchors.capacity() * std::mem::size_of::<AnchorId>() + if matches!(item.geometry, ItemGeometry::Pad(_)) { std::mem::size_of::<PadShapes>() } else { 0 };
+        let item = |item: &CnItem| item.connected.capacity() * std::mem::size_of::<ItemId>() + item.anchors.capacity() * std::mem::size_of::<AnchorId>() + match &item.geometry { ItemGeometry::Pad(_) => std::mem::size_of::<PadShapes>(), ItemGeometry::Shape(_) => std::mem::size_of::<ShapeCompound>(), ItemGeometry::None => 0 };
         self.items.capacity() * std::mem::size_of::<CnItem>() + self.items.iter().map(item).sum::<usize>() + self.order.capacity() * std::mem::size_of::<ItemId>() + self.anchors.capacity() * std::mem::size_of::<CnAnchor>() + self.index.heap_bytes()
     }
 }
 
 impl CnCluster {
+    pub(crate) fn shrink_to_fit(&mut self) {
+        self.items.shrink_to_fit();
+        self.net_ranks.shrink_to_fit();
+    }
+
     #[cfg(test)]
     pub(crate) fn heap_bytes(&self) -> usize {
         std::mem::size_of::<CnCluster>() + self.items.capacity() * std::mem::size_of::<ItemId>() + self.net_ranks.capacity() * std::mem::size_of::<(i32, i32)>()
@@ -587,7 +603,7 @@ impl CnList {
         let max_error = board.design.max_error;
         let mut item = CnItem::new(board, parent, PCB_SHAPE_T, true);
         item.bbox = shape.base.bounding_box(max_error);
-        item.geometry = ItemGeometry::Shape(shape.effective_shape(max_error));
+        item.geometry = ItemGeometry::Shape(Box::new(shape.effective_shape(max_error)));
         item.set_layers(shape.layer, shape.layer);
         let id = self.push_item(item);
         for p in shape.connection_points(max_error) {

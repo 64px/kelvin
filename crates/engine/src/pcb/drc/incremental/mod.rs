@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::core::carry_connectivity_of_unique_items;
 use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
 use crate::libeval::drc_rule::DrcConstraintType;
@@ -37,7 +38,7 @@ use super::report::{ReportContext, Violation, effective_exclusions, resolve_excl
 use super::run::run_tests;
 
 pub use diff::same_frame;
-use diff::{Changes, changes, duplicated_uuids, duplicates_any, same_copper};
+use diff::{Changes, changes, duplicated_uuids, duplicates_any, same_copper_but_tracks};
 use merge::Plan;
 
 const EXACT_REACH: i32 = 1_000_000;
@@ -365,7 +366,14 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     let loading = phase("incremental: load");
     let drawing_sheet = board_drawing_sheet(source.path, &board, source.project, &mut Reporter::default());
     let unpropagated = board.clone();
-    let kept = narrowing.and_then(|(_, base)| if same_copper(&board, &base.checked) { base.connectivity.lock().expect("no thread panics while it holds the carried connectivity").take() } else { None });
+    let kept = narrowing.filter(|(_, base)| same_copper_but_tracks(&board, &base.checked)).and_then(|(_, base)| {
+        let data = base.connectivity.lock().expect("no thread panics while it holds the carried connectivity").take()?;
+        if std::ptr::eq(&*board.tracks, &*base.checked.tracks) {
+            return Some((data, false));
+        }
+        let _carrying = phase("load: carry connectivity");
+        carry_connectivity_of_unique_items(data, &base.checked, &board).map(|data| (data, true))
+    });
     let building = phase("load: drc board");
     let mut drc = DrcBoard::keeping(source.path, board, source.project.cloned(), kept);
     drop(building);
@@ -425,6 +433,10 @@ fn run_checks<T>(source: &Source, board: Board, wanted: Wanted, board_uuid: Kiid
     drop(context);
     drop(checker);
     drop(expr);
-    let connectivity = Some(std::mem::take(&mut drc.connectivity));
+    let shrinking = phase("incremental: keep connectivity");
+    let mut connectivity = std::mem::take(&mut drc.connectivity);
+    connectivity.shrink_to_fit();
+    drop(shrinking);
+    let connectivity = Some(connectivity);
     Ok(Ran { result: Some(result), noted, capped, renetted, reach, examined, triangulations, connectivity })
 }

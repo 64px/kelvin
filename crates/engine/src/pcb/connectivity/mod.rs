@@ -131,6 +131,15 @@ pub fn pad_flash_layer(pad: &Pad, layer: PcbLayerId, is_connected: impl FnOnce(P
 }
 
 impl ConnectivityData {
+    pub fn shrink_to_fit(&mut self) {
+        self.algo.shrink_to_fit();
+        for net in &mut self.nets {
+            net.shrink_to_fit();
+        }
+        self.nets.shrink_to_fit();
+        self.dynamic_ratsnest.shrink_to_fit();
+    }
+
     #[cfg(test)]
     pub(crate) fn heap_bytes(&self) -> usize {
         self.algo.heap_bytes() + self.nets.iter().map(RnNet::heap_bytes).sum::<usize>() + self.dynamic_ratsnest.capacity() * std::mem::size_of::<RnDynamicLine>()

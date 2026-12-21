@@ -98,6 +98,17 @@ impl ItemMap {
 }
 
 impl ConnectivityAlgo {
+    pub(crate) fn shrink_to_fit(&mut self) {
+        self.list.shrink_to_fit();
+        for cluster in self.conn_clusters.iter_mut().chain(&mut self.ratsnest_clusters) {
+            cluster.shrink_to_fit();
+        }
+        self.conn_clusters.shrink_to_fit();
+        self.ratsnest_clusters.shrink_to_fit();
+        self.net_changes.shrink_to_fit();
+        self.unsettled.shrink_to_fit();
+    }
+
     #[cfg(test)]
     pub(crate) fn heap_bytes(&self) -> usize {
         let clusters = |list: &[CnCluster]| list.iter().map(CnCluster::heap_bytes).sum::<usize>();
