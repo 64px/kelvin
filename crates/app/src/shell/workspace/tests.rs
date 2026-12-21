@@ -551,7 +551,7 @@ fn a_cancel_reaches_the_proposal_in_the_tab_that_holds_it_while_another_tab_is_s
     send.send(super::super::attach::Event::Cancel { session: 1 }).unwrap();
     s.agent_events();
     poll(&mut s, 0.0);
-    assert_eq!(answer.recv().unwrap(), Err("cancelled by the client".to_owned()));
+    assert_eq!(answer.recv_timeout(std::time::Duration::from_secs(5)), Ok(Err("cancelled by the client".to_owned())));
     assert_eq!(tabs(&s)[0].agent, None, "the proposal is withdrawn in its own tab");
 }
 
