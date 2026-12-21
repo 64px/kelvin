@@ -95,6 +95,23 @@ Two Tabs show no focus ring in my build (`tabshots/03-tab2.png`) and no AX-focus
 
 These Kelvin runs were made on 2764578240, with the host view. The head differs from it in `a11y/macos.rs` (now `main`'s file) and in words of the check message and docs; Kelvin was not rebuilt after that.
 
+### Quit with unsaved work (row 8)
+
+Rune-only harness on the mini (not Kelvin), built against `main`'s and the branch's `vendor/rune`: `standard_menus().guard_close(..)`, a guard that holds and logs each ask, `AppHandle::set_menu` twice at run time (as `crates/app/src/shell/native_menu.rs` does) and a second window through `open_window`. Driven from inside the process (`quit/quit.m`, `quit/main.rs`, logs beside them). Cmd+Q is a built `NSEvent` given to `mainMenu.performKeyEquivalent:`; the item is `performActionForItemAtIndex:`; the Apple event is sent to the current process and waits for its reply.
+
+| Case | `main` | Branch |
+| --- | --- | --- |
+| 1 Cmd+Q, held | asked once, stays up | asked once, stays up |
+| 2 Quit item, held | asked once, stays up | asked once, stays up |
+| 3 `quit` Apple event, held | asked once, stays up, reply `errn=-128` | asked once, stays up, reply `errn=-128` |
+| 4 Cases 1 to 3 after `set_menu`, after a second `set_menu`, after a second window | same; with two held windows each is asked once | same |
+| 4 Quit items in the menu bar at each of those points | one, target nil (the delegate answers) | one, target `RuneQuitTarget` |
+| 5 Guard released, Cmd+Q | exits; `on_quit` once in each of the 2 windows | exits; `on_quit` once in each of the 2 windows |
+
+15 asks in each build. Other routes in `crates/app` (read, not run): Kelvin makes no `terminate:` call and no Quit item of its own. The bar's Close row (`common.Control.quit`, `quit_editor`) closes the editor to the project manager and asks about unsaved work itself; it never ends the app. `AppHandle::quit` is called only from `shell/leaving.rs`, after `ask_before_quit`; the update restart and the project manager both go through that same ask.
+
+Not run: a real logout or restart, the Dock's Quit clicked by a person (it sends the same Apple event), and Cmd+Q typed on a keyboard.
+
 ### What stays untested
 
 - VoiceOver itself: the focus result is from AppKit's query in the harness, not from a VoiceOver session on Kelvin.
