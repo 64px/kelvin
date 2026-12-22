@@ -199,4 +199,4 @@ Merge: lane head into `main` after the lane's own check and slop checks; I run t
 - Not tested: the update card and "Restart now" clicked by hand. On macOS 27.0.1 the published app started hidden on the mini and stayed up for 18 s without a crash; its window was not looked at.
 - Closed with a reply: #49, #50, #51, #58, #59, #60, #61, #62. #65 stays open and asks the reporter to try 0.2.2.
 - The site is deployed with the 0.2.2 downloads.
-- Open for the owner: the MCP registry entry. It still points at the 0.2.0 bundles, and the 0.2.2 bundles are not built.
+- MCP registry: the owner said yes. The three 0.2.2 bundles are on the release (each one started on its own system, opened a board and searched the library), and the registry lists 0.2.2 as the latest since 19:48.
