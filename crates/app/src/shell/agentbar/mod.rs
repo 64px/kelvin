@@ -113,6 +113,13 @@ pub struct Bar {
     save: save::SaveAs,
 }
 
+pub(crate) fn carry_conversation(s: &State, from: &Path, to: &Path) {
+    let Some(home) = &s.agent_bar.home else { return };
+    if let Err(error) = store::carry(&home.store, from, to) {
+        eprintln!("kelvin: the agent conversation of {} was not carried to {}: {error}", from.display(), to.display());
+    }
+}
+
 impl Bar {
     fn choice(&self) -> models::Choice {
         self.agent().and_then(|agent| self.conversation.choices.get(&agent.name)).cloned().unwrap_or_default()

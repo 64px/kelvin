@@ -38,10 +38,8 @@ fn command(s: &State, label: &str, action: Action) -> Row {
 pub fn rows(s: &State) -> Vec<Row> {
     let tabs = workspace::tabs(s);
     let closable = tabs.len() > 1;
-    let mut rows: Vec<Row> = tabs
-        .into_iter()
-        .map(|tab| Row::Project(Project { index: tab.index, title: tab.title, unsaved: tab.unsaved, proposes: tab.agent.is_some(), active: tab.active, closable, note: memory_note(tab.memory) }))
-        .collect();
+    let mut rows = super::layouts::section(s);
+    rows.extend(tabs.into_iter().map(|tab| Row::Project(Project { index: tab.index, title: tab.title, unsaved: tab.unsaved, proposes: tab.agent.is_some(), active: tab.active, closable, note: memory_note(tab.memory) })));
     rows.push(Row::Separator);
     let recent: Vec<Row> = s
         .manager
@@ -78,6 +76,7 @@ pub fn toggle(s: &mut State) {
         return;
     }
     s.manager.load_recent();
+    s.pcb_layouts = super::layouts::siblings(s);
     s.palette.menu = Some(Menu { at: [0.0, 0.0], rows: rows(s), open: None, open_sub: None, clear: None, anchor: Some(ANCHOR) });
 }
 

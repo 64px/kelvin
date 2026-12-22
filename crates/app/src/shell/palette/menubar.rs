@@ -4,7 +4,6 @@ use kelvin_engine::action::find_action;
 use kelvin_engine::i18n::DEFAULT_LABEL;
 use kelvin_render::pcb::HighContrastMode;
 use super::super::keymap::{Action, Preset, kicad_caps};
-use super::super::language;
 use super::super::model::Units;
 use super::super::{State, View};
 use super::menu::{Pick, Row, target_of};
@@ -981,25 +980,8 @@ fn menu_rows(s: &State, items: &'static [Item]) -> Vec<Row> {
                     rows.push(Row::Submenu { title, rows: sub });
                 }
             }
-            Language => {
-                let mut languages: Vec<Row> = language::languages()
-                    .map(|(index, language)| {
-                        let shown = if language == DEFAULT_LABEL { s.tr(language).to_owned() } else { language.to_owned() };
-                        item_row(s, shown, Target::Language(index), Some(s.is_selected_language(language)))
-                    })
-                    .collect();
-                if s.partly_translated() {
-                    let current = language::languages().find(|(_, language)| s.is_selected_language(language)).map_or(0, |(index, _)| index);
-                    languages.push(Row::Separator);
-                    languages.push(Row::Item { label: language::PARTLY_TRANSLATED.to_owned(), keys: Vec::new(), disabled: Some("Partly translated"), pick: Pick::Run(Target::Language(current)), checked: None });
-                }
-                rows.push(Row::Submenu { title: "Set Language", rows: languages });
-            }
-            Layouts => {
-                if !s.pcb_layouts.is_empty() {
-                    rows.push(Row::Submenu { title: "PCB Layouts", rows: super::super::layouts::rows(s) });
-                }
-            }
+            Language => rows.push(language_rows(s)),
+            Layouts => rows.extend(super::super::layouts::submenu(s)),
             Plugins => {
                 for (entry, _) in crate::shell::plugin_runner::ordered(&s.plugins.entries, &s.ui.pcbnew.action_plugins) {
                     rows.push(item_row(s, entry.name.clone(), Target::Plugin(entry.index), None));
@@ -1051,7 +1033,8 @@ pub fn bar_rows(s: &State) -> Vec<Row> {
 
 pub use search::groups;
 
-mod focus; mod paths;
+mod focus; mod paths; mod languages;
+use languages::language_rows;
 mod search;
 #[cfg(test)]
 pub(crate) use paths::bar_picks;

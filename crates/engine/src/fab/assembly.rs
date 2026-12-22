@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use regex::Regex;
 
@@ -158,11 +158,20 @@ fn normalized(name: &str) -> String {
     name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
-fn schematic_fields(board_path: &Path) -> HashMap<String, Vec<(String, String)>> {
-    let schematic = board_path.with_extension("kicad_sch");
-    if !schematic.is_file() {
-        return HashMap::new();
+fn schematic_of(board_path: &Path) -> Option<PathBuf> {
+    let named = board_path.with_extension("kicad_sch");
+    if named.is_file() {
+        return Some(named);
     }
+    let project = board_path.with_extension("kicad_pro");
+    let text = std::fs::read_to_string(&project).ok()?;
+    let name = project.file_stem()?.to_string_lossy();
+    let dir = project.parent()?;
+    crate::sch::project_top_level_sheets(&text, dir, &name).into_iter().map(|sheet| dir.join(sheet.file_name)).find(|file| file.is_file())
+}
+
+fn schematic_fields(board_path: &Path) -> HashMap<String, Vec<(String, String)>> {
+    let Some(schematic) = schematic_of(board_path) else { return HashMap::new() };
     let Ok(netlist) = crate::pcb::drc::job::schematic_netlist(&schematic) else { return HashMap::new() };
     netlist.components.into_iter().map(|component| (component.reference, component.fields)).collect()
 }

@@ -175,6 +175,12 @@ impl Dialog {
         self
     }
 
+    pub(super) fn options(mut self, options: &[String], selected: usize) -> Dialog {
+        self.options = options.to_vec();
+        self.selected = selected;
+        self
+    }
+
     pub fn html(mut self, html: &str) -> Dialog {
         let blocks = confirm_html::parse(html);
         self.message = confirm_html::plain(&blocks);

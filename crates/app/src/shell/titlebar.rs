@@ -13,6 +13,7 @@ const ITEM_Y: f32 = (BAR_H - space::ROW_H) / 2.0;
 const GAP: f32 = 8.0;
 pub(super) const NARROW: f32 = 1100.0;
 const TITLE_MIN: f32 = 84.0;
+const SHEET_NAME_ROOM: f32 = 240.0;
 const RIGHT_UNMEASURED: f32 = 400.0;
 const TOGGLE_BESIDE_TITLE: f32 = space::ROW_H + 8.0;
 const OPEN_TOGGLE_INSET: f32 = 36.0;
@@ -116,6 +117,7 @@ fn title_button(s: &State, room: f32) -> El {
             project_menu::toggle(s);
         })
         .child(Cut::Middle.text(name).font(ty::BODY_STRONG).color(c.ink).min_w(0.0).shrink())
+        .children(super::layouts::shared_sheet(s).filter(|_| room >= SHEET_NAME_ROOM).map(|sheet| Cut::Middle.text(sheet).font(ty::BODY).color(c.ink_muted).min_w(0.0).shrink()))
         .child(chevron)
         .children(edited.then(|| text("Edited").font(ty::BODY).color(c.ink_muted)));
     if list.len() > 1 {
@@ -288,16 +290,10 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
     let right_w = cx.layout_size("bar-right").map_or(RIGHT_UNMEASURED, |[w, _]| w);
     let switch_end = window_w - space::EDGE - right_w - GAP;
     let switch_start = title_x + TITLE_MIN + GAP;
-    let available = switch_end - switch_start;
-    let layout_w = if editing && !s.pcb_layouts.is_empty() && s.tour.is_none() && matches!(s.ui.view, View::Board | View::Schematic | View::Board3d) {
-        if available >= hud::switch_w(s) + 166.0 { (available - hud::switch_w(s) - GAP).min(208.0) } else if available >= hud::collapsed_w() + 104.0 { 96.0 } else { 0.0 }
-    } else { 0.0 };
-    let reserve = if layout_w > 0.0 { layout_w + GAP } else { 0.0 };
-    let switch_end = switch_end - reserve;
     let centred_room = 2.0 * (window_w / 2.0 - switch_start).min(switch_end - window_w / 2.0);
     let full = hud::switch_w(s);
-    let switch_w = if centred_room >= full || (reserve > 0.0 && available >= full + reserve) { full } else { hud::collapsed_w() };
-    let switch_x = ((window_w - switch_w - reserve) / 2.0).clamp(switch_start, (switch_end - switch_w).max(switch_start));
+    let switch_w = if centred_room >= full { full } else { hud::collapsed_w() };
+    let switch_x = ((window_w - switch_w) / 2.0).clamp(switch_start, (switch_end - switch_w).max(switch_start));
     let room = if home { switch_end - title_x } else { switch_x - GAP - title_x };
     let touring = s.tour.is_some();
     let title = if home { home_button(c) } else if touring { super::tour::title(s, room) } else { title_button(s, room) };
@@ -324,18 +320,6 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
             .child(text("Menu").font(ty::BODY_MEDIUM).color(c.ink));
         stop(button, 1).absolute(local(space::EDGE), ITEM_Y)
     });
-    let layout = (layout_w > 0.0).then(|| {
-        let name = s.engine.as_ref().and_then(|e| e.project.as_ref()).map(|p| p.name.clone()).unwrap_or_default();
-        let open = s.palette.menu.as_ref().is_some_and(|m| m.anchor == Some(super::layouts::ANCHOR));
-        let button = row().key(super::layouts::ANCHOR).w(layout_w).h(space::ROW_H).px(9.0).gap(6.0).items_center()
-            .radius(radius::ROW).fill(if open { c.selected_wash } else { c.well }).hover(c.hover).press(c.pressed)
-            .cursor(Cursor::Pointer).role("button").label(format!("PCB Layouts, {name}")).help(format!("PCB Layouts · {name}"))
-            .on_press(super::layouts::toggle)
-            .child(text("Layout").font(ty::LABEL_STRONG).color(c.ink_muted))
-            .children((layout_w > 100.0).then(|| Cut::Middle.text(name).font(ty::BODY_MEDIUM).color(c.ink).min_w(0.0).shrink().grow(1.0)))
-            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(c.ink_muted));
-        stop(button, 1).absolute(local(switch_x + switch_w + GAP), ITEM_Y)
-    });
     let sidebar_off = hidden_reason(s, super::dock::Side::Left, frame.sidebar, "This view has no sidebar");
     let sidebar = editing.then(|| stop(dock_toggle(s, "bar-sidebar", &icons::SIDEBAR, "Sidebar", super::dock::Side::Left, Action::ToggleLeftDock, sidebar_off), 1).absolute(local(toggle_x), ITEM_Y));
     band(c, frame.bar_x())
@@ -343,7 +327,6 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
         .children(sidebar)
         .child(stop(title, 1).absolute(local(title_x), ITEM_Y))
         .children((!home).then(|| stop(hud::switch(s, switch_w), 1).absolute(local(switch_x), ITEM_Y)))
-        .children(layout)
         .child(right_cluster(s, window_w, editing, frame))
 }
 
