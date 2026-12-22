@@ -190,3 +190,13 @@ Merge: lane head into `main` after the lane's own check and slop checks; I run t
 - #67 (a bus member split in the netlist for one sheet order): PR #68 of jotego reviewed and merged, with a deviations entry; KiCad 10.0.9 has the same fault in some runs.
 - After 0.2.2: PRs #63 and #64 (the owner's decision), PR #66 (autoroute layers, skimmed, looks sound), #52, attach simulation, and two older faults that only the save model shows: a restore killed between two writes after a failed save can make a bad next offer; on Unix a crash between the baseline commit and its tag can leave a mark over old content.
 - Running: the full check on main, `~/kelvin-build/022-final-gate3.log`. The old script compiled the engine once for each `cargo test -p` (other features each time); `022-gate-fast.sh` builds the workspace once and also runs the netlist, ERC and pcbnew comparisons.
+
+## 2026-12-22 19:45: 0.2.2 is released
+
+- The owner gave the go ("yeah sure. do that."). Tag `v0.2.2` = cca9dd16b2, the commit that the packages were built from and name. Release: https://github.com/hridaya423/kelvin/releases/tag/v0.2.2 (three packages, `SHA256SUMS`, `SHA256SUMS.sig`; the signature was verified with OpenSSL and GitHub shows the same hashes).
+- After the tag, on main: one test that used 0.2.2 as "a version without a list" (ed98eca28b), and the README, notes, manual and site for 0.2.2.
+- Update from a clean 0.2.1 through `kelvin update --install`, on macOS, Windows and Linux (WSL): passed from a folder before publishing, and from GitHub after. A changed `SHA256SUMS` and an unapproved folder were refused, project files were unchanged, and the first frame was marked on Windows and Linux.
+- Not tested: the update card and "Restart now" clicked by hand. On macOS 27.0.1 the published app started hidden on the mini and stayed up for 18 s without a crash; its window was not looked at.
+- Closed with a reply: #49, #50, #51, #58, #59, #60, #61, #62. #65 stays open and asks the reporter to try 0.2.2.
+- The site is deployed with the 0.2.2 downloads.
+- Open for the owner: the MCP registry entry. It still points at the 0.2.0 bundles, and the 0.2.2 bundles are not built.
