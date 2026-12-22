@@ -82,9 +82,22 @@ Glasgow peak with published currents: 28.0 C on FB1 (range printed to 28.2), Hyp
 
 `spade` 2.15 (MIT/Apache, already in the lock file) for constrained Delaunay with refinement; `faer` 0.24 (MIT), sparse Cholesky only, sequential, so results do not depend on the thread count. Measured on Glasgow, debug build: meshing about 7 s, pad and barrel joining 0.5 s, faer solve 7.6 s, 340,894 triangles, 146,361 unknowns. The mesh is built once. Debug build, whole command: about 36 s without heat, 92 s with heat.
 
+## Speed, release build
+
+One `cargo build --release --bin kelvin` on the PC, Glasgow revC3, three runs each, whole command (read, solve, write JSON):
+
+| Setup | Heat | Wall | Mesh | Join | Voltage solve | Heat solve |
+| --- | --- | --- | --- | --- | --- | --- |
+| published currents | yes | 12.9 to 14.6 s | 0.68 to 0.80 s | 0.06 to 0.09 s | 1.18 to 1.36 s | 10.9 to 12.2 s |
+| published currents | no | 1.81 to 2.02 s | 0.61 to 0.76 s | 0.06 to 0.07 s | 1.02 to 1.08 s | 0 |
+| blanks (guessed) | yes | 10.1 to 10.2 s | 0.68 to 0.72 s | 0.07 s | 1.16 to 1.22 s | 8.0 to 8.3 s |
+| blanks (guessed) | no | 1.95 to 2.01 s | 0.63 to 0.69 s | 0.07 s | 1.13 to 1.20 s | 0 |
+
+The PC was shared with other lanes, so these are indicative. 340,894 triangles, 146,361 unknowns. Over 1 s because: meshing is about 0.7 s on one thread; the voltage solve is about 1.1 s (the loaded solve, then one factorisation with a right-hand side per chip for the copper resistances); heat is 8 to 12 s, a 3D grid of up to 30,000 cells by 7 planes factorised again in each of its temperature rounds, with a voltage solve per round. No optimisation was started.
+
 ## Limits and what is left
 
-- Speed target (medium board under 1 s, release build) not measured.
+- Speed target (medium board under 1 s): **missed.** See below.
 - With no setup file, a filter supply (Glasgow VCCPLL1, through 100 ohm) heads the copper list at 10 V per 100 mA. That is true of the copper and resistor, and the chip draws far less.
 - Guessed load currents come from pad counts, not datasheets. Fields are read from footprints only, not from the `.kicad_sch`.
 - Heat leaves out what regulators and loads dissipate.
