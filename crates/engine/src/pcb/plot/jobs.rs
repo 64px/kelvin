@@ -266,7 +266,7 @@ pub fn resolve_layer_refs(refs: &[LayerRef]) -> Vec<PcbLayerId> {
 fn job_export_pos_gerber(job: &ExportPcbPos, reporter: &mut Reporter) -> i32 {
     let Some(loaded) = read_board(job.base.board_cache.as_ref(), &job.filename, reporter, true) else { return ERR_INVALID_INPUT_FILE };
     let loaded = DropLater::new(loaded);
-    if job.gerber_board_edge && refused(&loaded.board.kicad11, Output::BoardOutline, reporter) {
+    if refused(&loaded.board.kicad11, Output::PartsList, reporter) || job.gerber_board_edge && refused(&loaded.board.kicad11, Output::BoardOutline, reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let out_path = output_file_path(&job.base, &loaded.file, "gbr");

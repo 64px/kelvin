@@ -48,6 +48,7 @@ pub enum Output<'a> {
     SchematicPlot,
     Netlist,
     PartsList,
+    Statistics,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -131,6 +132,7 @@ impl Unseen {
             Output::SchematicPlot => matches!(gap, Gap::Ellipse | Gap::LineEnding | Gap::BoldText | Gap::Image | Gap::PinDisplay),
             Output::Netlist => matches!(gap, Gap::PinMap | Gap::StackedPinEscape | Gap::VariantOverride | Gap::RuleAreaVariant),
             Output::PartsList => matches!(gap, Gap::VariantOverride | Gap::RuleAreaVariant),
+            Output::Statistics => gap == Gap::NonComponentPad || gap.is_drawn() && self.on_any(&[EDGE_CUTS]),
         }
     }
 }
