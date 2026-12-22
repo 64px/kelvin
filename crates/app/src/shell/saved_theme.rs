@@ -1,8 +1,6 @@
 use std::path::Path;
 
 use kelvin_engine::settings::color_settings::{COLOR_BUILTIN_CLASSIC, COLOR_BUILTIN_DEFAULT};
-use kelvin_engine::settings::eeschema_settings::new_eeschema_settings;
-use kelvin_engine::settings::pcbnew_settings::new_pcbnew_settings;
 use serde_json::Value;
 
 use super::State;
@@ -27,16 +25,6 @@ impl Preferences {
     }
 }
 
-fn named_in_settings(dir: &Path) -> Option<String> {
-    let mut pcbnew = new_pcbnew_settings();
-    let _ = pcbnew.load_from_file(Some(dir));
-    let mut eeschema = new_eeschema_settings();
-    let _ = eeschema.load_from_file(Some(dir));
-    [pcbnew.values.base.params.appearance_color_theme, eeschema.values.base.params.appearance_color_theme]
-        .into_iter()
-        .find(|name| !name.is_empty() && name != COLOR_BUILTIN_DEFAULT)
-}
-
 fn theme_name(palette: LayerPalette, file: &str) -> &str {
     match palette {
         LayerPalette::KiCadClassic => COLOR_BUILTIN_CLASSIC,
@@ -47,8 +35,12 @@ fn theme_name(palette: LayerPalette, file: &str) -> &str {
 
 impl State {
     pub(crate) fn apply_saved_theme(&mut self, dir: &Path) {
+        let named = [&self.ui.pcbnew.base.params.appearance_color_theme, &self.ui.eeschema.base.params.appearance_color_theme]
+            .into_iter()
+            .find(|name| !name.is_empty() && *name != COLOR_BUILTIN_DEFAULT)
+            .cloned();
         self.ui.theme_files = theme_files(Some(dir.to_path_buf()));
-        let palette = match named_in_settings(dir) {
+        let palette = match named {
             None if section(dir, SECTION).get(KICAD_DEFAULT_CHOSEN) == Some(&Value::Bool(true)) => LayerPalette::KiCad,
             None => LayerPalette::Kelvin,
             Some(name) if name == COLOR_BUILTIN_CLASSIC => LayerPalette::KiCadClassic,

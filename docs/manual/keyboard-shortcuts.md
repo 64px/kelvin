@@ -37,7 +37,7 @@ How to read the tables:
 | Redo | `Ctrl+Shift+Z` | `⇧⌘Z` |
 | Save | `Ctrl+S` | `⌘S` |
 | Zoom to Fit | `Ctrl+0` or `Shift+1` | `⌘0` or `⇧1` |
-| Zoom to Selected Objects | `@` | `@` |
+| Zoom to Selected Objects | `Shift+2` | `⇧2` |
 | Zoom In at Cursor | `Ctrl++` or `Ctrl+=` | `⌘+` or `⌘=` |
 | Zoom Out at Cursor | `Ctrl+-` | `⌘-` |
 | Switch units | `Ctrl+U` | `⌘U` |

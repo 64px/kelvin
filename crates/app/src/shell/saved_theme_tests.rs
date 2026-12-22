@@ -1,6 +1,8 @@
 use std::path::Path;
 
+use kelvin_engine::settings::eeschema_settings::new_eeschema_settings;
 use kelvin_engine::settings::layer_ids::F_CU;
+use kelvin_engine::settings::pcbnew_settings::new_pcbnew_settings;
 
 use crate::shell::State;
 use crate::theme::LayerPalette;
@@ -17,6 +19,12 @@ fn write_setting(dir: &Path, file: &str, theme: &str) {
 
 fn started_in(dir: &Path) -> State {
     let mut s = State::blank();
+    let mut pcbnew = new_pcbnew_settings();
+    pcbnew.load_from_file(Some(dir)).ok();
+    let mut eeschema = new_eeschema_settings();
+    eeschema.load_from_file(Some(dir)).ok();
+    *s.ui.pcbnew = pcbnew.values;
+    *s.ui.eeschema = eeschema.values;
     s.apply_saved_theme(dir);
     s
 }

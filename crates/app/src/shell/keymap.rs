@@ -784,7 +784,7 @@ const ROWS: &[Row] = &[
     Row(Action::ExpandAll, "common.Control.expandAll", "", "View", Scope::Everywhere, ""),
     Row(Action::CollapseAll, "common.Control.collapseAll", "", "View", Scope::Everywhere, ""),
     Row(Action::ZoomFit, "common.Control.zoomFitScreen", "", "View", Scope::Everywhere, "mod+0, shift+1"),
-    Row(Action::ZoomSelection, "common.Control.zoomFitSelection", "", "View", Scope::Everywhere, "@"),
+    Row(Action::ZoomSelection, "common.Control.zoomFitSelection", "", "View", Scope::Everywhere, "shift+2"),
     Row(Action::ZoomIn, "common.Control.zoomIn", "", "View", Scope::Everywhere, "mod+plus, mod+equal"),
     Row(Action::ZoomOut, "common.Control.zoomOut", "", "View", Scope::Everywhere, "mod+minus"),
     Row(Action::ToggleUnits, "common.Control.toggleUnits", "", "View", Scope::Everywhere, "mod+u"),
