@@ -88,7 +88,7 @@ fn walk(s: &State, rows: &[Row], path: &mut Vec<String>, out: &mut Vec<MenuItem<
                     out.push(MenuItem::separator().path(path.iter().cloned()));
                 }
             }
-            Row::Project(_) => {}
+            Row::Project(_) | Row::Heading(_) => {}
             Row::Submenu { title, rows } => {
                 path.push(s.tr(title).to_owned());
                 walk(s, rows, path, out, next);
@@ -139,7 +139,7 @@ fn hash_rows(rows: &[Row], hasher: &mut DefaultHasher) {
                 title.hash(hasher);
                 hash_rows(rows, hasher);
             }
-            Row::Project(_) => 3u8.hash(hasher),
+            Row::Project(_) | Row::Heading(_) => 3u8.hash(hasher),
         }
     }
 }
@@ -204,7 +204,7 @@ mod tests {
                     flat(rows, path, out);
                     path.pop();
                 }
-                Row::Separator | Row::Project(_) => {}
+                Row::Separator | Row::Project(_) | Row::Heading(_) => {}
             }
         }
     }

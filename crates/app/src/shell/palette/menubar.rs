@@ -1014,7 +1014,7 @@ fn picks_of(rows: &[Row], out: &mut Vec<Pick>) {
         match row {
             Row::Item { pick, .. } => out.push(pick.clone()),
             Row::Submenu { rows, .. } => picks_of(rows, out),
-            Row::Separator | Row::Project(_) => {}
+            Row::Separator | Row::Project(_) | Row::Heading(_) => {}
         }
     }
 }
@@ -1034,7 +1034,7 @@ pub fn bar_rows(s: &State) -> Vec<Row> {
 pub use search::groups;
 
 mod focus; mod paths; mod languages;
-use languages::language_rows;
+use {languages::language_rows, super::super::language};
 mod search;
 #[cfg(test)]
 pub(crate) use paths::bar_picks;

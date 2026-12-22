@@ -2,7 +2,7 @@ use super::*;
 use crate::shell::confirm::{self, Dialog, Reply};
 use crate::shell::palette::menu::{Pick, Row};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(in crate::shell) enum Choose {
     Open(PathBuf),
     New,

@@ -715,4 +715,14 @@ mod tests {
         assert_eq!(assembly.rotation_unchecked, Vec::<String>::new());
         assert_eq!(assembly.rotated, ["Q1 (SOT-23)"]);
     }
+
+    #[test]
+    fn a_layout_named_differently_from_its_schematic_reads_the_fields_of_the_shared_sheet() {
+        let dir = std::env::temp_dir().join(format!("kelvin-assembly-layout-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("main.kicad_sch"), "").unwrap();
+        std::fs::write(dir.join("debug.kicad_pro"), r#"{"meta":{"version":1},"schematic":{"top_level_sheets":[{"filename":"main.kicad_sch"}]}}"#).unwrap();
+        assert_eq!(schematic_of(&dir.join("debug.kicad_pcb")), Some(dir.join("main.kicad_sch")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

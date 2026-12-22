@@ -1,5 +1,4 @@
 use super::*;
-use super::super::super::language;
 
 pub(super) fn language_rows(s: &State) -> Row {
     let mut languages: Vec<Row> = language::languages()
