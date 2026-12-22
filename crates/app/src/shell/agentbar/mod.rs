@@ -1,5 +1,6 @@
 pub mod agents;
 mod answer;
+pub(crate) mod chat;
 mod glyph;
 mod line;
 mod menus;
@@ -28,7 +29,7 @@ pub(super) use view::WIDTH;
 
 use kelvin_ax::access::Level;
 
-use super::State;
+use super::{State, dock};
 use super::model::AgentMode;
 use agents::{Agent, Ask};
 use run::{Ended, Process, Said};
@@ -94,6 +95,10 @@ pub struct Warm {
 #[derive(Default)]
 pub struct Bar {
     pub open: bool,
+    docked: bool,
+    chat_width: f32,
+    scrolled_up: bool,
+    expanded_steps: std::collections::HashSet<usize>,
     sent: bool,
     menu: Option<Menu>,
     catalog: models::Catalog,
@@ -187,6 +192,7 @@ pub(super) fn follow_project(s: &mut State) {
     bar.menu = None;
     bar.edit_at = 0;
     bar.save.clear();
+    bar.expanded_steps.clear();
     bar.project = project;
     let (conversation, problem) = match (bar.file(), &bar.project) {
         (Some(file), Some(project)) => Conversation::load(&file, project),
@@ -296,8 +302,10 @@ pub fn toggle(s: &mut State) {
         crate::ledger::record(crate::ledger::Event::Agent { stage: "found".into() });
     }
     s.agent_bar.sent = crate::ledger::read().agents.contains_key("first_message");
-    s.agent_bar.open = true;
-    s.agent_bar.menu = None;
+    dock::keeping_still(s, |s| {
+        s.agent_bar.open = true;
+        s.agent_bar.menu = None;
+    });
     s.agent_bar.edit.focused = true;
 }
 
@@ -320,8 +328,10 @@ pub(in crate::shell) fn show_mode_menu(s: &mut State) {
 }
 
 pub fn close(s: &mut State) {
-    s.agent_bar.open = false;
-    s.agent_bar.menu = None;
+    dock::keeping_still(s, |s| {
+        s.agent_bar.open = false;
+        s.agent_bar.menu = None;
+    });
 }
 
 pub(super) fn edits_open(s: &State) -> bool {
@@ -414,6 +424,7 @@ pub fn new_conversation(s: &mut State) {
     if bar.running.is_some() {
         return;
     }
+    bar.expanded_steps.clear();
     bar.conversation.turns.clear();
     bar.conversation.sessions.clear();
     bar.save.clear();
@@ -475,6 +486,7 @@ pub fn submit(s: &mut State) {
                 bar.sent = true;
                 crate::ledger::record(crate::ledger::Event::Agent { stage: "first_message".into() });
             }
+            bar.expanded_steps.clear();
             bar.conversation.turns.push(Turn { agent: agent.name.clone(), prompt, steps: Vec::new(), reply: String::new(), outcome: Outcome::Running, scripts: Vec::new() });
             bar.save.clear();
             bar.running = Some(running);
@@ -578,7 +590,7 @@ pub fn poll(s: &mut State) -> bool {
             };
         }
         bar.save();
-        if bar.open && s.agents.pending.is_none() {
+        if bar.open && !bar.docked && s.agents.pending.is_none() {
             bar.menu = Some(Menu::History);
         }
         let ours = s.agents.pending.as_ref().is_some_and(|pending| running.sessions.contains(&pending.session));

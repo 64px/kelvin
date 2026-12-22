@@ -938,3 +938,6 @@ fn model_picker_uses_only_visible_models_and_their_supported_efforts() {
     assert_eq!(catalog.names(Like::Codex), [("example", "Example")]);
     assert_eq!(catalog.efforts(Like::Codex, "example"), [("high", "High")]);
 }
+
+#[path = "chat_tests.rs"]
+mod chat_tests;

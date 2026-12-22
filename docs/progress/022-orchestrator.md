@@ -154,3 +154,10 @@ Merge: lane head into `main` after the lane's own check and slop checks; I run t
 - #49, #50: lane 022-issues49-50 at work.
 - PR #55 (fixes #54): 10 optimize tests pass; pic_programmer, ecc83 and StickHub keep KiCad's DRC counts, video gets 1 more track_dangling warning. interf_u is still refused, for a starved thermal that main has too.
 - PR #56 (agent chat sidebar): agentbar tests 31 of 31 on the PC; no remote images. PR #57 (several layouts per schematic): `the_editor_switch_never_overlaps_the_title_or_the_right_cluster` fails (off centre at 960 px).
+
+## 2026-12-22, PRs and issues
+
+- #55 merged (c128c55d52), #54 closed by it. #49 and #50 merged (6a3e802a52), the shared-theme deviation is decided.
+- #56: restyled on the contributor's branch, pushed as ef594d385f. Merge only after the owner has seen it. App suite 1498 passed, 1 failed under load (`practice_tests::an_agent_that_attached_before_the_tour...`), 3 of 3 passes alone.
+- #57: lane 022-pr57-layouts still works on it (seat-app3); then review, push to `pvelesko:feature/pcb-layouts-pr`, merge.
+- GitHub answers posted on #46 to #53, #55 and #56. #46 to #48 wait for the reporter's GPU details. #52 and #53 are accepted for the release after 0.2.2.

@@ -474,7 +474,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("agent-bar-mode-menu", agentbar::scenes::mode_menu),
     ("agent-bar-mode-menu-read-only", agentbar::scenes::mode_menu_read_only),
     ("agent-bar-history", agentbar::scenes::history), ("agent-bar-save-command", agentbar::scenes::save_command), ("agent-bar-save-command-name", agentbar::scenes::save_command_name), ("agent-bar-save-command-done", agentbar::scenes::save_command_done),
-    ("agent-bar", agentbar::scenes::bar),
+    ("agent-bar", agentbar::scenes::bar), ("agent-chat", agentbar::scenes::chat), ("agent-chat-top", agentbar::scenes::chat_top), ("agent-chat-narrow", agentbar::scenes::chat_narrow), ("agent-chat-empty", agentbar::scenes::chat_empty), ("agent-chat-working", agentbar::scenes::chat_working), ("agent-chat-review", agentbar::scenes::chat_review), ("agent-chat-review-narrow", agentbar::scenes::chat_review_narrow), ("agent-chat-review-details", agentbar::scenes::chat_review_details), ("agent-chat-menu", agentbar::scenes::chat_menu), ("agent-chat-mode-menu", agentbar::scenes::chat_mode_menu), ("agent-chat-failed", agentbar::scenes::chat_failed), ("agent-chat-none", agentbar::scenes::chat_none), ("agent-chat-dark", agentbar::scenes::chat_dark),
     ("agent-bar-empty", agentbar::scenes::empty),
     ("agent-bar-none", agentbar::scenes::none),
     ("agent-bar-first-use", agentbar::scenes::first_use),
