@@ -257,3 +257,21 @@ fn a_check_of_a_kicad_11_board_says_once_that_kicad_10_rules_were_used_and_a_kic
         std::fs::remove_dir_all(&dir).ok();
     }
 }
+
+#[test]
+fn only_a_dielectric_model_that_depends_on_frequency_is_reported_as_unread() {
+    for (model, reported) in [("constant", false), ("djordjevic_sarkar", true)] {
+        let source = format!(
+            r#"(kicad_pcb (version 20261031) (generator "pcbnew") (generator_version "11.0")
+(general (thickness 1.6)) (paper "A4")
+(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+(setup (stackup (layer "F.Cu" (type "copper") (thickness 0.035))
+(layer "dielectric 1" (type "core") (thickness 1.51) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02) (spec_frequency 1000000000) (dielectric_model {model}))
+(layer "B.Cu" (type "copper") (thickness 0.035))) (pad_to_mask_clearance 0))
+)
+"#
+        );
+        let board = crate::pcb::parse_board(&source).expect("the view parses");
+        assert_eq!(!board.unread().is_empty(), reported, "{model}: {:?}", board.unread());
+    }
+}
