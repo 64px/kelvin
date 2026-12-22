@@ -141,7 +141,7 @@ For Codex, Cursor or Droid, replace `claude-code` with `codex`, `cursor` or `dro
 
 The server speaks MCP 2025-06-18 over stdio, one JSON-RPC message per line. Start it in the project folder: `do {path:"."}` opens that project.
 
-Use `kelvin mcp` for project files. Use `kelvin mcp --attach` for the design open in the app on local port 47913. The default tools are `open`, `search`, `do`, and `render`. Use `kelvin mcp --full-tools` to list all 686 tools individually.
+Use `kelvin mcp` for project files. Use `kelvin mcp --attach` for the design open in the app on local port 47913. The default tools are `open`, `search`, `do`, and `render`. Use `kelvin mcp --full-tools` to list all 690 tools individually.
 
 [Agent commands](docs/ax/mcp.md) · [Routing example](docs/ax/autoroute.md) · [Long jobs](docs/ax/long-jobs.md)
 
