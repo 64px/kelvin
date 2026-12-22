@@ -130,7 +130,7 @@ pub fn job_export_render(job: &PcbRender, reporter: &mut Reporter) -> i32 {
         return ERR_ARGS;
     };
     let Some((mut board, board_file)) = get_board_in(job.base.board_cache.as_ref(), &job.filename, reporter) else { return ERR_INVALID_INPUT_FILE };
-    if refused(&board.kicad11, Output::Model3d, reporter) {
+    if refused(&board.unread(), Output::Model3d, reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     if !job.variant.is_empty() {

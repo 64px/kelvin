@@ -130,7 +130,7 @@ pub fn ensure_path_exists(path: &Path, path_to_file: bool) -> bool {
 
 fn job_export_drill(job: &ExportPcbDrill, reporter: &mut Reporter) -> i32 {
     let Some((board, board_file)) = get_board_in(job.base.board_cache.as_ref(), &job.filename, reporter) else { return ERR_INVALID_INPUT_FILE };
-    if job.generate_map && refused(&board.kicad11, Output::DrillMap, reporter) {
+    if job.generate_map && refused(&board.unread(), Output::DrillMap, reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let board = DropLater::new(board);
@@ -233,7 +233,7 @@ fn job_export_ipcd356(job: &ExportPcbIpcd356, do_not_export_unconnected_pads: bo
 
 fn job_export_gencad(job: &ExportPcbGencad, reporter: &mut Reporter) -> i32 {
     let Some((board, board_file)) = get_board_in(job.base.board_cache.as_ref(), &job.filename, reporter) else { return ERR_INVALID_INPUT_FILE };
-    if refused(&board.kicad11, Output::BoardOutline, reporter) {
+    if refused(&board.unread(), Output::BoardOutline, reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let mut board = DropLater::new(board);
@@ -285,7 +285,7 @@ fn write_chunks(path: &Path, produce: impl FnOnce(&mut dyn FnMut(Vec<u8>))) -> s
 
 fn job_export_ipc2581(job: &ExportPcbIpc2581, reporter: &mut Reporter) -> i32 {
     let Some((board, board_file)) = get_board_in(job.base.board_cache.as_ref(), &job.filename, reporter) else { return ERR_INVALID_INPUT_FILE };
-    if refused(&board.kicad11, Output::Fabrication, reporter) {
+    if refused(&board.unread(), Output::Fabrication, reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let mut board = DropLater::new(board);
@@ -329,7 +329,7 @@ fn job_export_ipc2581(job: &ExportPcbIpc2581, reporter: &mut Reporter) -> i32 {
 
 fn job_export_odb(job: &ExportPcbOdb, reporter: &mut Reporter) -> i32 {
     let Some((board, board_file)) = get_board_in(job.base.board_cache.as_ref(), &job.filename, reporter) else { return ERR_INVALID_INPUT_FILE };
-    if refused(&board.kicad11, Output::Fabrication, reporter) {
+    if refused(&board.unread(), Output::Fabrication, reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let mut board = DropLater::new(board);
@@ -407,7 +407,7 @@ fn default_netclass_clearance(board_file: &BoardFile) -> i32 {
 fn job_export_stats(job: &ExportPcbStats, reporter: &mut Reporter) -> i32 {
     let Some((board, board_file)) = get_board_in(job.base.board_cache.as_ref(), &job.filename, reporter) else { return ERR_INVALID_INPUT_FILE };
     let board = DropLater::new(board);
-    if refused(&board.kicad11, Output::Statistics, reporter) {
+    if refused(&board.unread(), Output::Statistics, reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let options = BoardStatisticsOptions {
@@ -452,7 +452,7 @@ pub fn with_name(path: &Path, name: &str) -> PathBuf {
 fn job_export_pos(job: &ExportPcbPos, reporter: &mut Reporter) -> i32 {
     let Some((board, board_file)) = get_board_in(job.base.board_cache.as_ref(), &job.filename, reporter) else { return ERR_INVALID_INPUT_FILE };
     let board = DropLater::new(board);
-    if refused(&board.kicad11, Output::PartsList, reporter) {
+    if refused(&board.unread(), Output::PartsList, reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let ext = match job.format {

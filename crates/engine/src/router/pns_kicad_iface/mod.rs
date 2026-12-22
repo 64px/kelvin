@@ -8,7 +8,7 @@ mod rules;
 mod sizes;
 mod sync;
 
-use crate::kicad11::{blocks_route, unseen};
+use crate::kicad11::blocks_route;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::fmt;
@@ -123,7 +123,7 @@ impl<'b> KicadIface<'b> {
         project: Option<&ProjectFile>,
         use_connected_track_width: bool,
     ) -> Result<KicadIface<'b>, KicadIfaceError> {
-        if let Some(message) = blocks_route(unseen(&board.kicad11)) {
+        if let Some(message) = blocks_route(&board.unread()) {
             return Err(KicadIfaceError::Unread(message));
         }
         let net_class_names = board.nets.iter().map(|name| rules.net_settings().effective_net_class(name).name()).collect();

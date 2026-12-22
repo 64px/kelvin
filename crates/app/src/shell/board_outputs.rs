@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use kelvin_engine::atomic_file;
 use kelvin_engine::core::{ArgDef, ArgKind, Engine};
-use kelvin_engine::kicad11::{Output, refusal, unseen};
+use kelvin_engine::kicad11::{Output, refusal};
 use kelvin_engine::jobs::{ExportPcbGencad, ExportPcbIpcd356, Job};
 use kelvin_engine::pcb::export::build_bom_from_board::gen_bom_file_from_board;
 use kelvin_engine::pcb::export::export_footprint_associations::recreate_cmp_file;
@@ -304,7 +304,7 @@ fn run_bom(engine: &Engine, _: &Value, file: &Path) -> Result<Task, String> {
 }
 
 fn unread_parts(board: &kelvin_engine::pcb::board::Board) -> Result<(), String> {
-    refusal(unseen(&board.kicad11), Output::PartsList).map_or(Ok(()), Err)
+    refusal(&board.unread(), Output::PartsList).map_or(Ok(()), Err)
 }
 
 fn spec_of(action: Action) -> Option<&'static ExportSpec> {

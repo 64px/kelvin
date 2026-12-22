@@ -1,4 +1,4 @@
-use crate::kicad11::{blocks_route, unseen};
+use crate::kicad11::blocks_route;
 use super::CommandError;
 use super::design::Design;
 
@@ -15,7 +15,7 @@ const ROUTING: &[&str] = &[
 ];
 
 fn readable_for_routing(design: &Design) -> Result<(), CommandError> {
-    let found = design.board.as_ref().and_then(|(_, board)| blocks_route(unseen(&board.kicad11)));
+    let found = design.board.as_ref().and_then(|(_, board)| blocks_route(&board.unread()));
     found.map_or(Ok(()), |message| Err(CommandError::Refused(message)))
 }
 

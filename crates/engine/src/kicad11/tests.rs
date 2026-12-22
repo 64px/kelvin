@@ -7,7 +7,7 @@ use crate::pcb::drc::provider::RunOptions;
 use crate::pcb::layer::{B_CU, F_CU};
 use crate::sch::erc::describe::Units;
 
-use super::{Output, refusal, unseen};
+use super::{Output, refusal};
 
 const ELLIPSE: &str = "22222222-2222-2222-2222-222222222222";
 
@@ -35,7 +35,7 @@ fn folder(name: &str) -> PathBuf {
 #[test]
 fn a_hidden_copper_ellipse_blocks_that_layers_outputs_only() {
     let board = crate::pcb::parse_board(&board_with_an_ellipse()).expect("the view parses");
-    let found = unseen(&board.kicad11);
+    let found = &board.unread();
     let front = refusal(found, Output::Plot(&[F_CU])).expect("the front copper plot lacks the ellipse");
     assert!(front.contains("ellipses on F.Cu (1 on the board)"), "{front}");
     assert!(refusal(found, Output::Fabrication).is_some());
@@ -180,9 +180,9 @@ fn routing_is_refused_around_unread_copper() {
 fn a_non_component_pad_opens_and_stays_non_component_when_its_number_changes() {
     let source = "(footprint \"X\" (version 20261031) (generator \"pcbnew\") (layer \"F.Cu\") (pad \"1\" non_component circle (at 0 0) (size 1 1) (layers \"F.Cu\") (uuid \"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb\")))\n";
     let mut footprint = crate::pcb::parse_footprint(source).expect("the view parses");
-    let copper = refusal(unseen(&footprint.kicad11), Output::Plot(&[F_CU])).expect("the aperture attribute differs");
+    let copper = refusal(&footprint.unread(), Output::Plot(&[F_CU])).expect("the aperture attribute differs");
     assert!(copper.contains("non-component pads"), "{copper}");
-    assert_eq!(refusal(unseen(&footprint.kicad11), Output::DrillFiles), None);
+    assert_eq!(refusal(&footprint.unread(), Output::DrillFiles), None);
     footprint.pads[0].number = "2".to_owned();
     let written = crate::pcb::write_footprint(&footprint);
     assert!(written.contains("\"2\" non_component circle"), "{written}");
@@ -214,4 +214,21 @@ fn bold_text_of_a_kicad_11_file_is_drawn_1_6_times_as_thick_and_saved_at_its_bas
     label.base.stroke_width = 320_000;
     let written = crate::pcb::write_footprint(&footprint);
     assert!(written.contains("(thickness 0.2)"), "{written}");
+}
+
+#[test]
+fn deleting_the_unread_item_clears_the_refusal_before_any_save() {
+    let source = format!(
+        r#"(kicad_pcb (version 20261031) (generator "pcbnew") (generator_version "11.0")
+(general (thickness 1.6)) (paper "A4")
+(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+(setup (pad_to_mask_clearance 0))
+(gr_line (start 0 0) (end 10 0) (stroke (width 0.1) (type solid)) (end_shape arrow (length 3) (width 3)) (layer "F.Cu") (uuid "{ELLIPSE}"))
+)
+"#
+    );
+    let mut board = crate::pcb::parse_board(&source).expect("the view parses");
+    assert!(refusal(&board.unread(), Output::Plot(&[F_CU])).is_some());
+    board.drawings = Default::default();
+    assert_eq!(refusal(&board.unread(), Output::Plot(&[F_CU])), None);
 }

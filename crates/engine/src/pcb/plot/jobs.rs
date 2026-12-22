@@ -266,7 +266,7 @@ pub fn resolve_layer_refs(refs: &[LayerRef]) -> Vec<PcbLayerId> {
 fn job_export_pos_gerber(job: &ExportPcbPos, reporter: &mut Reporter) -> i32 {
     let Some(loaded) = read_board(job.base.board_cache.as_ref(), &job.filename, reporter, true) else { return ERR_INVALID_INPUT_FILE };
     let loaded = DropLater::new(loaded);
-    if refused(&loaded.board.kicad11, Output::PartsList, reporter) || job.gerber_board_edge && refused(&loaded.board.kicad11, Output::BoardOutline, reporter) {
+    if refused(&loaded.board.unread(), Output::PartsList, reporter) || job.gerber_board_edge && refused(&loaded.board.unread(), Output::BoardOutline, reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let out_path = output_file_path(&job.base, &loaded.file, "gbr");
@@ -354,7 +354,7 @@ fn plot_svg(job: &ExportPcbSvg, mut loaded: DropLater<LoadedBoard>, reporter: &m
     if layers.is_empty() {
         return no_layers(reporter);
     }
-    if refused(&loaded.board.kicad11, Output::Plot(&[layers.as_slice(), &common_layers].concat()), reporter) {
+    if refused(&loaded.board.unread(), Output::Plot(&[layers.as_slice(), &common_layers].concat()), reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let mut plot_opts = PlotParams::default();
@@ -375,7 +375,7 @@ fn job_export_dxf(job: &ExportPcbDxf, text_mode: PlotTextMode, reporter: &mut Re
     if layers.is_empty() {
         return no_layers(reporter);
     }
-    if refused(&loaded.board.kicad11, Output::Plot(&[layers.as_slice(), &common_layers].concat()), reporter) {
+    if refused(&loaded.board.unread(), Output::Plot(&[layers.as_slice(), &common_layers].concat()), reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let single = job.gen_mode == DxfGenMode::Single;
@@ -414,7 +414,7 @@ fn job_export_pdf(job: &ExportPcbPdf, hidden_items: &[i32], reporter: &mut Repor
     if layers.is_empty() {
         return no_layers(reporter);
     }
-    if refused(&loaded.board.kicad11, Output::Plot(&[layers.as_slice(), &common_layers].concat()), reporter) {
+    if refused(&loaded.board.unread(), Output::Plot(&[layers.as_slice(), &common_layers].concat()), reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let output_is_single = plot_all_layers_one_file || job.pdf_single;
@@ -449,7 +449,7 @@ fn job_export_ps(job: &ExportPcbPs, reporter: &mut Reporter) -> i32 {
     if layers.is_empty() {
         return no_layers(reporter);
     }
-    if refused(&loaded.board.kicad11, Output::Plot(&[layers.as_slice(), &common_layers].concat()), reporter) {
+    if refused(&loaded.board.unread(), Output::Plot(&[layers.as_slice(), &common_layers].concat()), reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let single = job.gen_mode == PsGenMode::Single;
@@ -532,7 +532,7 @@ fn job_export_gerbers(job: &ExportPcbGerbers, reporter: &mut Reporter) -> i32 {
     };
     let verbatim_layers = verbatim_sequence.as_deref().unwrap_or(&[]);
     let plotted: Vec<PcbLayerId> = layers_to_plot.seq().into_iter().chain(verbatim_layers.iter().copied()).collect();
-    if refused(&loaded.board.kicad11, Output::Plot(&[plotted.as_slice(), &plot_on_all_layers_sequence].concat()), reporter) {
+    if refused(&loaded.board.unread(), Output::Plot(&[plotted.as_slice(), &plot_on_all_layers_sequence].concat()), reporter) {
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     if job.create_jobs_file {
@@ -660,7 +660,7 @@ fn job_export_fp_svg(job: &FpExportSvg, reporter: &mut Reporter) -> i32 {
             }
             single_fp_plotted = true;
         }
-        if refused(&footprint.kicad11, Output::Plot(&layers), reporter) {
+        if refused(&footprint.unread(), Output::Plot(&layers), reporter) {
             return ERR_INVALID_OUTPUT_CONFLICT;
         }
         if do_fp_export_svg(job, footprint, &out_path, &layers, reporter) != OK {

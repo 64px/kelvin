@@ -2,7 +2,7 @@
 // pcbnew/dialogs/dialog_board_statistics.cpp (getDataFromPCB, saveReportClicked) and
 // common/preview_items/ruler_item.cpp (RULER_ITEM::GetDimensionStrings) as queries.
 
-use crate::kicad11::{blocks_route, Output, refusal, unseen};
+use crate::kicad11::{blocks_route, Output, refusal};
 use crate::core::FileArg;
 use crate::core::{Effect, ReadScope};
 use serde_json::{Value as Json, json};
@@ -72,7 +72,7 @@ fn statistics(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
         .and_then(|class| class.clearance)
         .unwrap_or(0.2);
     let json = args.text("format") == "json";
-    if let Some(message) = refusal(unseen(&design.pcb().kicad11), Output::Statistics) {
+    if let Some(message) = refusal(&design.pcb().unread(), Output::Statistics) {
         return Err(CommandError::Refused(message));
     }
     let report = board_statistics(design.pcb(), &options, mm_to_iu(default_clearance), units, json, &project_name, &board_name);
@@ -99,7 +99,7 @@ fn hyperlynx(engine: &Engine, _args: &Args) -> Result<Json, CommandError> {
     if design.board.is_none() {
         return Err(CommandError::Refused("the design has no board".to_string()));
     }
-    if let Some(message) = refusal(unseen(&design.pcb().kicad11), Output::BoardOutline) {
+    if let Some(message) = refusal(&design.pcb().unread(), Output::BoardOutline) {
         return Err(CommandError::Refused(message));
     }
     let file_name = design.file(DocId::Board).to_string_lossy().into_owned();
@@ -145,7 +145,7 @@ fn idf(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
         .as_ref()
         .map(|project| project.footprint_libraries().into_iter().map(|library| (library.nickname, library.path)).collect())
         .unwrap_or_default();
-    if let Some(message) = refusal(unseen(&board.kicad11), Output::BoardOutline) {
+    if let Some(message) = refusal(&board.unread(), Output::BoardOutline) {
         return Err(CommandError::Refused(message));
     }
     let models = IdfModels { resolver: &resolver, footprint_libraries: &footprint_libraries };
@@ -201,7 +201,7 @@ fn vrml(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
     let copy = args.bool("copy_models");
     job.vrml_model_dir = if copy { args.text("models_dir").to_string() } else { String::new() };
     job.vrml_relative_paths = copy && args.bool("relative_paths");
-    if let Some(message) = refusal(unseen(&design.pcb().kicad11), Output::Model3d) {
+    if let Some(message) = refusal(&design.pcb().unread(), Output::Model3d) {
         return Err(CommandError::Refused(message));
     }
     let mut reporter = Reporter::default();
@@ -233,7 +233,7 @@ fn specctra_dsn(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
     }
     let path = args.opt_text("path").map_or_else(|| design.file(DocId::Board).with_extension("dsn").to_string_lossy().into_owned(), str::to_string);
     let project = engine.project.as_ref().map(|project| &project.file);
-    if let Some(message) = blocks_route(unseen(&design.pcb().kicad11)) {
+    if let Some(message) = blocks_route(&design.pcb().unread()) {
         return Err(CommandError::Refused(message));
     }
     let mut board = design.pcb().clone();

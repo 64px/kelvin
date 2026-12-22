@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use crate::kicad11::{incomplete_check, unseen};
+use crate::kicad11::incomplete_check;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -404,7 +404,7 @@ impl Ax<'_> {
         let identity = args.identities.then(|| super::saved::identity(self.engine));
         let saved = args.saved.then(|| SavedCheck::of(self.engine, args));
         let handles = self.engine.ax_cache.0.handles.get(self.engine.revision(), || super::handles::HandleIndex::build(self.engine));
-        let incomplete = self.engine.design().board.as_ref().filter(|_| !args.erc).and_then(|(_, board)| incomplete_check(unseen(&board.kicad11)));
+        let incomplete = self.engine.design().board.as_ref().filter(|_| !args.erc).and_then(|(_, board)| incomplete_check(&board.unread()));
         Ok(CheckJob { incomplete, saved, handles, library_checks: Some(library_checks), unmatched_parity, coverage, identity, run, per_rule, from: args.from, scope: scope_text(&scope, args.erc), scope_args, revision: self.engine.revision(), names: self.names.clone(), slots: self.engine.ax_cache.0.clone(), drafted: self.engine.drafting(), progress: self.engine.interrupt() })
     }
 

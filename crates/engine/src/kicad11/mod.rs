@@ -7,6 +7,7 @@ mod view;
 
 use crate::pcb::export::{Reporter, Severity};
 use crate::sexpr::{FormatMode, ParseError};
+use std::borrow::Cow;
 
 pub const SEXPR_BOARD_FILE_VERSION_11: i32 = 20261031;
 pub const SEXPR_SCHEMATIC_FILE_VERSION_11: i32 = 20261130;
@@ -115,8 +116,16 @@ pub fn unseen(origin: &Option<std::sync::Arc<Origin>>) -> &[Unseen] {
     origin.as_deref().map_or(&[], Origin::unseen)
 }
 
-pub fn refused(origin: &Option<std::sync::Arc<Origin>>, output: Output, reporter: &mut Reporter) -> bool {
-    let Some(message) = refusal(unseen(origin), output) else { return false };
+pub fn unread<'a>(origin: &'a Option<std::sync::Arc<Origin>>, written: impl FnOnce() -> String) -> Cow<'a, [Unseen]> {
+    let Some(origin) = origin.as_deref().filter(|origin| !origin.unseen.is_empty()) else { return Cow::Borrowed(&[]) };
+    match View::of(&written(), origin.kind) {
+        Ok(Some(view)) => Cow::Owned(view.unseen),
+        _ => Cow::Borrowed(&origin.unseen),
+    }
+}
+
+pub fn refused(unread: &[Unseen], output: Output, reporter: &mut Reporter) -> bool {
+    let Some(message) = refusal(unread, output) else { return false };
     reporter.report(format!("{message}\n"), Severity::Error);
     true
 }

@@ -2,7 +2,7 @@
 // PCB_IO_KICAD_SEXPR::FootprintSave (pcbnew/pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.cpp). Writing files is the save's
 // work: the command opens one library document for each exported footprint.
 
-use crate::kicad11::{unplaceable, unseen};
+use crate::kicad11::unplaceable;
 use serde_json::json;
 
 use crate::geom::V2;
@@ -42,7 +42,7 @@ fn export_footprints(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
     let nickname = args.text("library");
     let dir = library_dir(commit.design(), nickname)?;
     let board = commit.design().pcb();
-    if let Some(message) = unplaceable(unseen(&board.kicad11), "the board footprints to a library") {
+    if let Some(message) = unplaceable(&board.unread(), "the board footprints to a library") {
         return Err(CommandError::Refused(message));
     }
     if board.footprints.is_empty() {

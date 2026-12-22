@@ -2,7 +2,7 @@
 // pcbnew/tools/pcb_control.cpp (AppendDesignBlock, AppendBoard, placeBoardItems), with the uuid reset of an appending
 // read (PCB_IO_KICAD_SEXPR_PARSER::CurStrToKIID with m_appendToExisting).
 
-use crate::kicad11::{unplaceable, unseen};
+use crate::kicad11::unplaceable;
 use crate::core::Effect;
 use std::collections::{BTreeSet, HashMap};
 
@@ -391,7 +391,7 @@ pub(super) fn place(commit: &mut Commit, block: &DesignBlock, placement: &Placem
     let text = crate::richio::read_utf8_text(&file).map_err(|error| CommandError::Refused(format!("The board could not be loaded: {error}.")))?;
     let loaded = crate::pcb::parse_board(&text)
         .map_err(|error| CommandError::Refused(format!("The board could not be loaded: {error}.")))?;
-    if let Some(message) = unplaceable(unseen(&loaded.kicad11), "this design block") {
+    if let Some(message) = unplaceable(&loaded.unread(), "this design block") {
         return Err(CommandError::Refused(message));
     }
     let items = appended_items(commit, &loaded)?;

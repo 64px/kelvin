@@ -202,6 +202,18 @@ pub fn write_board(board: &board::Board) -> String {
     }
 }
 
+impl board::Board {
+    pub fn unread(&self) -> std::borrow::Cow<'_, [crate::kicad11::Unseen]> {
+        crate::kicad11::unread(&self.kicad11, || write_board(self))
+    }
+}
+
+impl Footprint {
+    pub fn unread(&self) -> std::borrow::Cow<'_, [crate::kicad11::Unseen]> {
+        crate::kicad11::unread(&self.kicad11, || write_footprint(self))
+    }
+}
+
 pub fn board_matches_after_reload(open: &board::Board, saved: &board::Board) -> bool {
     if !saved.footprints.iter().any(|fp| !fp.generated_field_ids.is_empty()) {
         return board_text(open, true) == board_text(saved, true);

@@ -4,7 +4,7 @@
 // functions of pcbnew/board.cpp (RecordDRCExclusions, ResolveDRCExclusions).
 
 use crate::pcb::board::Board;
-use crate::kicad11::{incomplete_check, unseen};
+use crate::kicad11::incomplete_check;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -52,7 +52,7 @@ pub(crate) enum MeasuredBound {
 }
 
 pub(crate) fn note_unread(board: &Board, violations: &mut Vec<Violation>) {
-    if let Some(message) = incomplete_check(unseen(&board.kicad11)) {
+    if let Some(message) = incomplete_check(&board.unread()) {
         let mut violation = Violation::new(DrcCode::GenericError, Vec::new(), V2::default(), MarkerLayer::Board(F_CU));
         violation.message = message;
         violations.push(violation);

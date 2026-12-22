@@ -1,4 +1,4 @@
-use crate::kicad11::{notice, unseen};
+use crate::kicad11::notice;
 use super::*;
 
 #[derive(Debug, Default)]
@@ -33,7 +33,7 @@ impl Engine {
     }
 
     pub fn unread_notices(&self) -> Vec<String> {
-        let board = self.design.board.iter().filter_map(|(_, board)| notice(unseen(&board.kicad11)));
+        let board = self.design.board.iter().filter_map(|(_, board)| notice(&board.unread()));
         let schematic = self.design.schematic.iter().filter_map(|schematic| notice(&schematic.kicad11_unseen()));
         board.chain(schematic).collect()
     }

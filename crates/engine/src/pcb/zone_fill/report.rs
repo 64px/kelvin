@@ -1,6 +1,6 @@
 use crate::pcb::zone::Zone;
 use super::refused_zone_warning;
-use crate::kicad11::{blocks_fill, unseen};
+use crate::kicad11::blocks_fill;
 use super::super::drc::engine::{DrcEngine, RulesError};
 use super::super::connectivity::ConnectivityData;
 use super::super::board::Board;
@@ -29,7 +29,7 @@ impl FillReport {
 }
 
 pub(super) fn unread_reason(board: &Board, zone: &Zone) -> Option<String> {
-    blocks_fill(unseen(&board.kicad11), &zone.layers.seq())
+    blocks_fill(&board.unread(), &zone.layers.seq())
 }
 
 pub fn kept_zone_warning(board: &Board, zone: Kiid) -> String {
