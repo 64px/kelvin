@@ -43,7 +43,6 @@ mod theme_scan;
 mod words;
 mod kicad11;
 mod kicad_cli;
-mod kicad_watch;
 mod fp_svg;
 mod cli;
 mod cli_jobs;
@@ -306,7 +305,6 @@ fn run() -> ExitCode {
         ["package-check", folder, "--archives", archives] => package::check(folder, Some(archives)),
         ["journey-oracle", kind @ ("drc" | "drc-saved" | "erc" | "sym" | "fp" | "gerbers" | "drills" | "drills-separate"), input, output] => kicad_cli::journey(kind, input, output),
         ["kicad-cli-check"] => kicad_cli::check(),
-        ["kicad-watch"] => kicad_watch::run(),
         ["network-check"] => network_check(),
         ["barcode-compare", rest @ ..] if rest.len() <= 1 => barcode::compare(rest),
         ["pns-regressions"] => pns::regressions(false),

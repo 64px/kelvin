@@ -275,3 +275,18 @@ fn only_a_dielectric_model_that_depends_on_frequency_is_reported_as_unread() {
         assert_eq!(!board.unread().is_empty(), reported, "{model}: {:?}", board.unread());
     }
 }
+
+#[test]
+fn a_board_with_drill_tolerances_saves_unchanged_and_refuses_the_outputs_that_would_drop_them() {
+    let source = r#"(kicad_pcb (version 20261217) (generator "pcbnew") (generator_version "11.0")
+(general (thickness 1.6)) (paper "A4")
+(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+(setup (pad_to_mask_clearance 0) (drill_symbol_profile (size 1) (width 0.1) (freeze_assignments yes) (tolerance (plated 0.076 0.076) (non_plated 0.05 0.05))))
+)
+"#;
+    let board = crate::pcb::parse_board(source).expect("the view parses");
+    assert_eq!(crate::pcb::write_board(&board), source);
+    let refused = refusal(&board.unread(), Output::Fabrication).expect("IPC-2581 and ODB++ quote the tolerance");
+    assert!(refused.contains("drill hole tolerances"), "{refused}");
+    assert_eq!(refusal(&board.unread(), Output::Plot(&[F_CU])), None);
+}

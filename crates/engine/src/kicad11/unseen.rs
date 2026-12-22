@@ -13,6 +13,7 @@ pub enum Gap {
     Knockout,
     DrillChart,
     DrillSymbol,
+    DrillTolerance,
     StackupTable,
     NonComponentPad,
     LinkedPlacement,
@@ -66,6 +67,7 @@ impl Gap {
             Gap::Knockout => "knockout table cells",
             Gap::DrillChart => "drill charts and drill maps",
             Gap::DrillSymbol => "drill symbol settings",
+            Gap::DrillTolerance => "drill hole tolerances",
             Gap::StackupTable => "stackup tables",
             Gap::NonComponentPad => "non-component pads (read as connector pads)",
             Gap::LinkedPlacement => "links between placement rule areas",
@@ -121,7 +123,7 @@ impl Unseen {
         let gap = self.gap;
         match output {
             Output::Plot(layers) => gap.is_drawn() && self.on_any(layers) || gap == Gap::NonComponentPad && layers.iter().any(|layer| layer.is_external_copper()),
-            Output::Fabrication => gap.is_drawn() || matches!(gap, Gap::FootprintHeight | Gap::NonComponentPad),
+            Output::Fabrication => gap.is_drawn() || matches!(gap, Gap::FootprintHeight | Gap::NonComponentPad | Gap::DrillTolerance),
             Output::Model3d => gap == Gap::ExtrudedModel || gap.is_drawn() && self.is_on_board_body(),
             Output::DrillFiles => false,
             Output::DrillMap => gap == Gap::DrillSymbol || gap.is_drawn() && self.on_any(&[EDGE_CUTS]),
@@ -259,6 +261,7 @@ fn gap_of(list: &List, parent: &str, kind: Kind, version: i32) -> Option<Gap> {
         });
     }
     match name {
+        "tolerance" if parent == "drill_symbol_profile" => Some(Gap::DrillTolerance),
         "image" if version >= IMAGE_SCALE_VERSION => Some(Gap::Image),
         "number" if parent == "pin" && list.atom(0).is_some_and(|atom| atom.raw.starts_with('[') && atom.raw.contains('\\')) => Some(Gap::StackedPinEscape),
         _ => None,

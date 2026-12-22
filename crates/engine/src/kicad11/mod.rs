@@ -9,7 +9,7 @@ use crate::pcb::export::{Reporter, Severity};
 use crate::sexpr::{FormatMode, ParseError};
 use std::borrow::Cow;
 
-pub const SEXPR_BOARD_FILE_VERSION_11: i32 = 20261031;
+pub const SEXPR_BOARD_FILE_VERSION_11: i32 = 20261217;
 pub const SEXPR_SCHEMATIC_FILE_VERSION_11: i32 = 20261130;
 pub const SEXPR_SYMBOL_LIB_FILE_VERSION_11: i32 = 20261130;
 
