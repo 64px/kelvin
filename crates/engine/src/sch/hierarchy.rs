@@ -608,6 +608,10 @@ mod tests {
 }
 
 impl Schematic {
+    pub fn kicad11_rules_note(&self) -> Option<&'static str> {
+        self.screens.iter().find_map(|loaded| crate::kicad11::rules_note(&loaded.screen.kicad11))
+    }
+
     pub fn kicad11_unseen(&self) -> Vec<Unseen> {
         self.screens
             .iter()

@@ -232,3 +232,28 @@ fn deleting_the_unread_item_clears_the_refusal_before_any_save() {
     board.drawings = Default::default();
     assert_eq!(refusal(&board.unread(), Output::Plot(&[F_CU])), None);
 }
+
+#[test]
+fn a_check_of_a_kicad_11_board_says_once_that_kicad_10_rules_were_used_and_a_kicad_10_board_does_not() {
+    let note = "Kelvin checked this KiCad 11 file with KiCad 10's rules";
+    for (version, expected) in [("20261031", 1), ("20260206", 0)] {
+        let dir = folder(version);
+        let file = dir.join("b.kicad_pcb");
+        let board = format!(
+            r#"(kicad_pcb (version {version}) (generator "pcbnew") (generator_version "11.0")
+(general (thickness 1.6)) (paper "A4")
+(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+(setup (pad_to_mask_clearance 0))
+)
+"#
+        );
+        std::fs::write(&file, board).expect("the board is written");
+        let mut engine = Engine::open(&file).expect("the board opens");
+        let input = DrcInput::new(&engine).expect("a board to check");
+        let report = input.report(RunOptions { units: crate::libeval::units::EdaUnits::Mm, report_all_track_errors: false, test_footprints: false }, 7, false, None).expect("a report");
+        assert_eq!(report.matches(note).count(), expected, "{report}");
+        let reply = serde_json::to_value(engine.ax().check(&crate::ax::CheckArgs::default()).expect("a check").run()).expect("a reply");
+        assert_eq!(reply.to_string().matches(note).count(), expected, "{reply}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}

@@ -124,6 +124,12 @@ pub fn unread<'a>(origin: &'a Option<std::sync::Arc<Origin>>, written: impl FnOn
     }
 }
 
+pub const RULES_NOTE: &str = "Kelvin checked this KiCad 11 file with KiCad 10's rules, so KiCad 11 may report different items.";
+
+pub fn rules_note(origin: &Option<std::sync::Arc<Origin>>) -> Option<&'static str> {
+    origin.is_some().then_some(RULES_NOTE)
+}
+
 pub fn refused(unread: &[Unseen], output: Output, reporter: &mut Reporter) -> bool {
     let Some(message) = refusal(unread, output) else { return false };
     reporter.report(format!("{message}\n"), Severity::Error);
