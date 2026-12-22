@@ -2,6 +2,7 @@
 // pcbnew/dialogs/dialog_board_statistics.cpp (getDataFromPCB, saveReportClicked) and
 // common/preview_items/ruler_item.cpp (RULER_ITEM::GetDimensionStrings) as queries.
 
+use crate::kicad11::{Output, refusal, unseen};
 use crate::core::FileArg;
 use crate::core::{Effect, ReadScope};
 use serde_json::{Value as Json, json};
@@ -138,6 +139,9 @@ fn idf(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
         .as_ref()
         .map(|project| project.footprint_libraries().into_iter().map(|library| (library.nickname, library.path)).collect())
         .unwrap_or_default();
+    if let Some(message) = refusal(unseen(&board.kicad11), Output::BoardOutline) {
+        return Err(CommandError::Refused(message));
+    }
     let models = IdfModels { resolver: &resolver, footprint_libraries: &footprint_libraries };
     let files = export_idf3(board, board_path, &options, &models, &DateTime::now()).map_err(|error| CommandError::Refused(format!("IDF Export Failed:\n{error}")))?;
     Ok(json!({ "emn": files.board, "emp": files.library }))
@@ -191,6 +195,9 @@ fn vrml(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
     let copy = args.bool("copy_models");
     job.vrml_model_dir = if copy { args.text("models_dir").to_string() } else { String::new() };
     job.vrml_relative_paths = copy && args.bool("relative_paths");
+    if let Some(message) = refusal(unseen(&design.pcb().kicad11), Output::Model3d) {
+        return Err(CommandError::Refused(message));
+    }
     let mut reporter = Reporter::default();
     let text = board_vrml_text(design.pcb(), board_path, engine.project.as_ref(), &job, &out_path, false, &mut reporter)
         .map_err(|error| CommandError::Refused(error.message))?

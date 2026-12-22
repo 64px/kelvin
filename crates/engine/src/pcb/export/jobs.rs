@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/pcbnew_jobs_handler.cpp (the fabrication export jobs), common/jobs/job.cpp
 // (GetFullOutputPath) and common/paths.cpp (EnsurePathExists).
 
+use crate::kicad11::{Output, refused};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -129,6 +130,9 @@ pub fn ensure_path_exists(path: &Path, path_to_file: bool) -> bool {
 
 fn job_export_drill(job: &ExportPcbDrill, reporter: &mut Reporter) -> i32 {
     let Some((board, board_file)) = get_board_in(job.base.board_cache.as_ref(), &job.filename, reporter) else { return ERR_INVALID_INPUT_FILE };
+    if job.generate_map && refused(&board.kicad11, Output::DrillMap, reporter) {
+        return ERR_INVALID_OUTPUT_CONFLICT;
+    }
     let board = DropLater::new(board);
     let out_path = full_output_path(&job.base);
     if !ensure_path_exists(&out_path, false) {
@@ -229,6 +233,9 @@ fn job_export_ipcd356(job: &ExportPcbIpcd356, do_not_export_unconnected_pads: bo
 
 fn job_export_gencad(job: &ExportPcbGencad, reporter: &mut Reporter) -> i32 {
     let Some((board, board_file)) = get_board_in(job.base.board_cache.as_ref(), &job.filename, reporter) else { return ERR_INVALID_INPUT_FILE };
+    if refused(&board.kicad11, Output::BoardOutline, reporter) {
+        return ERR_INVALID_OUTPUT_CONFLICT;
+    }
     let mut board = DropLater::new(board);
     let connectivity = build_connectivity(&mut board);
     let options = GencadOptions {
@@ -278,6 +285,9 @@ fn write_chunks(path: &Path, produce: impl FnOnce(&mut dyn FnMut(Vec<u8>))) -> s
 
 fn job_export_ipc2581(job: &ExportPcbIpc2581, reporter: &mut Reporter) -> i32 {
     let Some((board, board_file)) = get_board_in(job.base.board_cache.as_ref(), &job.filename, reporter) else { return ERR_INVALID_INPUT_FILE };
+    if refused(&board.kicad11, Output::Fabrication, reporter) {
+        return ERR_INVALID_OUTPUT_CONFLICT;
+    }
     let mut board = DropLater::new(board);
     let connectivity = DropLater::new(build_connectivity(&mut board));
     let out_path = output_file_path(&job.base, &board_file, if job.compress { "zip" } else { "xml" });
@@ -319,6 +329,9 @@ fn job_export_ipc2581(job: &ExportPcbIpc2581, reporter: &mut Reporter) -> i32 {
 
 fn job_export_odb(job: &ExportPcbOdb, reporter: &mut Reporter) -> i32 {
     let Some((board, board_file)) = get_board_in(job.base.board_cache.as_ref(), &job.filename, reporter) else { return ERR_INVALID_INPUT_FILE };
+    if refused(&board.kicad11, Output::Fabrication, reporter) {
+        return ERR_INVALID_OUTPUT_CONFLICT;
+    }
     let mut board = DropLater::new(board);
     let mut connectivity = DropLater::new(build_connectivity(&mut board));
     let mut base = job.base.clone();

@@ -1090,6 +1090,10 @@ impl State {
         for message in opened.engine.load_errors() {
             eprintln!("kelvin: {message}");
         }
+        let not_shown = opened.engine.unread_notices();
+        if !not_shown.is_empty() {
+            self.say(feedback::Kind::LoadFailed, "Not everything in this file is shown", not_shown.join("\n"));
+        }
         let incomplete: Vec<&str> = opened.engine.design().schematic.iter().flat_map(|schematic| &schematic.screens).filter_map(|loaded| Some(loaded.screen.load_error.as_ref()?.error.as_str())).collect();
         if !incomplete.is_empty() {
             self.say(feedback::Kind::LoadFailed, "Sheet not loaded completely", incomplete.join("\n"));

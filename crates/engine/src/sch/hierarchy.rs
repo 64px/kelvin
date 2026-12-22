@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp (LoadSchematicFile, loadHierarchy) and
 // eeschema/sch_sheet_path.cpp (BuildSheetList, TestForRecursion, SortByPageNumbers, ComparePageNum, GetOrdinalPath).
 
+use crate::kicad11::{Unseen, unseen};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
@@ -603,5 +604,17 @@ mod tests {
         expected.sort_unstable();
         sort_by_page_numbers(&mut list);
         assert_eq!(list.iter().map(|sheet| sheet.screen).collect::<Vec<_>>(), expected.iter().map(|(_, screen)| *screen).collect::<Vec<_>>());
+    }
+}
+
+impl Schematic {
+    pub fn kicad11_unseen(&self) -> Vec<Unseen> {
+        self.screens
+            .iter()
+            .flat_map(|loaded| {
+                let file = loaded.file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+                unseen(&loaded.screen.kicad11).iter().map(move |item| Unseen { place: format!("{} of {file}", item.place), ..item.clone() })
+            })
+            .collect()
     }
 }

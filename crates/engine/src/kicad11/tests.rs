@@ -1,0 +1,118 @@
+use std::path::PathBuf;
+
+use crate::core::Engine;
+use crate::core::checks::{DrcInput, erc_input, erc_report_file};
+use crate::jobs::{ExportPcbGerbers, Job};
+use crate::pcb::drc::provider::RunOptions;
+use crate::pcb::layer::{B_CU, F_CU};
+use crate::sch::erc::describe::Units;
+
+use super::{Output, refusal, unseen};
+
+const ELLIPSE: &str = "22222222-2222-2222-2222-222222222222";
+
+fn board_with_an_ellipse() -> String {
+    format!(
+        r#"(kicad_pcb (version 20261031) (generator "pcbnew") (generator_version "11.0")
+(general (thickness 1.6)) (paper "A4")
+(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+(setup (pad_to_mask_clearance 0))
+(gr_line (start 0 0) (end 10 0) (stroke (width 0.1) (type solid)) (layer "F.Cu") (uuid "11111111-1111-1111-1111-111111111111"))
+(gr_line (start 0 5) (end 10 5) (stroke (width 0.1) (type solid)) (layer "F.Cu") (uuid "33333333-3333-3333-3333-333333333333"))
+(gr_ellipse (center 10 10) (radius_x 2) (radius_y 1) (rotation_angle 0) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Cu") (uuid "{ELLIPSE}"))
+(group "G" (uuid "44444444-4444-4444-4444-444444444444") (members "11111111-1111-1111-1111-111111111111" "{ELLIPSE}"))
+)
+"#
+    )
+}
+
+fn folder(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("kelvin-kicad11-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a scratch folder");
+    dir
+}
+
+#[test]
+fn a_hidden_copper_ellipse_blocks_that_layers_outputs_only() {
+    let board = crate::pcb::parse_board(&board_with_an_ellipse()).expect("the view parses");
+    let found = unseen(&board.kicad11);
+    let front = refusal(found, Output::Plot(&[F_CU])).expect("the front copper plot lacks the ellipse");
+    assert!(front.contains("1 ellipses on F.Cu (on the board)"), "{front}");
+    assert!(refusal(found, Output::Fabrication).is_some());
+    assert_eq!(refusal(found, Output::Plot(&[B_CU])), None);
+    assert_eq!(refusal(found, Output::DrillFiles), None);
+    assert_eq!(refusal(found, Output::Netlist), None);
+}
+
+#[test]
+fn the_gerber_job_writes_no_file_for_a_board_it_cannot_draw() {
+    let dir = folder("gerber");
+    let file = dir.join("b.kicad_pcb");
+    std::fs::write(&file, board_with_an_ellipse()).expect("the board is written");
+    let mut job = ExportPcbGerbers::default();
+    job.plot.filename = file.to_string_lossy().into_owned();
+    job.base.output_path = format!("{}/", dir.join("out").display());
+    let outcome = crate::pcb::plot::jobs::run(&Job::ExportPcbGerbers(job)).expect("a plot job");
+    let written = std::fs::read_dir(dir.join("out")).map_or(0, Iterator::count);
+    std::fs::remove_dir_all(&dir).ok();
+    assert_ne!(outcome.code, 0);
+    assert_eq!(written, 0, "{:?}", outcome.reporter.messages);
+}
+
+#[test]
+fn a_drc_report_of_a_board_with_hidden_items_is_never_clean() {
+    let dir = folder("drc");
+    let file = dir.join("b.kicad_pcb");
+    std::fs::write(&file, board_with_an_ellipse()).expect("the board is written");
+    let engine = Engine::open(&file).expect("the board opens");
+    let options = RunOptions { units: crate::libeval::units::EdaUnits::Mm, report_all_track_errors: false, test_footprints: false };
+    let report = DrcInput::new(&engine).expect("a board").report(options, crate::jobs::RPT_SEVERITY_ERROR, false, None).expect("a report");
+    let notices = engine.unread_notices().join(" ");
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(report.contains("This check is incomplete"), "{report}");
+    assert!(notices.contains("Kelvin cannot save it as KiCad 10"), "{notices}");
+}
+
+#[test]
+fn an_erc_report_and_the_netlist_name_what_the_schematic_hides() {
+    let dir = folder("erc");
+    let file = dir.join("s.kicad_sch");
+    let source = r#"(kicad_sch (version 20261130) (generator "eeschema") (generator_version "11.0") (uuid "55555555-5555-5555-5555-555555555555") (paper "A4")
+(lib_symbols (symbol "d:P" (pin_maps (pin_map "m")) (symbol "P_1_1")))
+(ellipse (center 10 10) (radius_x 2) (radius_y 1) (rotation_angle 0) (stroke (width 0) (type default)) (fill (type none)) (uuid "66666666-6666-6666-6666-666666666666"))
+(sheet_instances (path "/" (page "1")))
+)
+"#;
+    std::fs::write(&file, source).expect("the schematic is written");
+    let engine = Engine::open(&file).expect("the schematic opens");
+    let report = erc_report_file(&erc_input(&engine).expect("a schematic"), crate::jobs::RPT_SEVERITY_ERROR, Units::Mm, false, false, None).expect("a report");
+    let netlist = crate::sch::netlist::export_file(&file, crate::jobs::SchNetlistFormat::KicadSexpr, &[]);
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(report.contains("This check is incomplete"), "{report}");
+    let refused = netlist.expect_err("a pin map changes the netlist");
+    assert!(refused.contains("pin-to-pad maps"), "{refused}");
+}
+
+#[test]
+fn a_group_keeps_its_hidden_member_when_its_members_change() {
+    let mut board = crate::pcb::parse_board(&board_with_an_ellipse()).expect("the view parses");
+    let second = board.drawings.iter().map(|drawing| drawing.uuid()).nth(1).expect("two lines");
+    board.groups[0].members.push(second);
+    let written = crate::pcb::write_board(&board);
+    let group = &written[written.find("(group").expect("a group")..];
+    assert!(group.contains(ELLIPSE), "{group}");
+    assert!(group.contains("33333333-3333-3333-3333-333333333333"), "{group}");
+}
+
+#[test]
+fn a_rewritten_footprint_attribute_keeps_exclude_from_sim() {
+    let source = r#"(footprint "X" (version 20261031) (generator "pcbnew") (layer "F.Cu") (attr smd exclude_from_sim))
+"#;
+    let mut footprint = crate::pcb::parse_footprint(source).expect("the view parses");
+    footprint.attributes |= crate::pcb::footprint::FP_BOARD_ONLY;
+    let changed = crate::pcb::write_footprint(&footprint);
+    assert!(changed.contains("board_only") && changed.contains("exclude_from_sim"), "{changed}");
+    footprint.attributes = 0;
+    let cleared = crate::pcb::write_footprint(&footprint);
+    assert!(cleared.contains("(attr exclude_from_sim)"), "{cleared}");
+}

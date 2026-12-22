@@ -1,12 +1,17 @@
 mod merge;
+#[cfg(test)]
+mod tests;
+mod unseen;
 mod view;
 
+use crate::pcb::export::{Reporter, Severity};
 use crate::sexpr::{FormatMode, ParseError};
 
 pub const SEXPR_BOARD_FILE_VERSION_11: i32 = 20261031;
 pub const SEXPR_SCHEMATIC_FILE_VERSION_11: i32 = 20261130;
 pub const SEXPR_SYMBOL_LIB_FILE_VERSION_11: i32 = 20261130;
 
+pub use unseen::{Gap, Output, Unseen, incomplete_check, notice, refusal};
 pub(crate) use view::Kind;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -15,12 +20,14 @@ pub struct Origin {
     original: String,
     renamed: String,
     base: String,
+    unseen: Vec<Unseen>,
 }
 
 pub(crate) struct View {
     pub text: String,
     kind: Kind,
     renamed: String,
+    unseen: Vec<Unseen>,
 }
 
 impl View {
@@ -32,15 +39,20 @@ impl View {
         }
         let renamed = view::rename(source, kind)?;
         let text = view::hide(&renamed, kind, ten)?;
-        Ok(Some(View { text, kind, renamed }))
+        let unseen = unseen::collect(&view::tree(&renamed)?, kind, version);
+        Ok(Some(View { text, kind, renamed, unseen }))
     }
 
     pub(crate) fn origin(self, source: &str, base: String) -> Origin {
-        Origin { kind: self.kind, original: source.to_owned(), renamed: self.renamed, base }
+        Origin { kind: self.kind, original: source.to_owned(), renamed: self.renamed, base, unseen: self.unseen }
     }
 }
 
 impl Origin {
+    pub fn unseen(&self) -> &[Unseen] {
+        &self.unseen
+    }
+
     pub(crate) fn save(&self, written: String, mode: FormatMode) -> String {
         if written == self.base {
             return self.original.clone();
@@ -88,4 +100,14 @@ pub fn header_version(source: &str) -> Option<i32> {
     }
     let digits = after.strip_prefix("(version")?.trim_start();
     digits.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+}
+
+pub fn unseen(origin: &Option<std::sync::Arc<Origin>>) -> &[Unseen] {
+    origin.as_deref().map_or(&[], Origin::unseen)
+}
+
+pub fn refused(origin: &Option<std::sync::Arc<Origin>>, output: Output, reporter: &mut Reporter) -> bool {
+    let Some(message) = refusal(unseen(origin), output) else { return false };
+    reporter.report(format!("{message}\n"), Severity::Error);
+    true
 }

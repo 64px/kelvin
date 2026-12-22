@@ -1,4 +1,5 @@
 use crate::core::ReadScope;
+use crate::pcb::drc::report::note_unread;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 use std::path::PathBuf;
@@ -413,6 +414,7 @@ impl DrcInput {
         let exclusions = effective_exclusions(&expr);
         let mut violations = run_tests(&checker, &expr, &drc.state, options, progress);
         resolve_exclusions(&mut violations, &exclusions);
+        note_unread(expr.board, &mut violations);
         let context = ReportContext::new(&expr, options.units, drc.state.board_uuid, BoardFile::new(&path).full_name(), DateTime::now().iso8601());
         Ok(use_run(&context, &checker, &violations, options.test_footprints))
     }

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::sexpr::{self, FormatMode, List, Node, ParseError};
 
@@ -9,7 +9,9 @@ pub(super) fn merge(original: &str, base: &str, new: &str, kind: Kind, mode: For
         return Ok(original.to_owned());
     }
     let (o, b, n) = (view::tree(original)?, sexpr::parse(base)?, sexpr::parse(new)?);
-    let merger = Merger { o: original, b: base, n: new, kind };
+    let mut hidden_ids = HashSet::new();
+    collect_hidden_ids(&o, kind, false, &mut hidden_ids);
+    let merger = Merger { o: original, b: base, n: new, kind, hidden_ids };
     let mut out = String::with_capacity(original.len().max(new.len()));
     merger.list(&o, &b, &n, &mut out);
     out.push('\n');
@@ -21,6 +23,7 @@ struct Merger<'a> {
     b: &'a str,
     n: &'a str,
     kind: Kind,
+    hidden_ids: HashSet<&'a str>,
 }
 
 #[derive(Debug, PartialEq, Eq, Hash, Clone)]
@@ -36,8 +39,10 @@ impl<'a> Merger<'a> {
             out.push_str(&self.o[o.span.clone()]);
             return;
         }
-        if o.children().next().is_none() || n.children().next().is_none() && b.children().next().is_some() {
+        let hides_lists = o.children().any(|child| view::is_hidden(self.kind, o.name(), child));
+        if o.children().next().is_none() || !hides_lists && n.children().next().is_none() && b.children().next().is_some() {
             out.push_str(&self.n[n.span.clone()]);
+            self.keep_hidden_atoms(o, n, out);
             return;
         }
         out.push('(');
@@ -50,11 +55,32 @@ impl<'a> Merger<'a> {
                 out.push_str(&atoms.1[item.span()]);
             }
         }
+        if !same_atoms(b, n) {
+            out.push(')');
+            self.keep_hidden_atoms(o, n, out);
+            out.pop();
+        }
         for piece in self.children(o, b, n) {
             out.push(' ');
             out.push_str(&piece);
         }
         out.push(')');
+    }
+
+    fn keep_hidden_atoms(&self, o: &List<'a>, n: &List<'a>, out: &mut String) {
+        for atom in o.items.iter().filter_map(Node::as_atom) {
+            let hidden = match o.name() {
+                "attr" => atom.raw == "exclude_from_sim",
+                "members" => self.hidden_ids.contains(atom.raw),
+                _ => false,
+            };
+            if hidden && !n.items.iter().filter_map(Node::as_atom).any(|kept| kept.raw == atom.raw) {
+                out.pop();
+                out.push(' ');
+                out.push_str(&self.o[atom.span()]);
+                out.push(')');
+            }
+        }
     }
 
     fn children(&self, o: &List<'a>, b: &List<'a>, n: &List<'a>) -> Vec<String> {
@@ -67,7 +93,12 @@ impl<'a> Merger<'a> {
             let text = match base.get(key) {
                 None => self.o[child.span.clone()].to_owned(),
                 Some(was) => match next.get(key) {
-                    None => continue,
+                    None => {
+                        if !child.items.iter().any(|node| node.as_atom().is_some_and(|atom| child.name() == "attr" && atom.raw == "exclude_from_sim")) {
+                            continue;
+                        }
+                        "(attr exclude_from_sim)".to_owned()
+                    }
                     Some(now) => {
                         let mut text = String::new();
                         self.list(child, was, now, &mut text);
@@ -77,7 +108,7 @@ impl<'a> Merger<'a> {
             };
             kept.push((Some(key), text));
         }
-        let in_original: std::collections::HashSet<&Key> = o_keys.iter().collect();
+        let in_original: HashSet<&Key> = o_keys.iter().collect();
         let mut at = 0;
         for (key, child) in n_keys.iter().zip(n.children()) {
             if let Some(position) = kept.iter().position(|(kept_key, _)| *kept_key == Some(key)) {
@@ -91,6 +122,16 @@ impl<'a> Merger<'a> {
             }
         }
         kept.into_iter().map(|(_, text)| text).collect()
+    }
+}
+
+fn collect_hidden_ids<'a>(list: &List<'a>, kind: Kind, inside: bool, ids: &mut HashSet<&'a str>) {
+    for child in list.children() {
+        let hidden = inside || view::is_hidden(kind, list.name(), child);
+        if hidden && child.name() == "uuid" {
+            ids.extend(child.atom(0).map(|atom| atom.raw));
+        }
+        collect_hidden_ids(child, kind, hidden, ids);
     }
 }
 
