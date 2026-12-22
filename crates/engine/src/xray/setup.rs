@@ -127,7 +127,7 @@ pub struct MeshOptions {
 
 impl Default for MeshOptions {
     fn default() -> MeshOptions {
-        MeshOptions { max_edge_mm: 1.0, min_angle_deg: 25.0, arc_error_mm: 0.005 }
+        MeshOptions { max_edge_mm: 1.0, min_angle_deg: 20.0, arc_error_mm: 0.005 }
     }
 }
 

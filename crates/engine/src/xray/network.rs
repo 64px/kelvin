@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
+use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::geom::shape::ErrorLoc;
@@ -372,13 +373,16 @@ impl Network {
     let mut patches: Vec<Patch> = Vec::new();
     let mut barrels: Vec<(i32, Barrel)> = Vec::new();
     let mut vertices = 0u32;
-    for &net in &nets {
-        let found = barrels_of(board, net, setup.copper.via_plating_mm);
-        for &layer in stack.layers.keys() {
+    let layers: Vec<PcbLayerId> = stack.layers.keys().copied().collect();
+    let drilled: Vec<Vec<Barrel>> = nets.iter().map(|&net| barrels_of(board, net, setup.copper.via_plating_mm)).collect();
+    let jobs: Vec<(i32, &Vec<Barrel>, PcbLayerId)> = nets.iter().zip(&drilled).flat_map(|(&net, found)| layers.iter().map(move |&layer| (net, found, layer))).collect();
+    let meshed: Vec<Result<Option<(i32, PcbLayerId, Mesh)>, XrayError>> = jobs
+        .into_par_iter()
+        .map(|(net, found, layer)| {
             stop.check()?;
-            let copper = net_copper(board, net, layer, &found, error);
+            let copper = net_copper(board, net, layer, found, error);
             if copper.outline_count() == 0 {
-                continue;
+                return Ok(None);
             }
             let mut seeds = Vec::new();
             for pad in terminals.iter().filter(|terminal| terminal.net == net).flat_map(|terminal| &terminal.pads) {
@@ -388,14 +392,18 @@ impl Network {
             }
             let mesh = triangulate(&copper, &seeds, &setup.mesh)
                 .map_err(|reason| XrayError::Mesh { net: net_name(net), layer: layer.name(), reason })?;
-            let mut by_x: Vec<u32> = (0..mesh.points.len() as u32).collect();
-            by_x.sort_by(|&a, &b| mesh.points[a as usize].0.total_cmp(&mesh.points[b as usize].0).then(a.cmp(&b)));
-            let count = mesh.points.len() as u32;
-            patches.push(Patch { net, layer, mesh, first: vertices, by_x });
-            vertices += count;
-        }
-        barrels.extend(found.into_iter().map(|barrel| (net, barrel)));
+            Ok(Some((net, layer, mesh)))
+        })
+        .collect();
+    for made in meshed {
+        let Some((net, layer, mesh)) = made? else { continue };
+        let mut by_x: Vec<u32> = (0..mesh.points.len() as u32).collect();
+        by_x.sort_by(|&a, &b| mesh.points[a as usize].0.total_cmp(&mesh.points[b as usize].0).then(a.cmp(&b)));
+        let count = mesh.points.len() as u32;
+        patches.push(Patch { net, layer, mesh, first: vertices, by_x });
+        vertices += count;
     }
+    barrels.extend(nets.iter().zip(drilled).flat_map(|(&net, found)| found.into_iter().map(move |barrel| (net, barrel))));
 
     let mesh_seconds = started.elapsed().as_secs_f64();
     let started = Instant::now();
