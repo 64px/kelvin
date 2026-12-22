@@ -41,7 +41,9 @@ mod dead_pub;
 mod dup_fn;
 mod theme_scan;
 mod words;
+mod kicad11;
 mod kicad_cli;
+mod kicad_watch;
 mod fp_svg;
 mod cli;
 mod cli_jobs;
@@ -202,6 +204,7 @@ fn run() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         ["roundtrip"] => roundtrip(None),
+        ["kicad11-roundtrip", rest @ ..] if rest.len() <= 1 => kicad11::roundtrip(rest.first().copied()),
         ["roundtrip", filter] => roundtrip(Some(filter)),
         ["weird", rest @ ..] => weird::run(rest),
         ["oracle", kind @ ("drc" | "erc")] => oracle(kind),
@@ -303,6 +306,7 @@ fn run() -> ExitCode {
         ["package-check", folder, "--archives", archives] => package::check(folder, Some(archives)),
         ["journey-oracle", kind @ ("drc" | "drc-saved" | "erc" | "sym" | "fp" | "gerbers" | "drills" | "drills-separate"), input, output] => kicad_cli::journey(kind, input, output),
         ["kicad-cli-check"] => kicad_cli::check(),
+        ["kicad-watch"] => kicad_watch::run(),
         ["network-check"] => network_check(),
         ["barcode-compare", rest @ ..] if rest.len() <= 1 => barcode::compare(rest),
         ["pns-regressions"] => pns::regressions(false),
