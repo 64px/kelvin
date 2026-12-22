@@ -129,7 +129,7 @@ fn describe<'a>(items: impl Iterator<Item = &'a Unseen>) -> String {
     let parts: Vec<String> = items
         .map(|item| {
             let layer = item.layer.as_ref().map(|layer| format!(" on {layer}")).unwrap_or_default();
-            format!("{} {}{layer} ({})", item.count, item.gap.label(), item.place)
+            format!("{}{layer} ({} {})", item.gap.label(), item.count, item.place)
         })
         .collect();
     parts.join("; ")

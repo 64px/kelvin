@@ -37,7 +37,7 @@ fn a_hidden_copper_ellipse_blocks_that_layers_outputs_only() {
     let board = crate::pcb::parse_board(&board_with_an_ellipse()).expect("the view parses");
     let found = unseen(&board.kicad11);
     let front = refusal(found, Output::Plot(&[F_CU])).expect("the front copper plot lacks the ellipse");
-    assert!(front.contains("1 ellipses on F.Cu (on the board)"), "{front}");
+    assert!(front.contains("ellipses on F.Cu (1 on the board)"), "{front}");
     assert!(refusal(found, Output::Fabrication).is_some());
     assert_eq!(refusal(found, Output::Plot(&[B_CU])), None);
     assert_eq!(refusal(found, Output::DrillFiles), None);
