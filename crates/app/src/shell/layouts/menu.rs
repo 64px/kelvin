@@ -111,7 +111,7 @@ pub(in crate::shell) fn palette_rows(s: &State) -> Vec<(Choose, String)> {
 }
 
 pub(super) fn manage(s: &mut State) {
-    s.pcb_layouts = siblings(s);
+    s.pcb_layouts = siblings(s).into();
     let Some((current, root)) = source(s).map(|(current, root)| (current.to_owned(), root.to_owned())) else { return };
     let files = s.pcb_layouts.clone();
     let index = files.iter().position(|file| *file == current).unwrap_or_default();

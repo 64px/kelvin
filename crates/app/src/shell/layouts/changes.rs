@@ -126,7 +126,7 @@ pub(super) fn run(s: &mut State, action: Action, project: &Path, new_name: &str)
         s.keep_view = Some(View::Board);
         crate::project_manager::open_in_place(s, next, false);
     } else {
-        s.pcb_layouts = siblings(s);
+        s.pcb_layouts = siblings(s).into();
         if matches!(action, Action::Blank | Action::Duplicate) {
             switch(s, next);
         } else {

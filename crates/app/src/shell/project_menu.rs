@@ -79,7 +79,7 @@ pub fn toggle(s: &mut State) {
         return;
     }
     s.manager.load_recent();
-    s.pcb_layouts = super::layouts::siblings(s);
+    s.pcb_layouts = super::layouts::siblings(s).into();
     s.palette.menu = Some(Menu { at: [0.0, 0.0], rows: rows(s), open: None, open_sub: None, clear: None, anchor: Some(ANCHOR) });
 }
 
