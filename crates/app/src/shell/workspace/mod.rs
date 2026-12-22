@@ -245,6 +245,10 @@ pub fn tab_of(s: &State, path: &Path) -> Option<usize> {
     })
 }
 
+pub fn another_tab_holds(s: &State, folder: &Path) -> bool {
+    s.workspace.parked().any(|tab| tab.engine.as_ref().is_some_and(|engine| same_file(&engine.design().dir, folder)))
+}
+
 pub fn parked_scenes(s: &State) -> Vec<u64> {
     s.workspace.parked().flat_map(|state| state.canvases.iter().map(|canvas| canvas.scene.id())).collect()
 }

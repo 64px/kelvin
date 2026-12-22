@@ -8,7 +8,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("window-focus", |s| s.ui.panels = false),
     ("console-open", console::scene),
     ("workspace-tabs", workspace::scenes::tabs),
-    ("project-menu", workspace::scenes::project_menu),
+    ("project-menu", workspace::scenes::project_menu), ("layout-one", super::layouts::scenes::one), ("layout-title", super::layouts::scenes::title), ("layout-menu", super::layouts::scenes::many), ("layout-menu-long", super::layouts::scenes::long), ("layout-title-long", super::layouts::scenes::long_title), ("layout-manage", super::layouts::scenes::manage), ("layout-new", super::layouts::scenes::new_layout), ("layout-rename", super::layouts::scenes::rename), ("layout-delete", super::layouts::scenes::delete_unsaved), ("layout-agent", super::layouts::scenes::agent_running), ("layout-palette", super::layouts::scenes::palette), ("layout-menu-dark", |s| stage::dark(s, super::layouts::scenes::many)), ("layout-new-dark", |s| stage::dark(s, super::layouts::scenes::new_layout)), ("layout-manage-dark", |s| stage::dark(s, super::layouts::scenes::manage)),
     ("workspace-split", workspace::scenes::split_view),
     ("workspace-split-full", workspace::scenes::split_full),
     ("workspace-split-board", workspace::scenes::split_board),
