@@ -178,3 +178,15 @@ Merge: lane head into `main` after the lane's own check and slop checks; I run t
 - Router fuzz tests pass (1900 of 1900 and 611 of 622 routed, no added violation).
 - Timing, open: `what_the_frame_thread_waits_for_on_the_jetson_board` misses its 0.1 ms target (select all about 255 ms) and `finished_calls_do_not_wait_for_more_input` misses its limit on a busy PC. A comparison with 0.2.1 (`~/kelvin-build/022-ab.sh`) runs; it does not hold the release.
 - Next: the owner's go. Then version, packages, signature, `docs/release/live-update-test-0.2.2.md`, publish.
+
+## 2026-12-22 16:55: issues #58 to #62 and #65, and the recovery bug
+
+- Fixed on main (e5e390c8a1, 26b9fd0cf6): #58 mirrored text on hidden layers, #59 exclusions with a comment, #60 `FOOTPRINT.Models()`, #61 the error for a wrong `accept`, #62 rule areas that share an id, #65 no start on Linux drivers without a conformance version.
+- `drc-compare`: 301 boards equal, 0 different, 6 without an oracle. The new tests of #58 and #62 each fail with their fix undone.
+- #65: shown on WSL with lavapipe made to report conformance version 0. Unfixed: the reporter's error. Fixed: the window opens and draws. Not tried on a real Haswell GPU; the reporter must confirm.
+- #60: the 198 models of One-Air-Max equal KiCad's except for the sign of zero, which the API message drops.
+- Recovery bug (partial save buries the draft): reviewed and merged (21c9afa937). Its tests ran on Windows only.
+- Timing against 0.2.1, interleaved on a busy PC: no regression found. Both versions miss the same two targets.
+- #67 (a bus member split in the netlist for one sheet order): PR #68 of jotego reviewed and merged, with a deviations entry; KiCad 10.0.9 has the same fault in some runs.
+- After 0.2.2: PRs #63 and #64 (the owner's decision), PR #66 (autoroute layers, skimmed, looks sound), #52, attach simulation, and two older faults that only the save model shows: a restore killed between two writes after a failed save can make a bad next offer; on Unix a crash between the baseline commit and its tag can leave a mark over old content.
+- Running: the full check on main, `~/kelvin-build/022-final-gate3.log`. The old script compiled the engine once for each `cargo test -p` (other features each time); `022-gate-fast.sh` builds the workspace once and also runs the netlist, ERC and pcbnew comparisons.
