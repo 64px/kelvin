@@ -8,7 +8,8 @@ use super::{State, View, feedback::Kind, workspace};
 
 mod changes;
 mod menu;
-pub(super) use menu::{Choose, choose, palette_rows, section, shared_sheet, submenu};
+pub(in crate::shell) mod scenes;
+pub(super) use menu::{Choose, choose, palette_rows, section, several, shared_sheet, submenu};
 
 const RECOVERY_FOLDER: &str = ".kelvin-deleted-layouts";
 

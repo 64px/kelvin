@@ -3,7 +3,7 @@ use crate::shell::confirm::{self, Dialog, Reply};
 use crate::shell::palette::menu::{Pick, Row};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(in crate::shell) enum Choose {
+pub enum Choose {
     Open(PathBuf),
     New,
     Rename,
@@ -51,7 +51,7 @@ fn switch_rows(s: &State) -> impl Iterator<Item = Row> {
     })
 }
 
-fn several(s: &State) -> bool {
+pub(in crate::shell) fn several(s: &State) -> bool {
     linked(s).is_some_and(|(current, _)| s.pcb_layouts.iter().any(|path| path != current))
 }
 

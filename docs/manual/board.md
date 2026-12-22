@@ -12,17 +12,24 @@ A project that has a schematic and no `.kicad_pcb` opens on its schematic. Choos
 
 ## Multiple layouts for one schematic
 
-Save your board, then open **Layout** next to **Board**, **Schematic** and **3D**. The checkmark identifies the active layout. In the board editor the same commands appear under **File > PCB Layouts**.
+One schematic can have several boards, for example a two-layer **Debug** board and a six-layer **Production** board. Each layout is a project file and a board file beside the schematic, and each project file names the same root sheet.
 
-- **New Blank Layout…** starts an empty board. Enter a layout name, choose **Create**, then use **Update PCB from Schematic** (`F8`) to bring in footprints. Draw the new outline and route the board.
-- **Duplicate Layout…** copies the current board with its outline, footprints, tracks and vias. Enter a name and choose **Duplicate**.
-- **Rename Layout…** changes the active board's filename and associated layout files. The shared schematic keeps its original name.
-- **Delete Layout…** asks before moving files into `.kelvin-deleted-layouts` in the project folder. Kelvin keeps the last board and preserves the original project file for the schematic.
-- **Manage Layouts…** shows all boards sharing the schematic. Select a row to open, rename or delete that layout.
+Open the menu under the project name in the title bar and choose **New layout…**. Enter a name without a folder or extension and choose how to start:
 
-Enter names without a folder or extension. Each board gets its own project settings and copy of any custom design rules in the same folder. For example, use a two-layer **Debug** layout and a six-layer **Production** layout. Change the copper layer count in **Board Setup > Physical Stackup**. Check tracks and vias before removing layers.
+- **Copy of** the active layout, with its outline, footprints, tracks, vias, project settings and custom design rules.
+- **Empty board**. Use **Update PCB from Schematic** (`F8`) to bring in the footprints, then draw the outline and route.
 
-Schematic edits affect every layout. Save them before switching. Run **Update PCB from Schematic** and DRC separately in each layout. Keep the original project and sheets alongside the new files, and use a separate output directory for each layout.
+Once there are two layouts, the title shows the active one, and the project menu lists them all. Choose a row to switch. The command palette has **Switch to layout** commands, and the board editor has **File > PCB Layouts**.
+
+**Manage layouts…** lists the layouts with their status, and opens, renames or deletes the selected one.
+
+- Renaming changes the board and project file names. The schematic keeps its name.
+- Deleting moves the board and its files into `.kelvin-deleted-layouts` in the project folder. The schematic stays, and so does the project file that has the schematic's name. The last board cannot be deleted.
+- Kelvin saves unsaved work before it creates, renames or deletes a layout, and the dialog says so.
+
+Schematic edits affect every layout. Run **Update PCB from Schematic** and DRC separately in each layout, and use a separate output folder for each.
+
+KiCad's `kicad-cli pcb drc --schematic-parity` looks for a schematic with the board's own name, so the parity check from the command line works only for the board named after the schematic. DRC in Kelvin checks every layout against the shared schematic.
 
 ## Board setup
 

@@ -39,8 +39,11 @@ pub fn rows(s: &State) -> Vec<Row> {
     let tabs = workspace::tabs(s);
     let closable = tabs.len() > 1;
     let mut rows = super::layouts::section(s);
-    rows.extend(tabs.into_iter().map(|tab| Row::Project(Project { index: tab.index, title: tab.title, unsaved: tab.unsaved, proposes: tab.agent.is_some(), active: tab.active, closable, note: memory_note(tab.memory) })));
-    rows.push(Row::Separator);
+    let named_above = !closable && super::layouts::several(s);
+    rows.extend(tabs.into_iter().filter(|_| !named_above).map(|tab| Row::Project(Project { index: tab.index, title: tab.title, unsaved: tab.unsaved, proposes: tab.agent.is_some(), active: tab.active, closable, note: memory_note(tab.memory) })));
+    if !named_above {
+        rows.push(Row::Separator);
+    }
     let recent: Vec<Row> = s
         .manager
         .recent
