@@ -146,6 +146,11 @@ pub fn refusal(unseen: &[Unseen], output: Output) -> Option<String> {
     })
 }
 
+pub fn unplaceable(unseen: &[Unseen], what: &str) -> Option<String> {
+    let drawn: Vec<&Unseen> = unseen.iter().filter(|item| item.gap.is_drawn()).collect();
+    (!drawn.is_empty()).then(|| format!("Kelvin cannot add {what}: it does not read these items of the KiCad 11 footprint, so the board would lack them: {}. Add it in KiCad 11.", describe(drawn.into_iter())))
+}
+
 pub fn incomplete_check(unseen: &[Unseen]) -> Option<String> {
     let relevant: Vec<&Unseen> = unseen.iter().filter(|item| item.gap.matters_to_checks()).collect();
     (!relevant.is_empty()).then(|| format!("This check is incomplete: Kelvin does not read these items of the KiCad 11 file, so it did not check them: {}. Run the check in KiCad 11 too.", describe(relevant.into_iter())))

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::core::Engine;
+use crate::core::{Call, Engine};
 use crate::core::checks::{DrcInput, erc_input, erc_report_file};
 use crate::jobs::{ExportPcbGerbers, Job};
 use crate::pcb::drc::provider::RunOptions;
@@ -115,4 +115,24 @@ fn a_rewritten_footprint_attribute_keeps_exclude_from_sim() {
     footprint.attributes = 0;
     let cleared = crate::pcb::write_footprint(&footprint);
     assert!(cleared.contains("(attr exclude_from_sim)"), "{cleared}");
+}
+
+#[test]
+fn a_footprint_with_a_hidden_drawn_item_is_not_added_to_a_board() {
+    let dir = folder("place");
+    std::fs::create_dir_all(dir.join("t.pretty")).expect("a library folder");
+    let file = dir.join("b.kicad_pcb");
+    std::fs::write(&file, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal)))\n").expect("the board is written");
+    std::fs::write(dir.join("b.kicad_pro"), "{}").expect("the project is written");
+    std::fs::write(dir.join("fp-lib-table"), "(fp_lib_table (version 7) (lib (name \"t\") (type \"KiCad\") (uri \"${KIPRJMOD}/t.pretty\") (options \"\") (descr \"\")))\n").expect("the table is written");
+    std::fs::write(dir.join("t.pretty/E.kicad_mod"), "(footprint \"E\" (version 20261031) (generator \"pcbnew\") (layer \"F.Cu\") (fp_ellipse (center 0 0) (radius_x 1) (radius_y 1) (rotation_angle 0) (stroke (width 0.1) (type solid)) (fill no) (layer \"F.Cu\") (uuid \"77777777-7777-7777-7777-777777777777\")))\n").expect("the footprint is written");
+    let mut engine = Engine::open(&file).expect("the board opens");
+    let call = Call { command: "board.place_footprint".to_owned(), args: serde_json::json!({ "footprint": "t:E", "at": [0, 0] }) };
+    let placed = engine.apply_batch(&[call]).map(|_| ());
+    let footprints = engine.design().board.as_ref().map_or(0, |(_, board)| board.footprints.len());
+    std::fs::remove_dir_all(&dir).ok();
+    let refused = placed.expect_err("the ellipse would be lost");
+    let refused = format!("{refused:?}");
+    assert!(refused.contains("ellipses on F.Cu"), "{refused}");
+    assert_eq!(footprints, 0);
 }
