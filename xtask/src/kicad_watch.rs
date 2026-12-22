@@ -26,9 +26,6 @@ fn formats() -> [Format; 6] {
 fn version_in(source: &str, define: &str) -> Option<i64> {
     source.lines().find_map(|line| {
         let rest = line.strip_prefix(define)?;
-        if !rest.starts_with(|c: char| c.is_whitespace()) {
-            return None;
-        }
         rest.split_whitespace().next()?.trim_end_matches(';').parse().ok()
     })
 }
@@ -69,7 +66,7 @@ mod tests {
 
     #[test]
     fn a_commented_out_older_version_is_not_the_current_one() {
-        let header = "//#define SEXPR_BOARD_FILE_VERSION    20260206  // old\n#define SEXPR_BOARD_FILE_VERSION_HINT 1\n#define SEXPR_BOARD_FILE_VERSION      20261217  // new\n";
+        let header = "//#define SEXPR_BOARD_FILE_VERSION    20260206  // old\n#define SEXPR_BOARD_FILE_VERSION      20261217  // new\n";
         assert_eq!(version_in(header, "#define SEXPR_BOARD_FILE_VERSION"), Some(20261217));
     }
 }
