@@ -5,17 +5,40 @@ State on 2026-12-22. Branch `030-xray`, seat `seat-eng2`. Nothing merged or push
 ## Done
 
 - Copper to mesh to solve (`crates/engine/src/xray/`): filled zones, tracks, arcs, pads, vias and plated holes per copper layer, joined by via barrels.
-- Heat on a cell grid: copper and series-part losses, spreading in copper and FR-4, convection and radiation from both faces, resistance rising with temperature.
-- Guessed supplies, loads and series parts, each written as `"guessed": true` with a `"reason"`; guesses ranked by how far they move the worst drop.
-- `kelvin pcb xray BOARD [--setup FILE] [--save-setup FILE] [--no-heat] [--json] [--mesh]`.
-- Agent form: `kelvin ax xray [--setup FILE] [--no-heat] [--project PATH] [--json]`, wired like `kelvin ax diff`. No new MCP tool: `tools/list` is 3447 B under a 3450 B ceiling.
+- Heat on a graded grid (0.25 mm where the heat is, up to 2 mm elsewhere, at most 30,000 cells) with 4 layers through the board: copper and series-part losses, convection from the average temperature of each face, local radiation, resistance rising with temperature. Series-part heat goes into the part's own pads on its own side.
+- Without given currents the output leads with what the copper alone says: for each chip, mV lost per 100 mA from its supply, the largest series part, the narrowest track, then the missing values as questions. Drops and temperatures are labelled an example. With every current and series resistance given, they are the headline.
+- `--save-setup` writes each guessed value as `null` with an empty `source`; a blank left in the file is assumed again when read with `--setup`.
+- `kelvin pcb xray BOARD [--setup FILE] [--save-setup FILE] [--no-heat] [--json] [--mesh]` and `kelvin ax xray [...] [--project PATH]`, wired like `kelvin ax diff`. No new MCP tool: `tools/list` is 3447 B under a 3450 B ceiling.
+- A guessed switch or protection chip carries current from its `power_in` pins to its output pins, not through enable or sense inputs.
+
+## Calling it from the app
+
+No command line is needed. `kelvin_engine::xray`:
+
+```
+guess_setup(&Board) -> Setup
+from_file(&str, &Board) -> Result<Setup, String>     to_file(&Setup) -> Result<String>
+analyze(&Board, &Setup, Some(&ThermalOptions::default()) | None) -> Result<Report, XrayError>
+```
+
+It is synchronous and takes seconds in a debug build; run it off the UI thread.
+
+Positions are board internal units (nm, i32), the same as `geom::V2`.
+
+- `report.dc.layers: Vec<LayerField>`: one per net and copper layer. `net`, `layer` (name), `layer_id` (`PcbLayerId`), `points: Vec<[i32;2]>`, `triangles: Vec<[u32;3]>` (indices into points), `volts: Vec<f64>` per point (NaN where no supply reaches), `amps_per_mm2: Vec<f64>` and `watts: Vec<f64>` per triangle.
+- `report.thermal: Option<ThermalResult>`: `x_edges`, `y_edges` (ascending, unevenly spaced), `layers: Vec<ThermalLayer>` with `layer` name and `celsius: Vec<Option<f32>>` row-major, `(x_edges.len()-1) * (y_edges.len()-1)` cells, `None` off the board; `peak: HotSpot{celsius, layer, at}`. Its `dc` field is empty here: use `report.dc`.
+- `report.vias` / `report.dc.vias: Vec<ViaResult>`: `net`, `at`, `amps`, `watts`.
+- `report.pins: Vec<PinResult>`: `pin` (`PinRef{reference, pad}`), `net`, `role` (Supply, Load, Link, Reference), `at`, `volts: Option`, `amps` (leaving the net), `drop: Option` (V).
+- `report.paths: Vec<Path>`: `part`, `net`, `pins`, `ohms` (supply to chip), `through: Vec<Through{part, ohms, guessed}>`, `narrowest: Option<Narrow{width_mm, layer, at}>`. Sorted worst first.
+- `report.measured`: false when any current or series resistance is assumed. Do not show drops or temperatures as findings then.
+- Also `missing: Vec<String>`, `guesses`, `worst`, `hottest`, `hottest_high_c`, `densest`, `busiest_via`, `total_amps`, `notes`, `seconds{mesh, join, solve, heat}`, and `report.text()`.
 
 ## Gates
 
-- `cargo te xray::`: 6 passed, 0 failed, 1 ignored (the IPC-2152 test below).
+- `cargo te xray::`: 9 passed, 0 failed, 1 ignored (the IPC-2152 test, a release test because it takes about 80 s in debug; run with `--ignored`: passed).
 - `cargo test -p kelvin-ax --lib ax::`: 105 passed. `cargo test -p kelvin-cli --test help`: 6 passed.
 - `cargo check --workspace --all-targets`: finished. comments, dead-pub, dup-fn, swallow, test-bar, file-size: 0. agent-text: ok, hash unchanged. `021-size-check.py`: 0 over.
-- Each new test was seen failing with the behaviour broken (conductance x1.01; fuse dropped from the series-part rule; guess reason not written).
+- Each new test was seen failing with the behaviour broken.
 
 ## Results against the brief
 
@@ -36,25 +59,33 @@ Glasgow revC3, 76 power pins, against the published table:
 
 Inputs assumed because the page does not give them: via plating 18 um; resistivity 1.724e-8 ohm m at 20 C with 0.00393/K, solved at 25 C; 35 um copper from the board file; regulator outputs 3.3, 1.2, 3.3, 3.3 V and sense points U31 to R34.2 and U14 to R28.2 (read back from published sense voltages); regulator ground pins draw nothing; J1 and J5.43 ground at 0 V; J1 VBUS 5.0 V; J5.44 3.3 V; series resistances from the page; load currents are the page's per-pin values.
 
-IPC-2152 published fit (Brooks and Adam form), still air, 1.78 mm polyimide board (k 0.54 W/mK): **target 10 % missed.** The test is `#[ignore]`d with that reason.
+IPC-2152 published fit (Brooks and Adam form), still air, 1.78 mm polyimide board (k 0.54 W/mK), target 10 %: **met.**
 
-| Trace | Kelvin | Fit | Difference |
-| --- | --- | --- | --- |
-| 0.5 mm, 1 A | 4.01 K | 5.08 K | -21 % |
-| 1 mm, 2 A | 7.81 K | 9.15 K | -15 % |
-| 2.5 mm, 4 A | 10.60 K | 12.76 K | -17 % |
+| Trace | Before | Now | Fit | Difference |
+| --- | --- | --- | --- | --- |
+| 0.5 mm, 1 A | 4.01 K | 4.72 K | 5.08 K | -7.0 % |
+| 1 mm, 2 A | 7.81 K | 8.54 K | 9.15 K | -6.7 % |
+| 2.5 mm, 4 A | 10.60 K | 11.69 K | 12.76 K | -8.4 % |
 
-Heat in equals heat out. Assumed: 175 x 60 mm board, vertical natural convection 1.42 (dT/L)^0.25, emissivity 0.9. Not tuned.
+No physical constant was tuned. What changed:
+
+- Depth: one node per copper layer was too few. Small test board: 4.00 K with 1 layer through the board, 4.31 with 4, 4.40 with 8, 4.58 with 16 (at 0.25 mm cells 4.42 / 4.51 / 4.58 with 4 / 8 / 16). 4 is used; more would add up to about 4 %.
+- Cells: 0.5 mm read 4 % low. 0.25 and 0.125 mm agree within 0.5 % when the trace falls on grid lines and within 3.5 % when it does not.
+- Convection used each cell's own rise in a correlation for the average surface temperature.
+- Series-part heat always went into the top layer at two points.
+
+Orientation: IPC-TM-650 2.5.4.1A (https://www.electronics.org/sites/default/files/test_methods_docs/2.5.4.1a.pdf, saved in `tm650/`, SHA-256 98769d6134f7109662433f8af0ebe696ff6246e20da1811905f6660c31274f52) says the board hangs by its four corners in still air with the conductors horizontal. It does not say whether the board stands or lies. Standing is used (1.42 (dT/L)^0.25). Lying flat (1.32 up, 0.59 down) reads 7 to 9 % hotter, from 1 % under to 5 % over the fit with 8 layers. The output gives the range from the computed rise to 10 % above it. The two convection constants are the usual simplified air correlations (Holman, Heat Transfer, table of simplified equations for air), quoted from memory and not re-checked against the book.
+
+Glasgow peak with published currents: 28.0 C on FB1 (range printed to 28.2), HyperLynx 28.5 C, KiPI 31.7 C.
 
 ## Choice of mesher and solver
 
-`spade` 2.15 (MIT/Apache, already in the lock file) for constrained Delaunay with refinement; `faer` 0.24 (MIT), sparse Cholesky only, sequential, so results do not depend on the thread count. Measured on Glasgow, debug build: meshing about 7 s, pad and barrel joining 0.5 s, faer solve 7.6 s, 340,894 triangles, 146,361 unknowns. Whole command 26 s without heat, about 53 s with heat (mesh is built twice with heat).
+`spade` 2.15 (MIT/Apache, already in the lock file) for constrained Delaunay with refinement; `faer` 0.24 (MIT), sparse Cholesky only, sequential, so results do not depend on the thread count. Measured on Glasgow, debug build: meshing about 7 s, pad and barrel joining 0.5 s, faer solve 7.6 s, 340,894 triangles, 146,361 unknowns. The mesh is built once. Debug build, whole command: about 36 s without heat, 92 s with heat.
 
 ## Limits and what is left
 
 - Speed target (medium board under 1 s, release build) not measured.
-- IPC-2152 gap is open.
-- On a board with no setup file the headline drop can rest entirely on a guess (Glasgow: 100.8 mV at U30.C6 is the assumed 0.1 V filter loss). The summary says so under the number.
+- With no setup file, a filter supply (Glasgow VCCPLL1, through 100 ohm) heads the copper list at 10 V per 100 mA. That is true of the copper and resistor, and the chip draws far less.
 - Guessed load currents come from pad counts, not datasheets. Fields are read from footprints only, not from the `.kicad_sch`.
 - Heat leaves out what regulators and loads dissipate.
 - Copper graphic shapes with nets and unflashed pad layers are not handled.

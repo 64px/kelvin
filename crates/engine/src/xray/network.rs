@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
 
 use faer::linalg::solvers::Solve;
 use faer::sparse::{SparseColMat, Triplet};
@@ -13,6 +14,7 @@ use crate::pcb::item_polygons::pad_to_polygon;
 use crate::pcb::layer::PcbLayerId;
 use crate::pcb::pad::{Pad, PadAttrib};
 use crate::pcb::setup::StackupItemType;
+use crate::pcb::track::BoardTrack;
 
 use super::XrayError;
 use super::copper::{Barrel, barrels_of, net_copper};
@@ -216,6 +218,19 @@ fn element(points: &[(f64, f64)], corners: [u32; 3]) -> ([f64; 3], [f64; 3], f64
     (b, c, twice_area)
 }
 
+struct Assembly {
+    stamps: Vec<Stamp>,
+    segments: Vec<Segment>,
+    link_segments: Vec<(String, u32, u32, f64)>,
+    triangles: usize,
+}
+
+struct Solved {
+    volts: Vec<Vec<f64>>,
+    component: Vec<u32>,
+    reference: Vec<BTreeMap<u32, (f64, f64)>>,
+}
+
 struct Segment {
     net: i32,
     at: V2,
@@ -253,6 +268,71 @@ pub struct Network<'a> {
     pin_base: u32,
     count: u32,
     barrels: Vec<Barrelled>,
+    tracks: Vec<TrackAt>,
+    pub(crate) mesh_seconds: f64,
+    pub(crate) join_seconds: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Narrow {
+    pub width_mm: f64,
+    pub layer: String,
+    pub at: [i32; 2],
+}
+
+pub(crate) struct PadPlace {
+    pub layer: PcbLayerId,
+    pub at: V2,
+    pub size: V2,
+}
+
+pub(crate) struct Probe {
+    pub drop: Vec<Option<f64>>,
+    pub link_amps: Vec<(String, f64)>,
+    pub narrowest: Option<Narrow>,
+}
+
+struct TrackAt {
+    patch: usize,
+    corners: [u32; 3],
+    width: f64,
+    at: V2,
+}
+
+fn track_places(board: &Board, patches: &[Patch]) -> Vec<TrackAt> {
+    let mut found = Vec::new();
+    for (number, patch) in patches.iter().enumerate() {
+        let mut middles: Vec<(f64, f64, f64)> = board
+            .tracks
+            .iter()
+            .filter_map(|item| match item {
+                BoardTrack::Track(track) if track.net == patch.net && track.layer == patch.layer => {
+                    let at = track.mid.map_or_else(
+                        || ((f64::from(track.start.x) + f64::from(track.end.x)) / 2.0, (f64::from(track.start.y) + f64::from(track.end.y)) / 2.0),
+                        |mid| (f64::from(mid.x), f64::from(mid.y)),
+                    );
+                    Some((at.0, at.1, f64::from(track.width)))
+                }
+                _ => None,
+            })
+            .collect();
+        middles.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        let mut placed = vec![false; middles.len()];
+        for &corners in &patch.mesh.triangles {
+            let [a, b, c] = corners.map(|index| patch.mesh.points[index as usize]);
+            let (low, high) = (a.0.min(b.0).min(c.0), a.0.max(b.0).max(c.0));
+            let start = middles.partition_point(|middle| middle.0 < low);
+            for (index, &(x, y, width)) in middles.iter().enumerate().skip(start).take_while(|(_, middle)| middle.0 <= high) {
+                let side = |p: (f64, f64), q: (f64, f64)| (q.0 - p.0) * (y - p.1) - (q.1 - p.1) * (x - p.0);
+                let sides = [side(a, b), side(b, c), side(c, a)];
+                if !placed[index] && (sides.iter().all(|&side| side >= 0.0) || sides.iter().all(|&side| side <= 0.0)) {
+                    placed[index] = true;
+                    found.push(TrackAt { patch: number, corners, width, at: V2::new(x as i32, y as i32) });
+                }
+            }
+        }
+    }
+    found
 }
 
 pub fn solve_dc(board: &Board, setup: &Setup) -> Result<DcResult, XrayError> {
@@ -298,6 +378,7 @@ impl<'a> Network<'a> {
     let nets: BTreeSet<i32> = terminals.iter().map(|terminal| terminal.net).collect();
     let net_name = |net: i32| board.nets.get(net as usize).cloned().unwrap_or_default();
 
+    let started = Instant::now();
     let mut patches: Vec<Patch> = Vec::new();
     let mut barrels: Vec<(i32, Barrel)> = Vec::new();
     let mut vertices = 0u32;
@@ -325,6 +406,8 @@ impl<'a> Network<'a> {
         barrels.extend(found.into_iter().map(|barrel| (net, barrel)));
     }
 
+    let mesh_seconds = started.elapsed().as_secs_f64();
+    let started = Instant::now();
     let pin_base = vertices;
     let barrel_base = pin_base + terminals.len() as u32;
     let layer_count = stack.layers.len() as u32;
@@ -418,149 +501,34 @@ impl<'a> Network<'a> {
         })
         .collect();
     let names = nets.iter().map(|&net| (net, net_name(net))).collect();
-    Ok(Network { setup, stack, notes, terminals, supplies, loads, links, patches, names, dof_of, pin_base, count, barrels })
+    let tracks = track_places(board, &patches);
+    Ok(Network { setup, stack, notes, terminals, supplies, loads, links, patches, names, dof_of, pin_base, count, barrels, tracks, mesh_seconds, join_seconds: started.elapsed().as_secs_f64() })
     }
 
     pub fn solve(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64) -> Result<DcResult, XrayError> {
         self.solve_loaded(celsius, &self.loads)
     }
 
-    pub(crate) fn solve_loaded(
+    fn solve_loaded(
         &self,
         celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64,
         loads: &[(usize, f64)],
     ) -> Result<DcResult, XrayError> {
-    let Network { setup, stack, terminals, supplies, links, patches, names, dof_of, barrels, .. } = self;
+    let Network { stack, terminals, supplies, links, patches, names, dof_of, .. } = self;
     let mut notes = self.notes.clone();
-    let count = self.count;
     let pin_base = self.pin_base;
     let dof = |node: u32| dof_of[node as usize];
     let pin_dof = |terminal: usize| dof(pin_base + terminal as u32);
     let net_name = |net: i32| names[&net].clone();
-    let sheet_at = |patch: &Patch, corners: [u32; 3]| {
-        let [x, y] = [0, 1].map(|axis| {
-            corners.iter().map(|&index| if axis == 0 { patch.mesh.points[index as usize].0 } else { patch.mesh.points[index as usize].1 }).sum::<f64>() / 3.0
-        });
-        stack.layers[&patch.layer].0 * 1e-3 / setup.copper.resistivity(celsius(patch.layer, x, y))
-    };
-
-    let mut stamps: Vec<Stamp> = Vec::new();
-    let mut triangles = 0;
-    for patch in patches {
-        for &corners in &patch.mesh.triangles {
-            let (b, c, twice_area) = element(&patch.mesh.points, corners);
-            if twice_area <= 0.0 {
-                continue;
-            }
-            triangles += 1;
-            let sheet = sheet_at(patch, corners);
-            let nodes = corners.map(|index| dof(patch.first + index));
-            for i in 0..3 {
-                for j in 0..3 {
-                    if nodes[i] >= nodes[j] {
-                        stamps.push((nodes[i], nodes[j], sheet * (b[i] * b[j] + c[i] * c[j]) / (2.0 * twice_area)));
-                    }
-                }
-            }
-        }
-    }
-
-    let mut segments = Vec::new();
-    for barrel in barrels {
-        for (pair, layers) in barrel.nodes.windows(2).zip(barrel.layers.windows(2)) {
-            let [(above, top), (below, bottom)] = [pair[0], pair[1]];
-            let (x, y) = (f64::from(barrel.at.x), f64::from(barrel.at.y));
-            let resistivity = setup.copper.resistivity((celsius(layers[0], x, y) + celsius(layers[1], x, y)) / 2.0);
-            let area = barrel.perimeter_mm * setup.copper.via_plating_mm * 1e-6;
-            let conductance = area / (resistivity * (bottom - top) * 1e-3);
-            resistor(&mut stamps, above, below, conductance);
-            segments.push(Segment { net: barrel.net, at: barrel.at, a: above, b: below, conductance });
-        }
-    }
-    let mut link_segments = Vec::new();
-    for (link, a, b) in links {
-        let (Some(&a), Some(&b)) = (a.first(), b.first()) else { continue };
-        let conductance = 1.0 / link.ohms;
-        resistor(&mut stamps, pin_dof(a), pin_dof(b), conductance);
-        link_segments.push((link.part.clone(), pin_dof(a), pin_dof(b), conductance));
-    }
-    for (_, a, b) in links {
-        for group in [a, b] {
-            for &other in group.iter().skip(1) {
-                resistor(&mut stamps, pin_dof(group[0]), pin_dof(other), 1e4);
-            }
-        }
-    }
-
-    let count = count as usize;
-    let mut connected = Joined::new(count);
-    for &(i, j, _) in &stamps {
-        if i != j {
-            connected.join(i, j);
-        }
-    }
-    let component: Vec<u32> = (0..count as u32).map(|node| connected.find(node)).collect();
-    let mut volts = vec![f64::NAN; count];
-    let mut reference: BTreeMap<u32, (f64, f64)> = BTreeMap::new();
+    let Assembly { stamps, segments, link_segments, triangles } = self.assemble(celsius);
+    let count = self.count as usize;
     let mut injected = vec![0.0; count];
     for &(terminal, amps) in loads {
         injected[pin_dof(terminal) as usize] -= amps;
     }
-    let mut members: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
-    for node in 0..count as u32 {
-        members.entry(component[node as usize]).or_default().push(node);
-    }
-    let mut parts: BTreeMap<u32, Vec<Stamp>> = BTreeMap::new();
-    for &stamp in &stamps {
-        parts.entry(component[stamp.0 as usize]).or_default().push(stamp);
-    }
-    let supplied: BTreeMap<u32, Vec<&SupplyNodes>> = supplies.iter().fold(BTreeMap::new(), |mut map, entry| {
-        if let Some(&first) = entry.pins.first() {
-            map.entry(component[pin_dof(first) as usize]).or_default().push(entry);
-        }
-        map
-    });
-
-    let mut waiting: Vec<u32> = supplied.keys().copied().collect();
-    while !waiting.is_empty() {
-        let ready = |root: &u32| {
-            supplied[root].iter().flat_map(|entry| &entry.returns).all(|&back| {
-                let other = component[pin_dof(back) as usize];
-                !waiting.contains(&other)
-            })
-        };
-        let root = match waiting.iter().position(|root| ready(root)) {
-            Some(index) => waiting.remove(index),
-            None => waiting.remove(0),
-        };
-        let mut fixed: BTreeMap<u32, f64> = BTreeMap::new();
-        for entry in &supplied[&root] {
-            let back: Vec<f64> = entry.returns.iter().map(|&pin| volts[pin_dof(pin) as usize]).filter(|volts| volts.is_finite()).collect();
-            if !entry.returns.is_empty() && back.is_empty() {
-                notes.push(format!("The ground of the supply at {} is not solved, so it is taken as 0 V.", entry.supply.pins[0]));
-            }
-            let offset = if back.is_empty() { 0.0 } else { back.iter().sum::<f64>() / back.len() as f64 };
-            for &pin in &entry.pins {
-                fixed.insert(pin_dof(pin), entry.supply.volts + offset);
-            }
-        }
-        let nodes = &members[&root];
-        let part = parts.get(&root).map_or(&[][..], Vec::as_slice);
-        solve_component(nodes, part, &fixed, &injected, &mut volts)?;
-        if let [entry] = supplied[&root].as_slice()
-            && let Some(sense) = entry.sense
-        {
-            let seen = volts[pin_dof(sense) as usize];
-            let shift = entry.supply.volts - seen;
-            for &node in nodes {
-                volts[node as usize] += shift;
-            }
-        }
-        let low = fixed.values().copied().fold(f64::INFINITY, f64::min);
-        let high = fixed.values().copied().fold(f64::NEG_INFINITY, f64::max);
-        reference.insert(root, (low, high));
-    }
-
+    let mut solved = self.solve_volts(&stamps, std::slice::from_ref(&injected), &mut notes)?;
+    let volts = solved.volts.swap_remove(0);
+    let (component, reference) = (solved.component, solved.reference.swap_remove(0));
     let mut flow = vec![0.0; count];
     for &(i, j, value) in &stamps {
         let (vi, vj) = (volts[i as usize], volts[j as usize]);
@@ -617,7 +585,7 @@ impl<'a> Network<'a> {
             let slope = |w: [f64; 3]| (w[0] * at[0] + w[1] * at[1] + w[2] * at[2]) / twice_area;
             let gradient = slope(b).hypot(slope(c));
             let solved = gradient.is_finite();
-            let sheet = sheet_at(patch, corners);
+            let sheet = self.sheet_at(celsius, patch, corners);
             density.push(if solved { sheet / (stack.layers[&patch.layer].0 * 1e-3) * gradient * 1e3 } else { 0.0 });
             watts.push(if solved { sheet * gradient * gradient * twice_area / 2.0 } else { 0.0 });
         }
@@ -660,14 +628,217 @@ impl<'a> Network<'a> {
     Ok(DcResult { layers, vias, pins, link_watts, notes, unknowns: count as usize, triangles })
     }
 
+    pub(crate) fn probe(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64, injections: &[Vec<(usize, f64)>]) -> Result<Vec<Probe>, XrayError> {
+        if injections.is_empty() {
+            return Ok(Vec::new());
+        }
+        let Assembly { stamps, link_segments, .. } = self.assemble(celsius);
+        let injected: Vec<Vec<f64>> = injections
+            .iter()
+            .map(|loads| {
+                let mut injected = vec![0.0; self.count as usize];
+                for &(terminal, amps) in loads {
+                    injected[self.pin_dof(terminal) as usize] -= amps;
+                }
+                injected
+            })
+            .collect();
+        let solved = self.solve_volts(&stamps, &injected, &mut Vec::new())?;
+        Ok(injections
+            .iter()
+            .zip(&solved.volts)
+            .zip(&solved.reference)
+            .map(|((loads, volts), reference)| {
+                let total: f64 = loads.iter().map(|load| load.1).sum();
+                let drop = (0..self.terminals.len())
+                    .map(|terminal| {
+                        let node = self.pin_dof(terminal) as usize;
+                        reference.get(&solved.component[node]).map(|&(_, high)| high - volts[node]).filter(|drop| drop.is_finite())
+                    })
+                    .collect();
+                let link_amps = link_segments
+                    .iter()
+                    .map(|(part, a, b, conductance)| (part.clone(), ((volts[*a as usize] - volts[*b as usize]) * conductance).abs()))
+                    .collect();
+                let narrowest = self
+                    .tracks
+                    .iter()
+                    .filter(|track| {
+                        let patch = &self.patches[track.patch];
+                        let (b, c, twice_area) = element(&patch.mesh.points, track.corners);
+                        let at = track.corners.map(|index| volts[self.dof_of[(patch.first + index) as usize] as usize]);
+                        let slope = |w: [f64; 3]| (w[0] * at[0] + w[1] * at[1] + w[2] * at[2]) / twice_area;
+                        self.sheet_at(celsius, patch, track.corners) * slope(b).hypot(slope(c)) * track.width >= total / 2.0
+                    })
+                    .min_by(|a, b| a.width.total_cmp(&b.width))
+                    .map(|track| Narrow { width_mm: track.width * 1e-6, layer: self.patches[track.patch].layer.name(), at: [track.at.x, track.at.y] });
+                Probe { drop, link_amps, narrowest }
+            })
+            .collect())
+    }
+
+    fn pin_dof(&self, terminal: usize) -> u32 {
+        self.dof_of[(self.pin_base + terminal as u32) as usize]
+    }
+
+    fn sheet_at(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64, patch: &Patch, corners: [u32; 3]) -> f64 {
+        let [x, y] = [0, 1].map(|axis| {
+            corners.iter().map(|&index| if axis == 0 { patch.mesh.points[index as usize].0 } else { patch.mesh.points[index as usize].1 }).sum::<f64>() / 3.0
+        });
+        self.stack.layers[&patch.layer].0 * 1e-3 / self.setup.copper.resistivity(celsius(patch.layer, x, y))
+    }
+
+    fn assemble(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64) -> Assembly {
+        let Network { setup, links, patches, dof_of, barrels, .. } = self;
+        let dof = |node: u32| dof_of[node as usize];
+        let pin_dof = |terminal: usize| self.pin_dof(terminal);
+        let mut stamps: Vec<Stamp> = Vec::new();
+        let mut triangles = 0;
+        for patch in patches {
+            for &corners in &patch.mesh.triangles {
+                let (b, c, twice_area) = element(&patch.mesh.points, corners);
+                if twice_area <= 0.0 {
+                    continue;
+                }
+                triangles += 1;
+                let sheet = self.sheet_at(celsius, patch, corners);
+                let nodes = corners.map(|index| dof(patch.first + index));
+                for i in 0..3 {
+                    for j in 0..3 {
+                        if nodes[i] >= nodes[j] {
+                            stamps.push((nodes[i], nodes[j], sheet * (b[i] * b[j] + c[i] * c[j]) / (2.0 * twice_area)));
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut segments = Vec::new();
+        for barrel in barrels {
+            for (pair, layers) in barrel.nodes.windows(2).zip(barrel.layers.windows(2)) {
+                let [(above, top), (below, bottom)] = [pair[0], pair[1]];
+                let (x, y) = (f64::from(barrel.at.x), f64::from(barrel.at.y));
+                let resistivity = setup.copper.resistivity((celsius(layers[0], x, y) + celsius(layers[1], x, y)) / 2.0);
+                let area = barrel.perimeter_mm * setup.copper.via_plating_mm * 1e-6;
+                let conductance = area / (resistivity * (bottom - top) * 1e-3);
+                resistor(&mut stamps, above, below, conductance);
+                segments.push(Segment { net: barrel.net, at: barrel.at, a: above, b: below, conductance });
+            }
+        }
+        let mut link_segments = Vec::new();
+        for (link, a, b) in links {
+            let (Some(&a), Some(&b)) = (a.first(), b.first()) else { continue };
+            let conductance = 1.0 / link.ohms;
+            resistor(&mut stamps, pin_dof(a), pin_dof(b), conductance);
+            link_segments.push((link.part.clone(), pin_dof(a), pin_dof(b), conductance));
+        }
+        for (_, a, b) in links {
+            for group in [a, b] {
+                for &other in group.iter().skip(1) {
+                    resistor(&mut stamps, pin_dof(group[0]), pin_dof(other), 1e4);
+                }
+            }
+        }
+        Assembly { stamps, segments, link_segments, triangles }
+    }
+
+    fn solve_volts(&self, stamps: &[Stamp], injected: &[Vec<f64>], notes: &mut Vec<String>) -> Result<Solved, XrayError> {
+    let count = self.count as usize;
+    let pin_dof = |terminal: usize| self.pin_dof(terminal);
+    let supplies = &self.supplies;
+    let mut connected = Joined::new(count);
+    for &(i, j, _) in stamps {
+        if i != j {
+            connected.join(i, j);
+        }
+    }
+    let component: Vec<u32> = (0..count as u32).map(|node| connected.find(node)).collect();
+    let mut volts = vec![vec![f64::NAN; count]; injected.len()];
+    let mut reference: Vec<BTreeMap<u32, (f64, f64)>> = vec![BTreeMap::new(); injected.len()];
+    let mut members: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for node in 0..count as u32 {
+        members.entry(component[node as usize]).or_default().push(node);
+    }
+    let mut parts: BTreeMap<u32, Vec<Stamp>> = BTreeMap::new();
+    for &stamp in stamps {
+        parts.entry(component[stamp.0 as usize]).or_default().push(stamp);
+    }
+    let supplied: BTreeMap<u32, Vec<&SupplyNodes>> = supplies.iter().fold(BTreeMap::new(), |mut map, entry| {
+        if let Some(&first) = entry.pins.first() {
+            map.entry(component[pin_dof(first) as usize]).or_default().push(entry);
+        }
+        map
+    });
+
+    let mut waiting: Vec<u32> = supplied.keys().copied().collect();
+    while !waiting.is_empty() {
+        let ready = |root: &u32| {
+            supplied[root].iter().flat_map(|entry| &entry.returns).all(|&back| {
+                let other = component[pin_dof(back) as usize];
+                !waiting.contains(&other)
+            })
+        };
+        let root = match waiting.iter().position(|root| ready(root)) {
+            Some(index) => waiting.remove(index),
+            None => waiting.remove(0),
+        };
+        let mut fixed: BTreeMap<u32, Vec<f64>> = BTreeMap::new();
+        for entry in &supplied[&root] {
+            let held: Vec<f64> = volts
+                .iter()
+                .map(|volts| {
+                    let back: Vec<f64> = entry.returns.iter().map(|&pin| volts[pin_dof(pin) as usize]).filter(|volts| volts.is_finite()).collect();
+                    entry.supply.volts + if back.is_empty() { 0.0 } else { back.iter().sum::<f64>() / back.len() as f64 }
+                })
+                .collect();
+            if !entry.returns.is_empty() && entry.returns.iter().all(|&pin| !volts[0][pin_dof(pin) as usize].is_finite()) {
+                notes.push(format!("The ground of the supply at {} is not solved, so it is taken as 0 V.", entry.supply.pins[0]));
+            }
+            for &pin in &entry.pins {
+                fixed.insert(pin_dof(pin), held.clone());
+            }
+        }
+        let nodes = &members[&root];
+        let part = parts.get(&root).map_or(&[][..], Vec::as_slice);
+        solve_component(nodes, part, &fixed, injected, &mut volts)?;
+        for (index, volts) in volts.iter_mut().enumerate() {
+            if let [entry] = supplied[&root].as_slice()
+                && let Some(sense) = entry.sense
+            {
+                let seen = volts[pin_dof(sense) as usize];
+                let shift = entry.supply.volts - seen;
+                for &node in nodes {
+                    volts[node as usize] += shift;
+                }
+            }
+            let low = fixed.values().map(|held| held[index]).fold(f64::INFINITY, f64::min);
+            let high = fixed.values().map(|held| held[index]).fold(f64::NEG_INFINITY, f64::max);
+            reference[index].insert(root, (low, high));
+        }
+    }
+    Ok(Solved { volts, component, reference })
+    }
+
+    pub(crate) fn net_of(&self, terminal: usize) -> &str {
+        &self.names[&self.terminals[terminal].net]
+    }
+
     pub(crate) fn terminal_of(&self, pin: &PinRef) -> Option<usize> {
         self.terminals.iter().position(|terminal| &terminal.pin == pin)
     }
 
-    pub fn link_places(&self) -> Vec<(String, Vec<V2>)> {
+    pub(crate) fn link_places(&self) -> Vec<(String, Vec<PadPlace>)> {
+        let layer = |pad: &Pad| self.stack.layers.keys().copied().find(|&layer| pad.is_on_layer(layer));
         self.links
             .iter()
-            .map(|(link, a, b)| (link.part.clone(), a.iter().chain(b).map(|&pin| self.terminals[pin].at).collect()))
+            .map(|(link, a, b)| {
+                let pads = a.iter().chain(b).flat_map(|&pin| &self.terminals[pin].pads);
+                let places = pads
+                    .filter(|pad| self.terminals.iter().any(|terminal| terminal.pin.reference == link.part && terminal.at == pad.pos))
+                    .filter_map(|pad| Some(PadPlace { layer: layer(pad)?, at: pad.pos, size: pad.padstack.copper_layer(layer(pad)?).shape.size }))
+                    .collect();
+                (link.part.clone(), places)
+            })
             .collect()
     }
 }
@@ -675,38 +846,51 @@ impl<'a> Network<'a> {
 fn solve_component(
     nodes: &[u32],
     stamps: &[Stamp],
-    fixed: &BTreeMap<u32, f64>,
-    injected: &[f64],
-    volts: &mut [f64],
+    fixed: &BTreeMap<u32, Vec<f64>>,
+    injected: &[Vec<f64>],
+    volts: &mut [Vec<f64>],
 ) -> Result<(), XrayError> {
     let mut local = BTreeMap::new();
     for &node in nodes {
-        if let Some(&value) = fixed.get(&node) {
-            volts[node as usize] = value;
-        } else {
-            local.insert(node, local.len());
+        match fixed.get(&node) {
+            Some(held) => volts.iter_mut().zip(held).for_each(|(volts, &value)| volts[node as usize] = value),
+            None => {
+                local.insert(node, local.len());
+            }
         }
     }
     if local.is_empty() {
         return Ok(());
     }
-    let mut right: Vec<f64> = local.keys().map(|&node| injected[node as usize]).collect();
-    let mut entries = Vec::with_capacity(stamps.len());
-    for &(i, j, value) in stamps {
-        match (local.get(&i), local.get(&j)) {
-            (Some(&row), Some(&column)) => entries.push(Triplet::new(row.max(column), row.min(column), value)),
-            (Some(&row), None) => right[row] -= value * volts[j as usize],
-            (None, Some(&column)) => right[column] -= value * volts[i as usize],
-            (None, None) => {}
+    let size = local.len();
+    let mut right = faer::Mat::from_fn(size, injected.len(), |_, _| 0.0);
+    for (&node, &row) in &local {
+        for (column, injected) in injected.iter().enumerate() {
+            right[(row, column)] = injected[node as usize];
         }
     }
-    let size = local.len();
+    let mut entries = Vec::with_capacity(stamps.len());
+    for &(i, j, value) in stamps {
+        let held = match (local.get(&i), local.get(&j)) {
+            (Some(&row), Some(&column)) => {
+                entries.push(Triplet::new(row.max(column), row.min(column), value));
+                continue;
+            }
+            (Some(&row), None) => (row, j),
+            (None, Some(&column)) => (column, i),
+            (None, None) => continue,
+        };
+        for (column, volts) in volts.iter().enumerate() {
+            right[(held.0, column)] -= value * volts[held.1 as usize];
+        }
+    }
     let matrix = SparseColMat::<usize, f64>::try_new_from_triplets(size, size, &entries).map_err(|error| XrayError::Solve(format!("{error:?}")))?;
     let factor = matrix.sp_cholesky(faer::Side::Lower).map_err(|error| XrayError::Solve(format!("{error:?}")))?;
-    let mut solution = faer::Mat::from_fn(size, 1, |row, _| right[row]);
-    factor.solve_in_place(&mut solution);
+    factor.solve_in_place(&mut right);
     for (&node, &row) in &local {
-        volts[node as usize] = solution[(row, 0)];
+        for (column, volts) in volts.iter_mut().enumerate() {
+            volts[node as usize] = right[(row, column)];
+        }
     }
     Ok(())
 }

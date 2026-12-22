@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use kelvin_engine::xray::{Setup, ThermalOptions, analyze, guess_setup};
+use kelvin_engine::xray::{Setup, ThermalOptions, analyze, from_file, guess_setup, to_file};
 
 use crate::cli::Outcome;
 
@@ -52,12 +52,12 @@ fn execute(request: &Request) -> Result<Outcome, String> {
     let read = |path: &Path| std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()));
     let board = kelvin_engine::pcb::parse_board(&read(path)?).map_err(|error| format!("{}: {error}", path.display()))?;
     let setup: Setup = match &request.setup {
-        Some(file) => serde_json::from_str(&read(file)?).map_err(|error| format!("{}: {error}", file.display()))?,
+        Some(file) => from_file(&read(file)?, &board).map_err(|error| format!("{}: {error}", file.display()))?,
         None => guess_setup(&board),
     };
     if let Some(file) = &request.save {
-        let text = serde_json::to_string_pretty(&setup).map_err(|error| error.to_string())?;
-        std::fs::write(file, format!("{text}\n")).map_err(|error| format!("{}: {error}", file.display()))?;
+        let text = to_file(&setup).map_err(|error| error.to_string())?;
+        std::fs::write(file, text).map_err(|error| format!("{}: {error}", file.display()))?;
     }
     let heat = (!request.no_heat).then(ThermalOptions::default);
     let report = analyze(&board, &setup, heat.as_ref()).map_err(|error| error.to_string())?;

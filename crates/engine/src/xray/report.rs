@@ -1,16 +1,19 @@
 use std::fmt::Write as _;
+use std::time::Instant;
 
 use serde::Serialize;
 
 use crate::pcb::board::Board;
 
 use super::XrayError;
-use super::network::{DcResult, Network, PinResult, PinRole, ViaResult};
-use super::setup::Setup;
-use super::thermal::{HotSpot, ThermalOptions, solve_thermal};
+use super::network::{DcResult, Narrow, Network, PinResult, PinRole, Probe, ViaResult};
+use super::setup::{PinRef, Setup};
+use super::thermal::{HotSpot, ThermalOptions, ThermalResult, heat_on};
 
 const GUESS_ERROR: f64 = 0.5;
 const SHOWN: usize = 5;
+const NEAR_IU: f64 = 3e6;
+const HEAT_LOW: f64 = 0.1;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Guess {
@@ -22,7 +25,18 @@ pub struct Guess {
 #[derive(Debug, Clone, Serialize)]
 pub struct Through {
     pub part: String,
-    pub mv: f64,
+    pub ohms: f64,
+    pub guessed: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Path {
+    pub part: String,
+    pub net: String,
+    pub pins: Vec<PinRef>,
+    pub ohms: f64,
+    pub through: Vec<Through>,
+    pub narrowest: Option<Narrow>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -33,24 +47,38 @@ pub struct Densest {
     pub amps_per_mm2: f64,
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+pub struct Seconds {
+    pub mesh: f64,
+    pub join: f64,
+    pub solve: f64,
+    pub heat: f64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Report {
+    pub measured: bool,
+    pub paths: Vec<Path>,
+    pub missing: Vec<String>,
+    pub total_amps: f64,
     pub worst: Option<PinResult>,
     pub hottest: Option<HotSpot>,
+    pub hottest_high_c: Option<f64>,
+    pub hot_part: Option<String>,
+    pub heat_watts: Option<f64>,
     pub densest: Option<Densest>,
     pub busiest_via: Option<ViaResult>,
     pub guesses: Vec<Guess>,
-    pub worst_through: Vec<Through>,
-    pub worst_guess: Option<String>,
-    pub hot_part: Option<String>,
-    pub heat_watts: Option<f64>,
     pub pins: Vec<PinResult>,
     pub vias: Vec<ViaResult>,
     pub notes: Vec<String>,
     pub triangles: usize,
     pub unknowns: usize,
+    pub seconds: Seconds,
     #[serde(skip)]
     pub dc: DcResult,
+    #[serde(skip)]
+    pub thermal: Option<ThermalResult>,
 }
 
 fn worst_of(dc: &DcResult) -> Option<&PinResult> {
@@ -81,46 +109,64 @@ fn densest_of(dc: &DcResult) -> Option<Densest> {
     best
 }
 
-fn one_amp_to(network: &Network, setup: &Setup, worst: &PinResult) -> Result<Option<DcResult>, XrayError> {
-    let Some(at) = network.terminal_of(&worst.pin) else { return Ok(None) };
-    let celsius = setup.copper.temperature_c;
-    let mut probe: Vec<(usize, f64)> = setup.loads.iter().filter_map(|load| network.terminal_of(&load.pin)).map(|terminal| (terminal, 0.0)).collect();
-    if let Some(entry) = probe.iter_mut().find(|entry| entry.0 == at) {
-        entry.1 = 1.0;
+struct Chip {
+    part: String,
+    net: String,
+    pins: Vec<PinRef>,
+    terminals: Vec<usize>,
+}
+
+fn chips(network: &Network, setup: &Setup) -> Vec<Chip> {
+    let mut found: Vec<Chip> = Vec::new();
+    for load in setup.loads.iter().filter(|load| load.amps > 0.0) {
+        let Some(terminal) = network.terminal_of(&load.pin) else { continue };
+        let (part, net) = (&load.pin.reference, network.net_of(terminal));
+        match found.iter_mut().find(|chip| &chip.part == part && chip.net == net) {
+            Some(chip) => {
+                chip.pins.push(load.pin.clone());
+                chip.terminals.push(terminal);
+            }
+            None => found.push(Chip { part: part.clone(), net: net.to_string(), pins: vec![load.pin.clone()], terminals: vec![terminal] }),
+        }
     }
-    network.solve_loaded(&|_, _, _| celsius, &probe).map(Some)
+    found
 }
 
-fn link_amps(solved: &DcResult, part: &str, ohms: f64) -> f64 {
-    solved.link_watts.iter().find(|(name, _)| name == part).map_or(0.0, |(_, watts)| (watts / ohms).sqrt())
+fn one_amp_into(chip: &Chip) -> Vec<(usize, f64)> {
+    chip.terminals.iter().map(|&terminal| (terminal, 1.0 / chip.terminals.len() as f64)).collect()
 }
 
-fn through(setup: &Setup, dc: &DcResult, unit: &DcResult) -> Vec<Through> {
-    let mut parts: Vec<Through> = setup
+fn link_amps(solved: &[(String, f64)], part: &str) -> f64 {
+    solved.iter().find(|(name, _)| name == part).map_or(0.0, |(_, amps)| *amps)
+}
+
+fn path_of(chip: &Chip, probe: &Probe, setup: &Setup) -> Option<Path> {
+    let ohms = chip.terminals.iter().filter_map(|&terminal| probe.drop[terminal]).reduce(f64::max)?;
+    let mut through: Vec<Through> = setup
         .links
         .iter()
-        .map(|link| Through { part: link.part.clone(), mv: link_amps(unit, &link.part, link.ohms).min(1.0) * link_amps(dc, &link.part, link.ohms) * link.ohms * 1e3 })
-        .filter(|part| part.mv >= 0.05)
+        .map(|link| Through { part: link.part.clone(), ohms: link_amps(&probe.link_amps, &link.part) * link.ohms, guessed: link.guessed.is_some() })
+        .filter(|through| through.ohms >= 0.001)
         .collect();
-    parts.sort_by(|a, b| b.mv.total_cmp(&a.mv).then_with(|| a.part.cmp(&b.part)));
-    parts
+    through.sort_by(|a, b| b.ohms.total_cmp(&a.ohms).then_with(|| a.part.cmp(&b.part)));
+    Some(Path { part: chip.part.clone(), net: chip.net.clone(), pins: chip.pins.clone(), ohms, through, narrowest: probe.narrowest.clone() })
 }
 
-fn rank_guesses(setup: &Setup, dc: &DcResult, unit: &DcResult, worst: &PinResult) -> Vec<Guess> {
+fn rank_guesses(network: &Network, setup: &Setup, dc: &DcResult, worst_probe: &Probe) -> Vec<Guess> {
     let mut guesses = Vec::new();
     for load in &setup.loads {
         let Some(reason) = &load.guessed else { continue };
         if load.amps <= 0.0 {
             continue;
         }
-        let ohms = unit.pins.iter().find(|pin| pin.pin == load.pin && pin.net == worst.net).and_then(|pin| pin.drop);
+        let ohms = network.terminal_of(&load.pin).and_then(|terminal| worst_probe.drop[terminal]);
         let moves = ohms.map_or(0.0, |ohms| (ohms * load.amps * GUESS_ERROR).abs() * 1e3);
         guesses.push(Guess { what: format!("{} draws {:.4} A", load.pin, load.amps), reason: reason.clone(), moves_mv: moves });
     }
     for link in &setup.links {
         let Some(reason) = &link.guessed else { continue };
-        let amps = link_amps(dc, &link.part, link.ohms);
-        let shared = link_amps(unit, &link.part, link.ohms).min(1.0);
+        let amps = dc.link_watts.iter().find(|(part, _)| part == &link.part).map_or(0.0, |(_, watts)| (watts / link.ohms).sqrt());
+        let shared = link_amps(&worst_probe.link_amps, &link.part).min(1.0);
         let moves = shared * amps * link.ohms * GUESS_ERROR * 1e3;
         guesses.push(Guess { what: format!("{} is {} ohm", link.part, link.ohms), reason: reason.clone(), moves_mv: moves });
     }
@@ -128,7 +174,20 @@ fn rank_guesses(setup: &Setup, dc: &DcResult, unit: &DcResult, worst: &PinResult
     guesses
 }
 
-const NEAR_IU: f64 = 3e6;
+fn missing(setup: &Setup, paths: &[Path]) -> Vec<String> {
+    let behind = |part: &str| paths.iter().filter(|path| path.through.iter().any(|through| through.part == part)).count();
+    let mut series: Vec<(usize, &str)> = setup.links.iter().filter(|link| link.guessed.is_some()).map(|link| (behind(&link.part), link.part.as_str())).collect();
+    series.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+    let mut questions: Vec<String> = series.into_iter().map(|(_, part)| format!("What is the DC resistance of {part}? Not in the design.")).collect();
+    for path in paths {
+        let guessed = setup.loads.iter().any(|load| load.guessed.is_some() && path.pins.contains(&load.pin));
+        let question = format!("How much current does {} draw from {}? Not in the design.", path.part, path.net);
+        if guessed && !questions.contains(&question) {
+            questions.push(question);
+        }
+    }
+    questions
+}
 
 fn distance(a: [i32; 2], b: [i32; 2]) -> f64 {
     (f64::from(a[0]) - f64::from(b[0])).hypot(f64::from(a[1]) - f64::from(b[1]))
@@ -137,50 +196,59 @@ fn distance(a: [i32; 2], b: [i32; 2]) -> f64 {
 pub fn analyze(board: &Board, setup: &Setup, heat: Option<&ThermalOptions>) -> Result<Report, XrayError> {
     let network = Network::build(board, setup)?;
     let celsius = setup.copper.temperature_c;
-    let (dc, thermal) = match heat {
-        Some(options) => {
-            let mut thermal = solve_thermal(board, setup, options)?;
-            let dc = std::mem::take(&mut thermal.dc);
-            (dc, Some(thermal))
-        }
-        None => (network.solve(&|_, _, _| celsius)?, None),
+    let started = Instant::now();
+    let dc = network.solve(&|_, _, _| celsius)?;
+    let found = chips(&network, setup);
+    let injections: Vec<Vec<(usize, f64)>> = found.iter().map(one_amp_into).collect();
+    let probes = network.probe(&|_, _, _| celsius, &injections)?;
+    let solve = started.elapsed().as_secs_f64();
+    let mut paths: Vec<Path> = found.iter().zip(&probes).filter_map(|(chip, probe)| path_of(chip, probe, setup)).collect();
+    paths.sort_by(|a, b| b.ohms.total_cmp(&a.ohms).then_with(|| a.part.cmp(&b.part)).then_with(|| a.net.cmp(&b.net)));
+
+    let started = Instant::now();
+    let mut thermal = match heat {
+        Some(options) => Some(heat_on(&network, board, setup, options)?),
+        None => None,
     };
+    let heat_seconds = started.elapsed().as_secs_f64();
+    let dc = thermal.as_mut().map_or(dc, |thermal| std::mem::take(&mut thermal.dc));
+
     let worst = worst_of(&dc).cloned();
-    let (mut guesses, mut worst_through) = (Vec::new(), Vec::new());
-    let anything_guessed = setup.loads.iter().any(|load| load.guessed.is_some()) || setup.links.iter().any(|link| link.guessed.is_some());
-    if let Some(worst) = &worst
-        && (anything_guessed || !setup.links.is_empty())
-        && let Some(unit) = one_amp_to(&network, setup, worst)?
-    {
-        guesses = rank_guesses(setup, &dc, &unit, worst);
-        worst_through = through(setup, &dc, &unit);
-    }
+    let guesses = worst
+        .as_ref()
+        .and_then(|worst| found.iter().position(|chip| chip.pins.contains(&worst.pin) && chip.net == worst.net))
+        .map_or_else(Vec::new, |chip| rank_guesses(&network, setup, &dc, &probes[chip]));
     let hot_part = thermal.as_ref().and_then(|thermal| {
         network
             .link_places()
             .into_iter()
             .zip(&dc.link_watts)
-            .filter(|((_, places), _)| places.iter().any(|at| distance([at.x, at.y], thermal.peak.at) <= NEAR_IU))
+            .filter(|((_, places), _)| places.iter().any(|place| distance([place.at.x, place.at.y], thermal.peak.at) <= NEAR_IU))
             .max_by(|a, b| a.1.1.total_cmp(&b.1.1))
             .map(|((part, _), _)| part)
     });
-    let worst_guess = worst.as_ref().and_then(|worst| setup.loads.iter().find(|load| load.pin == worst.pin).and_then(|load| load.guessed.clone()));
+    let measured = setup.loads.iter().all(|load| load.guessed.is_none()) && setup.links.iter().all(|link| link.guessed.is_none());
     Ok(Report {
+        measured,
+        missing: missing(setup, &paths),
+        paths,
+        total_amps: setup.loads.iter().map(|load| load.amps.max(0.0)).sum(),
         worst,
-        worst_guess,
         heat_watts: thermal.as_ref().map(|thermal| thermal.heat_watts),
-        hottest: thermal.map(|thermal| thermal.peak),
+        hottest: thermal.as_ref().map(|thermal| thermal.peak.clone()),
+        hottest_high_c: heat.zip(thermal.as_ref()).map(|(options, thermal)| thermal.peak.celsius + (thermal.peak.celsius - options.ambient_c) * HEAT_LOW),
         hot_part,
         densest: densest_of(&dc),
         busiest_via: dc.vias.iter().max_by(|a, b| a.amps.total_cmp(&b.amps)).cloned(),
         guesses,
-        worst_through,
         pins: dc.pins.clone(),
         vias: dc.vias.clone(),
         notes: dc.notes.clone(),
         triangles: dc.triangles,
         unknowns: dc.unknowns,
+        seconds: Seconds { mesh: network.mesh_seconds, join: network.join_seconds, solve, heat: heat_seconds },
         dc,
+        thermal,
     })
 }
 
@@ -188,28 +256,73 @@ fn millimetres(at: [i32; 2]) -> String {
     format!("{:.1}, {:.1} mm", f64::from(at[0]) * 1e-6, f64::from(at[1]) * 1e-6)
 }
 
+fn lost(ohms: f64) -> String {
+    let millivolts = ohms * 100.0;
+    if millivolts >= 1000.0 { format!("{:.1} V", millivolts / 1000.0) } else { format!("{millivolts:.1} mV") }
+}
+
 impl Report {
     pub fn text(&self) -> String {
         let mut out = String::new();
+        if self.measured {
+            self.measurements(&mut out);
+        } else {
+            self.copper_alone(&mut out);
+            let _ = writeln!(out, "\nExample only, with assumed currents ({:.2} A drawn in all). Do not rely on these numbers.", self.total_amps);
+            self.measurements(&mut out);
+        }
+        for note in &self.notes {
+            let _ = writeln!(out, "Note: {note}");
+        }
+        out
+    }
+
+    fn copper_alone(&self, out: &mut String) {
+        out.push_str("The path from each supply to each chip. This needs no guessed current. Worst first:\n");
+        for path in self.paths.iter().take(SHOWN) {
+            let _ = writeln!(out, "  {} on {} loses {} for every 100 mA it draws.", path.part, path.net, lost(path.ohms));
+            if let Some(part) = path.through.first() {
+                let source = if part.guessed { ", assumed because the design does not state it" } else { "" };
+                let _ = writeln!(out, "    Of that, {} is {}{source}.", part.part, lost(part.ohms));
+            }
+            if let Some(narrow) = &path.narrowest {
+                let _ = writeln!(out, "    Narrowest track on the way: {:.2} mm on {} at {}.", narrow.width_mm, narrow.layer, millimetres(narrow.at));
+            }
+        }
+        if self.paths.len() > SHOWN {
+            let _ = writeln!(out, "  ({} more with --json.)", self.paths.len() - SHOWN);
+        }
+        if !self.missing.is_empty() {
+            out.push_str("\nMissing from the design, the most important first:\n");
+            for question in self.missing.iter().take(SHOWN) {
+                let _ = writeln!(out, "  {question}");
+            }
+            if self.missing.len() > SHOWN {
+                let _ = writeln!(out, "  And {} more.", self.missing.len() - SHOWN);
+            }
+            out.push_str("`kelvin pcb xray BOARD --save-setup FILE` writes them all as blanks to fill in; pass the file back with --setup.\n");
+        }
+    }
+
+    fn measurements(&self, out: &mut String) {
         match &self.worst {
             Some(pin) => {
                 let drop = pin.drop.unwrap_or(0.0).abs() * 1e3;
                 let volts = pin.volts.unwrap_or(f64::NAN);
                 let _ = writeln!(out, "Worst voltage drop: {drop:.1} mV at pin {} on {} ({volts:.3} V, drawing {:.3} A).", pin.pin, pin.net, pin.amps);
-                match self.worst_through.first() {
+                let series = self.paths.iter().find(|path| path.pins.contains(&pin.pin)).and_then(|path| path.through.first());
+                match series {
                     Some(part) => {
-                        let _ = writeln!(out, "  Why: the current to it goes through {}, which alone loses {:.1} mV; copper and vias lose the rest.", part.part, part.mv);
+                        let _ = writeln!(out, "  Why: the current to it goes through {}, the largest single resistance on the way.", part.part);
                     }
                     None => out.push_str("  Why: it is lost in the copper and vias between the supply and this pin.\n"),
                 }
             }
             None => out.push_str("No part draws current, so there is no voltage drop to report.\n"),
         }
-        if let Some(reason) = &self.worst_guess {
-            let _ = writeln!(out, "  Careful: the current drawn there is a guess ({reason}).");
-        }
         if let Some(spot) = &self.hottest {
-            let _ = writeln!(out, "Hottest spot: {:.1} °C on {} at {} (copper and series parts only).", spot.celsius, spot.layer, millimetres(spot.at));
+            let high = self.hottest_high_c.unwrap_or(spot.celsius);
+            let _ = writeln!(out, "Hottest spot: {:.1} to {high:.1} °C on {} at {} (copper and series parts only, still air).", spot.celsius, spot.layer, millimetres(spot.at));
             let milliwatts = self.heat_watts.unwrap_or(0.0) * 1e3;
             match (&self.hot_part, &self.densest) {
                 (Some(part), _) => {
@@ -229,15 +342,5 @@ impl Report {
         if let Some(via) = &self.busiest_via {
             let _ = writeln!(out, "Busiest via: {:.3} A on {} at {}.", via.amps, via.net, millimetres(via.at));
         }
-        if !self.guesses.is_empty() {
-            let _ = writeln!(out, "\nGuessed values, the ones that matter most first ({} in all):", self.guesses.len());
-            for guess in self.guesses.iter().take(SHOWN).filter(|guess| guess.moves_mv >= 0.05) {
-                let _ = writeln!(out, "  {} (guess: {}). Half as large again moves the worst drop by {:.1} mV.", guess.what, guess.reason, guess.moves_mv);
-            }
-        }
-        for note in &self.notes {
-            let _ = writeln!(out, "Note: {note}");
-        }
-        out
     }
 }

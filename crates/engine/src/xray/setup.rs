@@ -70,6 +70,8 @@ pub struct Supply {
     pub sense: Option<PinRef>,
     #[serde(flatten, with = "guess_fields")]
     pub guessed: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -78,6 +80,8 @@ pub struct Load {
     pub amps: f64,
     #[serde(flatten, with = "guess_fields")]
     pub guessed: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -88,6 +92,8 @@ pub struct Link {
     pub ohms: f64,
     #[serde(flatten, with = "guess_fields")]
     pub guessed: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

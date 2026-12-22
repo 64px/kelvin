@@ -289,6 +289,7 @@ pub fn guess_setup(board: &Board) -> Setup {
             let feeding = |head: i32| {
                 regulators.iter().filter(|&&other| parts[other].pins.iter().any(|pin| pin.kind.starts_with("power_out") && group.get(&pin.net) == Some(&head))).count()
             };
+            let assumed = out.iter().any(|&head| draws.iter().any(|((other, net), (_, reason))| *other != index && group[net] == head && reason.is_some()));
             let total: f64 = out
                 .iter()
                 .map(|&head| draws.iter().filter(|((_, net), _)| group[net] == head).map(|(_, (amps, _))| amps).sum::<f64>() / feeding(head).max(1) as f64)
@@ -297,8 +298,8 @@ pub fn guess_setup(board: &Board) -> Setup {
                 part.pins.iter().filter(|pin| pin.kind.starts_with("power_in") && group.contains_key(&pin.net)).map(|pin| pin.net).collect();
             let count = inputs.len().max(1) as f64;
             for net in inputs {
-                let reason = "a regulator is taken to pass its output current straight on from its input".to_string();
-                draws.insert((index, net), (total / count, Some(reason)));
+                let reason = assumed.then(|| "a regulator is taken to pass its output current straight on from its input".to_string());
+                draws.insert((index, net), (total / count, reason));
             }
         }
     }
@@ -309,13 +310,15 @@ pub fn guess_setup(board: &Board) -> Setup {
         let part = &parts[index];
         let into = part.numbers(|pin| pin.net == net && pin.kind.starts_with("power_in"));
         for pin in &into {
-            setup.loads.push(Load { pin: pin.clone(), amps: amps / into.len() as f64, guessed: reason.clone() });
+            setup.loads.push(Load { pin: pin.clone(), amps: amps / into.len() as f64, guessed: reason.clone(), source: String::new() });
         }
         let back = part.numbers(on_earth);
         if !regulators.contains(&index) {
             for pin in &back {
                 *returns.entry(pin.clone()).or_default() -= amps / back.len() as f64;
-                return_reason.insert(pin.clone(), "the current that came in goes back out through ground".to_string());
+                if reason.is_some() {
+                    return_reason.insert(pin.clone(), "the current that came in goes back out through ground".to_string());
+                }
             }
         }
     }
@@ -333,7 +336,7 @@ pub fn guess_setup(board: &Board) -> Setup {
             "a connector is taken to feed this supply{}",
             if named.is_some() { "" } else { ", at 3.3 V because no name states the voltage" }
         );
-        setup.supplies.push(Supply { pins: held, volts, return_pins: Vec::new(), sense: None, guessed: Some(reason) });
+        setup.supplies.push(Supply { pins: held, volts, return_pins: Vec::new(), sense: None, guessed: Some(reason), source: String::new() });
     }
     for &index in &regulators {
         let part = &parts[index];
@@ -346,6 +349,7 @@ pub fn guess_setup(board: &Board) -> Setup {
                 return_pins: part.numbers(on_earth),
                 sense: None,
                 guessed: named.is_none().then(|| "no name states this voltage, so 3.3 V is assumed".to_string()),
+                source: String::new(),
             });
         }
     }
@@ -355,11 +359,11 @@ pub fn guess_setup(board: &Board) -> Setup {
     if !anchors.is_empty() {
         let anchors: Vec<PinRef> = anchors.into_iter().collect();
         returns.retain(|pin, _| !anchors.contains(pin));
-        setup.supplies.push(Supply { pins: anchors, volts: 0.0, return_pins: Vec::new(), sense: None, guessed: None });
+        setup.supplies.push(Supply { pins: anchors, volts: 0.0, return_pins: Vec::new(), sense: None, guessed: None, source: String::new() });
     }
     for (pin, amps) in returns {
         let guessed = return_reason.remove(&pin);
-        setup.loads.push(Load { pin, amps, guessed });
+        setup.loads.push(Load { pin, amps, guessed, source: String::new() });
     }
     for &index in &used {
         let bridge = &bridges[index];
@@ -370,6 +374,7 @@ pub fn guess_setup(board: &Board) -> Setup {
             b: part.numbers(|pin| pin.net == bridge.nets[1] && (!bridge.switch || !(pin.kind.starts_with("power_in") || pin.kind.starts_with("input")))),
             ohms: bridge.ohms,
             guessed: bridge.guessed.clone(),
+            source: String::new(),
         });
     }
     setup

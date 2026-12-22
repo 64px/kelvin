@@ -47,8 +47,8 @@ fn via(x: f64, y: f64, size: f64, drill: f64) -> String {
 
 fn one_amp(arc_error_mm: f64) -> Setup {
     Setup {
-        supplies: vec![Supply { pins: vec![PinRef::new("IN", "1")], volts: 1.0, return_pins: Vec::new(), sense: None, guessed: None }],
-        loads: vec![Load { pin: PinRef::new("OUT", "1"), amps: 1.0, guessed: None }],
+        supplies: vec![Supply { pins: vec![PinRef::new("IN", "1")], volts: 1.0, return_pins: Vec::new(), sense: None, guessed: None, source: String::new() }],
+        loads: vec![Load { pin: PinRef::new("OUT", "1"), amps: 1.0, guessed: None, source: String::new() }],
         mesh: MeshOptions { arc_error_mm, ..MeshOptions::default() },
         ..Setup::default()
     }
@@ -140,7 +140,7 @@ fn two_layer_strip_joined_by_a_via_array_shares_current() {
 }
 
 #[test]
-#[ignore = "open: heat is 15 to 21 % cooler than the IPC-2152 fit, the target is 10 %, see docs/progress/030-xray.md"]
+#[ignore = "release: two minutes in a debug build"]
 fn a_long_thin_trace_in_still_air_heats_as_the_ipc_2152_data_says() {
     for (width_mm, amps) in [(0.5f64, 1.0f64), (1.0, 2.0), (2.5, 4.0)] {
         let trace = format!("(segment (start 12 30) (end 162 30) (width {width_mm}) (layer \"F.Cu\") (net 1))");
@@ -149,11 +149,8 @@ fn a_long_thin_trace_in_still_air_heats_as_the_ipc_2152_data_says() {
         let items = [outline, trace, smd("IN", 12.0, 30.0, 3.0, 3.0, "F.Cu"), smd("OUT", 162.0, 30.0, 3.0, 3.0, "F.Cu")].concat();
         let mut setup = one_amp(0.005);
         setup.loads[0].amps = amps;
-        let result = solve_thermal(&board_of_thickness(2, 1.78, &items), &setup, &ThermalOptions { cell_mm: 0.5, ambient_c: 25.0, board_w_per_mk: 0.54 }).expect("the board solves");
-        let layer = &result.layers[0];
-        let column = ((87.0 - f64::from(result.origin[0]) * 1e-6) / result.cell_mm) as usize;
-        let row = ((30.0 - f64::from(result.origin[1]) * 1e-6) / result.cell_mm) as usize;
-        let rise = f64::from(layer.celsius[row * result.columns + column].expect("on the board")) - 25.0;
+        let result = solve_thermal(&board_of_thickness(2, 1.78, &items), &setup, &ThermalOptions { board_w_per_mk: 0.54, ..ThermalOptions::default() }).expect("the board solves");
+        let rise = f64::from(at_mm(&result, 0, 87.0, 30.0)) - 25.0;
         let width_mil = width_mm / 0.0254;
         let thickness_mil = COPPER_MM / 0.0254;
         let published = 215.3 * amps * amps * width_mil.powf(-1.15) / thickness_mil;
@@ -219,7 +216,7 @@ fn a_switch_carries_current_from_its_supply_pin_to_its_output_and_not_through_en
 #[test]
 fn a_saved_setup_marks_each_guess_and_reads_back_the_same() {
     let setup = Setup {
-        loads: vec![Load { pin: PinRef::new("U1", "3"), amps: 0.5, guessed: Some("no current is written on it".to_string()) }, Load { pin: PinRef::new("U2", "1"), amps: 0.1, guessed: None }],
+        loads: vec![Load { pin: PinRef::new("U1", "3"), amps: 0.5, guessed: Some("no current is written on it".to_string()), source: String::new() }, Load { pin: PinRef::new("U2", "1"), amps: 0.1, guessed: None, source: String::new() }],
         ..Setup::default()
     };
     let value = serde_json::to_value(&setup).unwrap();
@@ -227,4 +224,48 @@ fn a_saved_setup_marks_each_guess_and_reads_back_the_same() {
     assert_eq!(value["loads"][0]["reason"], "no current is written on it");
     assert!(value["loads"][1].get("guessed").is_none());
     assert_eq!(serde_json::from_value::<Setup>(value).unwrap(), setup);
+}
+
+fn at_mm(result: &ThermalResult, layer: usize, x: f64, y: f64) -> f32 {
+    let index = |edges: &[i32], value: f64| edges.partition_point(|&edge| f64::from(edge) * 1e-6 <= value) - 1;
+    result.layers[layer].celsius[index(&result.y_edges, y) * (result.x_edges.len() - 1) + index(&result.x_edges, x)].expect("on the board")
+}
+
+fn guessed_one_amp(amps: f64) -> Setup {
+    let mut setup = one_amp(0.005);
+    setup.loads[0] = Load { pin: PinRef::new("OUT", "1"), amps, guessed: Some("made up".to_string()), source: String::new() };
+    setup
+}
+
+fn strip_board() -> crate::pcb::board::Board {
+    board(2, &[rect("F.Cu", 0.0, 0.0, 30.0, 1.0), smd("IN", 0.1, 0.5, 0.2, 1.0, "F.Cu"), smd("OUT", 29.9, 0.5, 0.2, 1.0, "F.Cu")].concat())
+}
+
+#[test]
+fn a_guessed_current_is_never_the_headline_and_the_copper_resistance_needs_none() {
+    let by_hand = resistivity_25c() * 0.0297 / (0.001 * 0.000035);
+    for amps in [0.05, 2.0] {
+        let report = analyze(&strip_board(), &guessed_one_amp(amps), None).expect("solves");
+        assert!((report.paths[0].ohms - by_hand).abs() / by_hand < 0.02, "{} ohm, by hand {by_hand}", report.paths[0].ohms);
+        let text = report.text();
+        let example = text.find("Example only").expect("the drop is labelled an example");
+        assert!(text.find("Worst voltage drop").expect("the example is shown") > example, "{text}");
+        assert!(text[..example].contains("How much current does OUT draw from A? Not in the design."), "{text}");
+    }
+    let given = analyze(&strip_board(), &one_amp(0.005), None).expect("solves");
+    assert!(given.text().starts_with("Worst voltage drop"), "{}", given.text());
+}
+
+#[test]
+fn a_saved_setup_leaves_guesses_blank_and_keeps_what_was_filled_in() {
+    let mut setup = guessed_one_amp(0.25);
+    setup.loads.push(Load { pin: PinRef::new("IN", "1"), amps: 0.1, guessed: None, source: "data sheet page 3".to_string() });
+    let text = to_file(&setup).unwrap();
+    let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert!(value["loads"][0]["amps"].is_null() && value["loads"][0]["source"] == "", "{text}");
+    assert_eq!((value["loads"][1]["amps"].as_f64(), value["loads"][1]["source"].as_str()), (Some(0.1), Some("data sheet page 3")));
+    let filled = text.replacen("\"amps\": null", "\"amps\": 0.5", 1);
+    let read = from_file(&filled, &strip_board()).expect("a filled file reads");
+    assert_eq!((read.loads[0].amps, read.loads[0].guessed.clone()), (0.5, None));
+    assert!(from_file(&text, &strip_board()).is_err(), "a blank with nothing to assume is refused");
 }
