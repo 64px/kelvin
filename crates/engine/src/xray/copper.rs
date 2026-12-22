@@ -11,7 +11,6 @@ use crate::pcb::track::BoardTrack;
 
 const CIRCLE_SEGMENTS: i32 = 24;
 
-/// A plated hole that joins copper layers.
 #[derive(Debug, Clone)]
 pub struct Barrel {
     pub at: V2,
@@ -22,7 +21,6 @@ pub struct Barrel {
 }
 
 impl Barrel {
-    /// Distance from a point to the drilled outline, zero on the wall.
     pub fn wall_distance(&self, x: f64, y: f64) -> f64 {
         let (a, b) = self.ends;
         let (ax, ay, bx, by) = (a.x as f64, a.y as f64, b.x as f64, b.y as f64);
@@ -123,7 +121,6 @@ fn add_copper(board: &Board, net: Option<i32>, layer: PcbLayerId, error: i32, co
     }
 }
 
-/// Every net's copper on a layer, holes not cut.
 pub fn all_copper(board: &Board, layer: PcbLayerId, error: i32) -> ShapePolySet {
     let mut copper = ShapePolySet::new();
     add_copper(board, None, layer, error, &mut copper);

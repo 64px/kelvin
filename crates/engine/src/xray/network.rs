@@ -23,7 +23,6 @@ const DEFAULT_COPPER_MM: f64 = 0.035;
 const PAD_TOLERANCE_IU: i32 = 1000;
 const SEED_INSET_IU: f64 = 500.0;
 
-/// One net on one copper layer: a triangle mesh with voltages at its corners.
 #[derive(Debug, Clone, Serialize)]
 pub struct LayerField {
     pub net: String,
@@ -61,12 +60,11 @@ pub struct PinResult {
     pub role: PinRole,
     pub at: [i32; 2],
     pub volts: Option<f64>,
-    /// Current leaving the net at this pin.
     pub amps: f64,
     pub drop: Option<f64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct DcResult {
     pub layers: Vec<LayerField>,
     pub vias: Vec<ViaResult>,
@@ -241,7 +239,6 @@ struct Barrelled {
     layers: Vec<PcbLayerId>,
 }
 
-/// The meshed board: solving it again with other temperatures costs no meshing.
 pub struct Network<'a> {
     setup: &'a Setup,
     stack: Stack,
@@ -428,7 +425,6 @@ impl<'a> Network<'a> {
         self.solve_loaded(celsius, &self.loads)
     }
 
-    /// Solves the same board with other currents at some terminals.
     pub(crate) fn solve_loaded(
         &self,
         celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64,
@@ -668,7 +664,6 @@ impl<'a> Network<'a> {
         self.terminals.iter().position(|terminal| &terminal.pin == pin)
     }
 
-    /// Where each link's pins are, in board units, for placing its heat.
     pub fn link_places(&self) -> Vec<(String, Vec<V2>)> {
         self.links
             .iter()

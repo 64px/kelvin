@@ -12,7 +12,7 @@ mod tests;
 pub use network::{DcResult, LayerField, PinResult, PinRole, ViaResult, solve_dc};
 pub use thermal::{HotSpot, ThermalLayer, ThermalOptions, ThermalResult, solve_thermal};
 pub use guess::guess_setup;
-pub use report::{Densest, Guess, Report, analyze};
+pub use report::{Densest, Guess, Report, Through, analyze};
 pub use setup::{Copper, Link, Load, MeshOptions, PinRef, Setup, Supply};
 
 #[derive(Debug, Clone, PartialEq)]

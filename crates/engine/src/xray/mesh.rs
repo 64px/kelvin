@@ -8,7 +8,6 @@ use super::setup::MeshOptions;
 const MM: f64 = 1e-6;
 const MERGE_IU: i64 = 500;
 
-/// Points are in board internal units (nanometres).
 #[derive(Debug, Clone, Default)]
 pub struct Mesh {
     pub points: Vec<(f64, f64)>,

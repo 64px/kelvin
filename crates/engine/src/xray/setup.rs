@@ -34,6 +34,32 @@ impl std::fmt::Display for PinRef {
     }
 }
 
+mod guess_fields {
+    use serde::ser::SerializeMap;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    #[derive(Deserialize)]
+    struct Fields {
+        #[serde(default)]
+        guessed: bool,
+        #[serde(default)]
+        reason: String,
+    }
+
+    pub fn serialize<S: Serializer>(guess: &Option<String>, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        if let Some(reason) = guess {
+            map.serialize_entry("guessed", &true)?;
+            map.serialize_entry("reason", reason)?;
+        }
+        map.end()
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+        Fields::deserialize(deserializer).map(|fields| fields.guessed.then_some(fields.reason))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Supply {
     pub pins: Vec<PinRef>,
@@ -42,7 +68,7 @@ pub struct Supply {
     pub return_pins: Vec<PinRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sense: Option<PinRef>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(flatten, with = "guess_fields")]
     pub guessed: Option<String>,
 }
 
@@ -50,7 +76,7 @@ pub struct Supply {
 pub struct Load {
     pub pin: PinRef,
     pub amps: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(flatten, with = "guess_fields")]
     pub guessed: Option<String>,
 }
 
@@ -60,7 +86,7 @@ pub struct Link {
     pub a: Vec<PinRef>,
     pub b: Vec<PinRef>,
     pub ohms: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(flatten, with = "guess_fields")]
     pub guessed: Option<String>,
 }
 

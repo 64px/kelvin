@@ -189,3 +189,16 @@ fn a_connector_fed_regulator_and_its_chip_are_found_from_pin_types() {
     assert_eq!(setup.links.iter().map(|link| (link.part.as_str(), link.ohms)).collect::<Vec<_>>(), [("F1", 0.1)]);
     assert!(setup.loads.iter().all(|load| load.guessed.is_some()), "a guess carries its reason");
 }
+
+#[test]
+fn a_saved_setup_marks_each_guess_and_reads_back_the_same() {
+    let setup = Setup {
+        loads: vec![Load { pin: PinRef::new("U1", "3"), amps: 0.5, guessed: Some("no current is written on it".to_string()) }, Load { pin: PinRef::new("U2", "1"), amps: 0.1, guessed: None }],
+        ..Setup::default()
+    };
+    let value = serde_json::to_value(&setup).unwrap();
+    assert_eq!(value["loads"][0]["guessed"], true);
+    assert_eq!(value["loads"][0]["reason"], "no current is written on it");
+    assert!(value["loads"][1].get("guessed").is_none());
+    assert_eq!(serde_json::from_value::<Setup>(value).unwrap(), setup);
+}

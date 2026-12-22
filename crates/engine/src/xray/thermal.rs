@@ -41,7 +41,6 @@ impl Default for ThermalOptions {
 #[derive(Debug, Clone, Serialize)]
 pub struct ThermalLayer {
     pub layer: String,
-    /// Row by row; `None` outside the board.
     pub celsius: Vec<Option<f32>>,
 }
 
@@ -70,9 +69,7 @@ struct Plate {
     grid: Grid,
     layers: Vec<PcbLayerId>,
     active: Vec<bool>,
-    /// In-plane heat conductance of one square of each cell, W/K.
     sheet: Vec<Vec<f64>>,
-    /// Conductance from each cell to the one below it, W/K.
     down: Vec<Vec<f64>>,
     span_m: f64,
 }
@@ -214,7 +211,6 @@ impl Plate {
         NATURAL_CONVECTION * (rise.max(0.1) / self.span_m).powf(0.25) + radiation
     }
 
-    /// Temperature rise over ambient for each node, and the watts leaving to the air.
     fn settle(&self, heat: &[f64], rise: &[f64], ambient_c: f64) -> Result<(Vec<f64>, f64), XrayError> {
         let cells = self.grid.cells();
         let count = self.layers.len() * cells;

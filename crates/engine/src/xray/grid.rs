@@ -2,7 +2,6 @@ use crate::geom::shape_poly_set::ShapePolySet;
 
 const SAMPLES: usize = 4;
 
-/// A square grid over the board, in board units.
 #[derive(Debug, Clone, Copy)]
 pub struct Grid {
     pub left: f64,
@@ -27,7 +26,6 @@ impl Grid {
         (self.left + (column as f64 + 0.5) * self.cell, self.top + (row as f64 + 0.5) * self.cell)
     }
 
-    /// The share of each cell that lies inside the polygons (even-odd, sampled).
     pub fn coverage(&self, polygons: &ShapePolySet) -> Vec<f64> {
         let step = self.cell / SAMPLES as f64;
         let lines = self.rows * SAMPLES;

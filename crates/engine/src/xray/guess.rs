@@ -51,7 +51,6 @@ fn is_ground(name: &str) -> bool {
     short.contains("GND") || short == "VSS" || short == "0V"
 }
 
-/// The voltage a net name states, such as `+3V3`, `+5V`, `VCC_1.8V` or `VBUS`.
 pub(crate) fn volts_in_name(name: &str) -> Option<f64> {
     let short = name.rsplit('/').next().unwrap_or(name).to_ascii_uppercase();
     let letters: Vec<char> = short.chars().collect();
@@ -76,7 +75,6 @@ pub(crate) fn volts_in_name(name: &str) -> Option<f64> {
     short.contains("VBUS").then_some(5.0)
 }
 
-/// A resistance such as `0.33`, `4R7`, `100m` or `1k`.
 pub(crate) fn ohms_in_value(value: &str) -> Option<f64> {
     let first = value.split([' ', '/', ',', '_']).next()?.trim_end_matches(['Ω']).trim_end_matches("ohm");
     let scale = |letter: char| match letter {
@@ -156,7 +154,6 @@ fn bridges(parts: &[Part], names: &[String], ground: &BTreeSet<i32>) -> Vec<Brid
     found
 }
 
-/// Walks bridges out from `from`, recording the bridge that first reached each net.
 fn spread(from: &BTreeSet<i32>, bridges: &[Bridge], reached: &mut BTreeMap<i32, Option<usize>>) {
     let mut queue: VecDeque<i32> = from.iter().copied().collect();
     for &net in from {
