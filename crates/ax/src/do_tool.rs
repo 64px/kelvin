@@ -703,7 +703,10 @@ mod tests {
         let (accepted, saved) = call(json!(["capped"]));
         let accepted = accepted.unwrap();
         assert!(saved && accepted.contains("accepted[1]: capped"), "{accepted}");
-        assert!(call(json!(["parity"])).0.is_err());
+        let unknown = call(json!(["clearance"])).0.unwrap_err();
+        for word in ["\"rules\"", "\"capped\"", "\"no_check\"", "new DRC errors cannot be accepted"] {
+            assert!(unknown.contains(word), "{word} is missing: {unknown}");
+        }
     }
 
     fn worse(log: &mut Log, tool: &str, args: Value, erc_only: bool) -> Result<Answer, String> {

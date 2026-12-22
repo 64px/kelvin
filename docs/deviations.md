@@ -1690,3 +1690,17 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Test: `shell::saved_theme::tests::a_theme_saved_in_preferences_is_there_after_a_restart`, `a_start_shows_the_theme_that_the_settings_name`.
 - Outputs: no design file changes. KiCad's schematic editor shows the theme that was chosen in Kelvin.
 - Decided: the orchestrator, 2026-12-22.
+
+## Reported issues (0.2.2)
+
+### The text mirroring check reads text on hidden layers
+
+- Lane: orchestrator
+- Reason class: KiCad fixed it (10.0.9 dropped the test; the orchestrator decides the entry, the owner ordered the fix of issue 58)
+- KiCad source: pcbnew/drc/drc_test_provider_text_mirroring.cpp:114-118 (10.0.8), line 116 (10.0.9)
+- KiCad does: 10.0.8 skips a text whose layer is hidden in `.kicad_prl` or marked `hide` in the board, so a design check misses an error that the last view hid. 10.0.9 checks it.
+- Kelvin does: what 10.0.9 does (`crates/engine/src/pcb/drc/text_mirroring.rs`).
+- Why: the result of a design check must not depend on which layers were last shown.
+- Test: `pcb::drc::tests_misc::a_hidden_layer_does_not_hide_its_mirrored_text_issue58`.
+- Outputs: a DRC report has more `mirrored_text_on_front_layer` and `nonmirrored_text_on_back_layer` rows than 10.0.8 where such a layer is hidden, and the same rows as 10.0.9. No design file changes.
+- Decided: the orchestrator, 2026-12-22.
