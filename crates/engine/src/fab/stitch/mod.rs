@@ -43,6 +43,7 @@ pub struct Request {
     pub offset: Option<i32>,
     pub size: Option<(i32, i32)>,
     pub fill_gaps: bool,
+    pub keep_away: Vec<(i32, i32)>,
 }
 
 pub struct Setting<'a> {
@@ -302,7 +303,7 @@ impl Shaped {
     }
 
     fn places(&self, board: &Board, request: &Request) -> (Vec<(V2, bool)>, i32) {
-        let rules = candidates::Rules { board, design: &self.design, nets: &self.nets, net: request.net, diameter: self.diameter, drill: self.drill };
+        let rules = candidates::Rules { board, design: &self.design, nets: &self.nets, net: request.net, diameter: self.diameter, drill: self.drill, keep_away: &request.keep_away };
         let clearance = rules.own_clearance();
         let mut obstacles = Obstacles::new(rules);
         let places = candidates::along(&self.area, self.offset, request.spacing, self.design.max_error);

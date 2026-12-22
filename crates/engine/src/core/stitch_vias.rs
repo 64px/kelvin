@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::fab::stitch::{self, Along, Request, Setting};
@@ -34,6 +35,7 @@ pub(super) const STITCH_VIAS: CommandDef = CommandDef {
         ArgDef::new("diameter", ArgKind::Integer, "The via diameter in nanometres, given with drill. When not given: the via size of the net's class if it meets the board's minimum via diameter, annular width and drill, else the first predefined via size that does, else the class size raised to them."),
         ArgDef::new("drill", ArgKind::Integer, "The drill diameter in nanometres, given with diameter. Left out with diameter, the via size is chosen as diameter describes."),
         ArgDef::new("fill_gaps", ArgKind::Bool, "Where a place is blocked, try spots up to 1 mm nearer to or further from the edge and between the places, keeping 0.8 of the spacing, so that no gap that has room is left. Left out, false."),
+        ArgDef::new("keep_away", ArgKind::Json, "Nets that the vias stay further from than the design rules ask, such as [{\"net\":\"RF_ANT\",\"distance\":560000}]. distance is in nanometres, from the edge of the via to the copper of that net on any layer: tracks, pads, vias, filled zones and copper shapes. Left out, only the design rules count."),
     ],
     kicad_actions: &[],
     run: stitch_vias,
@@ -43,6 +45,31 @@ fn length(args: &Args, name: &str) -> Result<Option<i32>, CommandError> {
     args.opt_int(name)
         .map(|value| i32::try_from(value).ok().filter(|value| *value >= 0).ok_or_else(|| CommandError::argument(name, format!("{value} is out of range"))))
         .transpose()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeepAway {
+    net: String,
+    distance: i32,
+}
+
+fn keep_away(board: &Board, args: &Args, own: i32) -> Result<Vec<(i32, i32)>, CommandError> {
+    let invalid = |message: String| CommandError::argument("keep_away", message);
+    let Some(given) = args.opt_json("keep_away").filter(|given| !given.is_null()) else { return Ok(Vec::new()) };
+    let rows: Vec<KeepAway> = serde_json::from_value(given.clone()).map_err(|error| invalid(error.to_string()))?;
+    rows.into_iter()
+        .map(|KeepAway { net: name, distance }| {
+            let net = stitch::net_code(board, &name).map_err(|error| invalid(error.to_string()))?;
+            if net == own {
+                return Err(invalid(format!("{name:?} is the net of the vias")));
+            }
+            if distance < 0 {
+                return Err(invalid(format!("the distance to {name:?} is below zero")));
+            }
+            Ok((net, distance))
+        })
+        .collect()
 }
 
 fn connections(board: &Board, net: i32, vias: &[Via]) -> (Value, Value) {
@@ -83,9 +110,10 @@ fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         let name = args.opt_text("net").ok_or_else(|| CommandError::argument("net", "name the net of the vias".to_string()))?;
         (stitch::net_code(board, name).map_err(refused)?, Along::Edge)
     };
+    let keep_away = keep_away(board, args, net)?;
     let rules_file = design.drc_rules_file().map(|file| file.to_string_lossy().into_owned()).unwrap_or_default();
     let setting = Setting { path, project: commit.project_file().ok(), rules: design.drc_rules.as_deref(), rules_file: &rules_file, teardrops: !design.keep_nets_on_commit };
-    let stitched = stitch::stitch(board, &setting, &Request { net, along, spacing, offset, size, fill_gaps: args.opt_bool("fill_gaps").unwrap_or(false) }).map_err(refused)?;
+    let stitched = stitch::stitch(board, &setting, &Request { net, along, spacing, offset, size, fill_gaps: args.opt_bool("fill_gaps").unwrap_or(false), keep_away }).map_err(refused)?;
     let mut report = json!({
         "net": board.net_name(net),
         "diameter": stitched.diameter,
@@ -135,11 +163,12 @@ fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
-    use crate::pcb::track::BoardTrack;
+    use crate::pcb::layer::F_CU;
+    use crate::pcb::track::{BoardTrack, Via};
 
-    use super::super::pcb_tests::{board, call};
+    use super::super::pcb_tests::{PAD, board, call, footprint};
     use super::super::{DocId, Engine};
 
     fn stitched_board() -> Engine {
@@ -154,16 +183,20 @@ mod tests {
         engine
     }
 
+    fn vias(engine: &Engine) -> Vec<Via> {
+        engine.design().pcb().tracks.iter().filter_map(|item| match item {
+            BoardTrack::Via(via) => Some(via.clone()),
+            BoardTrack::Track(_) => None,
+        }).collect()
+    }
+
     #[test]
     fn stitching_keeps_clear_of_other_nets_and_undoes_in_one_step() {
         let mut engine = stitched_board();
         let before = engine.design().render(DocId::Board);
         let applied = engine.apply_batch(&[call("board.stitch_vias", json!({ "net": "GND" }))]).unwrap();
         let report = &applied.output[0];
-        let vias: Vec<_> = engine.design().pcb().tracks.iter().filter_map(|item| match item {
-            BoardTrack::Via(via) => Some(via.clone()),
-            BoardTrack::Track(_) => None,
-        }).collect();
+        let vias = vias(&engine);
         assert!(vias.len() > 10, "{report}");
         assert_eq!(report["placed"], vias.len(), "{report}");
         assert!(vias.iter().all(|via| via.is_free && engine.design().pcb().net_name(via.net) == "GND"));
@@ -183,6 +216,58 @@ mod tests {
         assert_eq!(report["left"][0]["what"], "stitching vias on GND", "{report}");
         assert!(report["left"][0]["why"].as_str().unwrap().contains("room"), "{report}");
         assert!(report["left"][0]["fix"].as_str().unwrap().starts_with("try fill_gaps"), "{report}");
+    }
+
+    #[test]
+    fn keep_away_measures_from_the_via_edge_to_the_track_the_pad_and_the_filled_zone_of_the_net_on_every_layer() {
+        let track = "(segment (start 10 0.9) (end 10 9.1) (width 0.4) (layer \"B.Cu\") (net \"RF\") (uuid \"dddddddd-0000-4000-8000-000000000004\"))";
+        let zone = "(zone (net \"RF\") (layer \"F.Cu\") (uuid \"dddddddd-0000-4000-8000-000000000005\") (hatch edge 0.5) (priority 1) (connect_pads (clearance 0.2)) (min_thickness 0.2) \
+                    (fill (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 15 6) (xy 18 6) (xy 18 9.5) (xy 15 9.5))))";
+        let pad = footprint(&format!("(pad \"1\" smd circle (at -7 -2) (size 1 1) (layers \"F.Cu\") (net \"RF\") (uuid \"{PAD}\")) \
+                    (pad \"2\" smd circle (at 6.5 -2.25) (size 1 1) (layers \"F.Cu\") (net \"RF\") (uuid \"dddddddd-0000-4000-8000-000000000006\"))"));
+        let distance = 1_500_000;
+        for along in ["edge", "zone"] {
+            let nearest = |keep_away: Value| {
+                let mut engine = stitched_board();
+                let calls: Vec<_> = [track, zone, &pad].iter().map(|text| call("item.add", json!({ "document": "b.kicad_pcb", "text": text }))).collect();
+                engine.apply_batch(&calls).unwrap();
+                let applied = engine.apply_batch(&[call("board.stitch_vias", json!({ "net": "GND", "along": along, "offset": 1_500_000, "spacing": 1_000_000, "keep_away": keep_away }))]).unwrap();
+                let report = &applied.output[0];
+                assert!(report["violations_after"].as_u64() <= report["violations_before"].as_u64(), "{report}");
+                let radius = report["diameter"].as_f64().unwrap() / 2.0;
+                let board = engine.design().pcb();
+                let fill = board.zones.iter().find(|zone| board.net_name(zone.net) == "RF").unwrap().fill_poly_set(F_CU);
+                assert!(fill.outline_count() > 0, "the RF zone is not filled: {report}");
+                let mut nearest = [f64::MAX; 3];
+                for via in vias(&engine) {
+                    let to_track = f64::from((via.pos.x - 10_000_000).abs()) - 200_000.0;
+                    let to_pad = f64::from(via.pos.x - 3_000_000).hypot(f64::from(via.pos.y - 8_000_000)) - 500_000.0;
+                    let to_fill = (fill.squared_distance(via.pos, false) as f64).sqrt();
+                    for (least, found) in nearest.iter_mut().zip([to_track, to_pad, to_fill]) {
+                        *least = least.min(found - radius);
+                    }
+                }
+                nearest
+            };
+            let (free, kept) = (nearest(json!(null)), nearest(json!([{ "net": "RF", "distance": distance }])));
+            let distance = f64::from(distance);
+            assert!(free.iter().all(|&found| found < 0.8 * distance), "{along}: {free:?}");
+            assert!(kept.iter().all(|&found| found >= distance - 2.0 && found < 2.0 * distance), "{along}: {kept:?}");
+        }
+    }
+
+    #[test]
+    fn keep_away_refuses_a_net_the_board_does_not_have_and_the_net_of_the_vias() {
+        let mut engine = stitched_board();
+        for (row, said) in [
+            (json!({ "net": "NOPE", "distance": 1 }), "the board has no net \"NOPE\""),
+            (json!({ "net": "GND", "distance": 1 }), "is the net of the vias"),
+            (json!({ "net": "SIG", "distance": -1 }), "below zero"),
+            (json!({ "net": "SIG", "distance_mm": 1 }), "distance_mm"),
+        ] {
+            let error = engine.apply_batch(&[call("board.stitch_vias", json!({ "net": "GND", "keep_away": [row] }))]).unwrap_err().error.to_string();
+            assert!(error.contains("keep_away") && error.contains(said), "{error}");
+        }
     }
 
     #[test]
