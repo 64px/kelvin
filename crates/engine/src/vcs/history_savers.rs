@@ -228,12 +228,16 @@ impl LocalHistory {
         }
     }
 
+    #[cfg(test)]
     fn reached(&self, point: KillPoint) -> Result<(), String> {
-        #[cfg(test)]
-        if KILL_AT.lock().unwrap().iter().any(|(project, at)| *project == self.project && *at == point) {
-            return Err(format!("killed at {point:?}"));
+        match KILL_AT.lock().unwrap().iter().any(|(project, at)| *project == self.project && *at == point) {
+            true => Err(format!("killed at {point:?}")),
+            false => Ok(()),
         }
-        let _ = point;
+    }
+
+    #[cfg(not(test))]
+    fn reached(&self, _point: KillPoint) -> Result<(), String> {
         Ok(())
     }
 
