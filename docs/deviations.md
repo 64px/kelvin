@@ -1705,6 +1705,18 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Outputs: a DRC report has more `mirrored_text_on_front_layer` and `nonmirrored_text_on_back_layer` rows than 10.0.8 where such a layer is hidden, and the same rows as 10.0.9. No design file changes.
 - Decided: the orchestrator, 2026-12-22.
 
+### A bus member that a scalar port renames keeps its pins in every sheet order
+
+- Lane: orchestrator (pull request 68 of jotego, issue 67)
+- Reason class: loses or corrupts work
+- KiCad source: `eeschema/connection_graph.cpp:3340-3353` (`propagateToNeighbors`, the second pass over `stale_bus_members`)
+- KiCad does: uses the live member as the key and as the value to copy. The copy can change the member during the pass, so pins of one net can end on two nets. The set is ordered by pointer, so the result changes between runs: 10.0.9 split the net in 8 of 25 runs with one sheet order.
+- Kelvin does: keeps the member as the key and copies the connection that renamed it once, before the pass (`crates/engine/src/sch/connectivity/propagate.rs`).
+- Why: the netlist lost a connection that the schematic draws.
+- Test: `a_bus_member_shared_with_a_scalar_port_stays_connected_in_both_sheet_orders` (`crates/engine/tests/weird_sheets.rs`).
+- Outputs: a netlist of such a design has the connection that KiCad drops in some runs. No other netlist changes.
+- Decided: the orchestrator, 2026-12-22.
+
 ## Lane 022-save-bug-b (0.2.2)
 
 ### A save that leaves a document unsaved moves HEAD once, to the draft on top of the save
