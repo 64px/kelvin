@@ -331,3 +331,37 @@ fn an_unclear_supply_is_asked_for_and_the_answer_is_used() {
     assert!(guess_setup_with(&board, &marked, &["J9".parse().unwrap()]).is_err());
     assert!(guess_setup_with(&board, &Schematic::default(), &[]).unwrap().supplies.is_empty());
 }
+
+#[test]
+fn a_fixed_regulator_states_its_voltage_in_its_part_number() {
+    let part = |reference: &str, value: &str, pads: &[(&str, i32, &str)]| {
+        let nets = ["", "GND", "VIN", "VCC"];
+        let pads: String = pads.iter().map(|(number, net, kind)| format!("(pad \"{number}\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net {net} \"{}\") (pintype \"{kind}\"))", nets[*net as usize])).collect();
+        format!("(footprint \"t:p\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.Fab\")) (property \"Value\" \"{value}\" (at 0 0) (layer \"F.Fab\")) {pads})")
+    };
+    let text = format!(
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness 1.6))
+         (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))
+         (net 0 \"\") (net 1 \"GND\") (net 2 \"VIN\") (net 3 \"VCC\") {} {})",
+        part("U3", "LM78L05", &[("1", 3, "power_out"), ("2", 1, "power_in"), ("3", 2, "power_in")]),
+        part("U4", "chip", &[("1", 3, "power_in"), ("2", 1, "power_in")]),
+    );
+    let setup = guess_setup(&parse_board(&text).expect("test board parses"));
+    let supply = setup.supplies.iter().find(|supply| supply.pins[0] == PinRef::new("U3", "1")).expect("the regulator output is a supply");
+    assert_eq!((supply.volts, &supply.guessed), (5.0, &None));
+}
+
+#[test]
+fn the_pieces_of_a_path_add_up_and_the_track_piece_matches_its_size() {
+    let segment = "(segment (start 0.1 0.5) (end 29.9 0.5) (width 1) (layer \"F.Cu\") (net 1))";
+    let strip = board(2, &[segment.to_string(), smd("IN", 0.1, 0.5, 0.2, 1.0, "F.Cu"), smd("OUT", 29.9, 0.5, 0.2, 1.0, "F.Cu")].concat());
+    let report = analyze(&strip, &one_amp(0.005), None).unwrap();
+    let path = &report.paths[0];
+    let summed: f64 = path.pieces.iter().map(|piece| piece.ohms).sum();
+    assert!((summed - path.ohms).abs() <= path.ohms * 0.01, "{summed} of {}", path.ohms);
+    let track = path.pieces.iter().find(|piece| piece.kind == PieceKind::Track).expect("the strip is a track");
+    let by_hand = resistivity_25c() * track.length_mm * 1e-3 / (track.width_mm.unwrap() * 1e-3 * 0.035e-3);
+    assert!((track.ohms - by_hand).abs() <= by_hand * 0.05, "{} against {by_hand}", track.ohms);
+    let amps = path.copper_limit_amps.expect("the supply states its voltage");
+    assert!((amps * path.copper_ohms - path.supply_volts.unwrap() * 0.05).abs() < 1e-9);
+}

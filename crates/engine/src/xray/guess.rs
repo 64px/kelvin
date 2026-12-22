@@ -49,7 +49,8 @@ impl Part<'_> {
 
     fn draws_through(&self, pin: &Pin, supply: &BTreeSet<i32>, ground: &BTreeSet<i32>, given: &BTreeSet<i32>) -> bool {
         pin.kind.starts_with("power_in")
-            || (self.untyped() && self.pins.len() >= 3 && supply.contains(&pin.net) && (given.contains(&pin.net) || self.pins.iter().any(|other| ground.contains(&other.net))))
+            || (self.chip() && given.contains(&pin.net))
+            || (self.untyped() && self.pins.len() >= 3 && supply.contains(&pin.net) && self.pins.iter().any(|other| ground.contains(&other.net)))
     }
 
     fn pin_ref(&self, number: &str) -> PinRef {
@@ -222,6 +223,17 @@ fn type_regulator_pins(parts: &mut [Part], names: &[String], ground: &BTreeSet<i
 
 fn total_is_none(out: &BTreeSet<i32>, draws: &BTreeMap<(usize, i32), (f64, Option<String>)>, group: &BTreeMap<i32, i32>) -> bool {
     !draws.keys().any(|(_, net)| out.contains(&group[net]))
+}
+
+fn volts_in_value(value: &str) -> Option<f64> {
+    let value = value.to_ascii_uppercase();
+    let digits = |text: &str| text.chars().take_while(|letter| letter.is_ascii_digit()).collect::<String>();
+    let fixed = value.match_indices("78").chain(value.match_indices("79")).find_map(|(at, _)| {
+        let rest = value[at + 2..].trim_start_matches(['L', 'M', 'S']);
+        (digits(rest).len() == 2).then(|| digits(rest).parse::<f64>().ok()).flatten()
+    });
+    let suffix = || value.rsplit_once('-')?.1.trim_end_matches('V').parse::<f64>().ok().filter(|volts| (0.5..=24.0).contains(volts) && value.contains('.'));
+    fixed.filter(|volts| (3.0..=24.0).contains(volts)).or_else(suffix)
 }
 
 fn load_guess(part: &Part, schematic: &Schematic) -> (f64, Option<String>) {
@@ -429,7 +441,7 @@ fn guess(board: &Board, schematic: &Schematic, powers: &[Power]) -> Result<Setup
         let part = &parts[index];
         let nets: BTreeSet<i32> = part.pins.iter().filter(|pin| pin.kind.starts_with("power_out") && group.contains_key(&pin.net)).map(|pin| pin.net).collect();
         for net in nets.into_iter().filter(|net| !given.contains(net)) {
-            let named = group_volts(net);
+            let named = group_volts(net).or_else(|| volts_in_value(part.footprint.value()));
             setup.supplies.push(Supply {
                 pins: part.numbers(|pin| pin.net == net && pin.kind.starts_with("power_out")),
                 volts: named.unwrap_or(UNKNOWN_VOLTS),

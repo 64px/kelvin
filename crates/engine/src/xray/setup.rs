@@ -139,8 +139,19 @@ pub struct Setup {
     pub links: Vec<Link>,
     pub copper: Copper,
     pub mesh: MeshOptions,
+    pub limit_percent: LimitPercent,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub questions: Vec<Question>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct LimitPercent(pub f64);
+
+impl Default for LimitPercent {
+    fn default() -> LimitPercent {
+        LimitPercent(5.0)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
