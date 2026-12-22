@@ -164,16 +164,19 @@ fn a_refill_keeps_the_saved_fill_of_a_zone_with_unread_copper_on_its_layer() {
 }
 
 #[test]
-fn routing_is_refused_around_unread_copper() {
+fn routing_and_stitching_are_refused_around_unread_copper() {
     let dir = folder("route");
     let file = dir.join("b.kicad_pcb");
     std::fs::write(&file, board_with_an_ellipse()).expect("the board is written");
     let mut engine = Engine::open(&file).expect("the board opens");
-    let call = Call { command: "board.autoroute".to_owned(), args: serde_json::json!({}) };
-    let routed = engine.apply_batch(&[call]).map(|_| ());
+    let refused = ["board.autoroute", "board.stitch_vias"].map(|command| {
+        let call = Call { command: command.to_owned(), args: serde_json::json!({}) };
+        format!("{:?}", engine.apply_batch(&[call]).map(|_| ()))
+    });
     std::fs::remove_dir_all(&dir).ok();
-    let refused = format!("{:?}", routed.expect_err("a track could cross the ellipse"));
-    assert!(refused.contains("ellipses on F.Cu"), "{refused}");
+    for reply in refused {
+        assert!(reply.contains("ellipses on F.Cu"), "{reply}");
+    }
 }
 
 #[test]
