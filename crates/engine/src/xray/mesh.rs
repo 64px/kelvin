@@ -67,7 +67,7 @@ pub fn triangulate(copper: &ShapePolySet, seeds: &[V2], options: &MeshOptions) -
         .exclude_outer_faces(true)
         .with_angle_limit(AngleLimit::from_deg(options.min_angle_deg))
         .with_max_allowed_area(max_area)
-        .with_min_required_area(1e-5)
+        .with_min_required_area(1e-3)
         .with_max_additional_vertices(cdt.num_vertices() * 40 + 200_000);
     let result = cdt.refine(parameters);
     let mut outside = vec![false; cdt.num_all_faces()];

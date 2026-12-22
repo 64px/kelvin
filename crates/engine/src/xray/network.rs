@@ -425,7 +425,16 @@ impl<'a> Network<'a> {
     }
 
     pub fn solve(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64) -> Result<DcResult, XrayError> {
-    let Network { setup, stack, terminals, supplies, loads, links, patches, names, dof_of, barrels, .. } = self;
+        self.solve_loaded(celsius, &self.loads)
+    }
+
+    /// Solves the same board with other currents at some terminals.
+    pub(crate) fn solve_loaded(
+        &self,
+        celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64,
+        loads: &[(usize, f64)],
+    ) -> Result<DcResult, XrayError> {
+    let Network { setup, stack, terminals, supplies, links, patches, names, dof_of, barrels, .. } = self;
     let mut notes = self.notes.clone();
     let count = self.count;
     let pin_base = self.pin_base;
@@ -613,7 +622,7 @@ impl<'a> Network<'a> {
             let gradient = slope(b).hypot(slope(c));
             let solved = gradient.is_finite();
             let sheet = sheet_at(patch, corners);
-            density.push(if solved { sheet / (stack.layers[&patch.layer].0 * 1e-3) * gradient * 1e-3 } else { 0.0 });
+            density.push(if solved { sheet / (stack.layers[&patch.layer].0 * 1e-3) * gradient * 1e3 } else { 0.0 });
             watts.push(if solved { sheet * gradient * gradient * twice_area / 2.0 } else { 0.0 });
         }
         layers.push(LayerField {
@@ -653,6 +662,10 @@ impl<'a> Network<'a> {
         })
         .collect();
     Ok(DcResult { layers, vias, pins, link_watts, notes, unknowns: count as usize, triangles })
+    }
+
+    pub(crate) fn terminal_of(&self, pin: &PinRef) -> Option<usize> {
+        self.terminals.iter().position(|terminal| &terminal.pin == pin)
     }
 
     /// Where each link's pins are, in board units, for placing its heat.

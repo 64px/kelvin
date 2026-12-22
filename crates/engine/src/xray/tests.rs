@@ -81,8 +81,14 @@ fn close(found: f64, expected: f64) {
 #[test]
 fn straight_strip_matches_resistivity_times_length_over_area() {
     let items = [rect("F.Cu", 0.0, 0.0, 52.0, 2.0), smd("IN", 0.5, 1.0, 1.0, 2.0, "F.Cu"), smd("OUT", 51.5, 1.0, 1.0, 2.0, "F.Cu")];
-    let found = drop_volts(&board(2, &items.concat()), &one_amp(0.005));
+    let board = board(2, &items.concat());
+    let found = drop_volts(&board, &one_amp(0.005));
     close(found, sheet_ohms() * 50.0 / 2.0);
+    let field = &solve_dc(&board, &one_amp(0.005)).expect("the board solves").layers[0];
+    let middle = |corners: &[u32; 3]| corners.iter().all(|&at| (20_000_000..30_000_000).contains(&field.points[at as usize][0]));
+    let densities: Vec<f64> = field.triangles.iter().zip(&field.amps_per_mm2).filter(|(corners, _)| middle(corners)).map(|(_, &value)| value).collect();
+    assert!(!densities.is_empty());
+    densities.iter().for_each(|&value| close(value, 1.0 / (2.0 * COPPER_MM)));
 }
 
 #[test]
@@ -153,4 +159,33 @@ fn a_long_thin_trace_in_still_air_heats_as_the_ipc_2152_data_says() {
         let published = 215.3 * amps * amps * width_mil.powf(-1.15) / thickness_mil;
         assert!((rise - published).abs() / published < 0.10, "w={width_mm} mm: solver {rise:.2} K, published {published:.2} K");
     }
+}
+
+#[test]
+fn a_connector_fed_regulator_and_its_chip_are_found_from_pin_types() {
+    let part = |reference: &str, value: &str, pads: &str| {
+        format!(
+            "(footprint \"t:p\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.Fab\"))
+             (property \"Value\" \"{value}\" (at 0 0) (layer \"F.Fab\")) {pads})"
+        )
+    };
+    let pad = |number: &str, net: &str, kind: &str| {
+        format!("(pad \"{number}\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net {net}) (pintype \"{kind}\"))")
+    };
+    let text = format!(
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness 1.6))
+         (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))
+         (net 0 \"\") (net 1 \"GND\") (net 2 \"/VBUS\") (net 3 \"+5V\") (net 4 \"+3V3\") {} {} {} {})",
+        part("J1", "USB_C", &[pad("1", "2 \"/VBUS\"", "passive"), pad("2", "1 \"GND\"", "passive")].concat()),
+        part("F1", "fuse", &[pad("1", "2 \"/VBUS\"", "passive"), pad("2", "3 \"+5V\"", "passive")].concat()),
+        part("U1", "LDO", &[pad("1", "3 \"+5V\"", "power_in"), pad("2", "1 \"GND\"", "power_in"), pad("3", "4 \"+3V3\"", "power_out")].concat()),
+        part("U2", "chip", &[pad("1", "4 \"+3V3\"", "power_in"), pad("2", "1 \"GND\"", "power_in")].concat()),
+    );
+    let setup = guess_setup(&parse_board(&text).expect("test board parses"));
+    let supplies: Vec<(String, f64)> = setup.supplies.iter().map(|supply| (supply.pins[0].to_string(), supply.volts)).collect();
+    assert_eq!(supplies, [("J1.1".to_string(), 5.0), ("U1.3".to_string(), 3.3), ("J1.2".to_string(), 0.0)]);
+    let loads: Vec<(String, f64)> = setup.loads.iter().map(|load| (load.pin.to_string(), load.amps)).collect();
+    assert_eq!(loads, [("U1.1".to_string(), 0.002), ("U2.1".to_string(), 0.002), ("U2.2".to_string(), -0.002)]);
+    assert_eq!(setup.links.iter().map(|link| (link.part.as_str(), link.ohms)).collect::<Vec<_>>(), [("F1", 0.1)]);
+    assert!(setup.loads.iter().all(|load| load.guessed.is_some()), "a guess carries its reason");
 }
