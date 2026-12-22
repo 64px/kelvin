@@ -283,12 +283,12 @@ mod tests {
         let pad = footprint(&format!("(pad \"1\" smd circle (at -7 -2) (size 1 1) (layers \"F.Cu\") (net \"RF\") (uuid \"{PAD}\")) \
                     (pad \"2\" smd circle (at 6.5 -2.25) (size 1 1) (layers \"F.Cu\") (net \"RF\") (uuid \"dddddddd-0000-4000-8000-000000000006\"))"));
         let distance = 1_500_000;
-        for along in ["edge", "zone", "area"] {
+        for (along, offset, spacing) in [("edge", 1_500_000, 1_000_000), ("zone", 1_500_000, 1_000_000), ("area", 300_000, 600_000)] {
             let nearest = |keep_away: Value| {
                 let mut engine = stitched_board();
                 let calls: Vec<_> = [track, zone, &pad].iter().map(|text| call("item.add", json!({ "document": "b.kicad_pcb", "text": text }))).collect();
                 engine.apply_batch(&calls).unwrap();
-                let applied = engine.apply_batch(&[call("board.stitch_vias", json!({ "net": "GND", "along": along, "offset": 1_500_000, "spacing": 1_000_000, "keep_away": keep_away }))]).unwrap();
+                let applied = engine.apply_batch(&[call("board.stitch_vias", json!({ "net": "GND", "along": along, "offset": offset, "spacing": spacing, "keep_away": keep_away }))]).unwrap();
                 let report = &applied.output[0];
                 assert!(report["violations_after"].as_u64() <= report["violations_before"].as_u64(), "{report}");
                 let radius = report["diameter"].as_f64().unwrap() / 2.0;
