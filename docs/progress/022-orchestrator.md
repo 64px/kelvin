@@ -161,3 +161,12 @@ Merge: lane head into `main` after the lane's own check and slop checks; I run t
 - #56: restyled on the contributor's branch, pushed as ef594d385f. Merge only after the owner has seen it. App suite 1498 passed, 1 failed under load (`practice_tests::an_agent_that_attached_before_the_tour...`), 3 of 3 passes alone.
 - #57: lane 022-pr57-layouts still works on it (seat-app3); then review, push to `pvelesko:feature/pcb-layouts-pr`, merge.
 - GitHub answers posted on #46 to #53, #55 and #56. #46 to #48 wait for the reporter's GPU details. #52 and #53 are accepted for the release after 0.2.2.
+
+## 2026-12-22 12:30: chat and layouts clicked through by hand on the Mac mini
+
+- #56 and #57 are on main (dc4d581136, 8cfd77fef2). Both were driven live on macOS with a stand-in agent that makes real Kelvin calls (rig: `~/kelvin-build/022/live`). Fixes: branch 022-live-fixes, commit 5b5ac2c4ef.
+- Found and fixed: keyboard focus lost after opening, moving or stopping the chat (typing ran board shortcuts); a dead agent left "reading the design" on screen; the chat closed on every layout, tab or project switch and after a restart; Undo did not reach the board from the empty chat field; Try again only refilled the field and dropped the draft; steps showed raw tool parameters; a divider double-click did not reset the width; on macOS Cmd+A did nothing in text fields on an empty board; the zoom button jumped out of line on a title change.
+- Layouts checked on disk: copy, empty, switch with Save and with Discard, rename, delete of an open, a closed and the schematic's own layout. No file lost; the schematic's hash never changed.
+- Tests: app suite 1,513 passed, 1 failed (the practice_tests load flake, passes in the 182-test rerun). Source gates 0. Three of the four new tests fail with their fix undone; the fourth (dead agent) is open.
+- Not driven live: a real Claude or Codex agent, Windows, Linux.
+- Incremental DRC: the full sweep (300 boards, 23,553 edits) and the long sweep (23,069 edits) have 0 mismatches. Open: the four boards over 6 MB.
