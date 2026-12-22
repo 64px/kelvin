@@ -191,6 +191,32 @@ fn a_connector_fed_regulator_and_its_chip_are_found_from_pin_types() {
 }
 
 #[test]
+fn a_switch_carries_current_from_its_supply_pin_to_its_output_and_not_through_enable() {
+    let part = |reference: &str, pads: &[(&str, i32, &str)]| {
+        let nets = ["", "GND", "/VBUS", "+5V"];
+        let pads: String = pads
+            .iter()
+            .map(|(number, net, kind)| format!("(pad \"{number}\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net {net} \"{}\") (pintype \"{kind}\"))", nets[*net as usize]))
+            .collect();
+        format!(
+            "(footprint \"t:p\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.Fab\"))
+             (property \"Value\" \"x\" (at 0 0) (layer \"F.Fab\")) {pads})"
+        )
+    };
+    let text = format!(
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness 1.6))
+         (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))
+         (net 0 \"\") (net 1 \"GND\") (net 2 \"/VBUS\") (net 3 \"+5V\") {} {} {})",
+        part("J1", &[("1", 2, "passive"), ("2", 1, "passive")]),
+        part("U1", &[("1", 2, "input"), ("2", 1, "power_in"), ("3", 2, "power_in"), ("4", 3, "passive"), ("5", 3, "input")]),
+        part("U2", &[("1", 3, "power_in"), ("2", 1, "power_in")]),
+    );
+    let setup = guess_setup(&parse_board(&text).expect("test board parses"));
+    let link = &setup.links[0];
+    assert_eq!((link.part.as_str(), &link.a, &link.b), ("U1", &vec![PinRef::new("U1", "3")], &vec![PinRef::new("U1", "4")]));
+}
+
+#[test]
 fn a_saved_setup_marks_each_guess_and_reads_back_the_same() {
     let setup = Setup {
         loads: vec![Load { pin: PinRef::new("U1", "3"), amps: 0.5, guessed: Some("no current is written on it".to_string()) }, Load { pin: PinRef::new("U2", "1"), amps: 0.1, guessed: None }],

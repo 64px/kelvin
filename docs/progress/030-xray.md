@@ -21,15 +21,16 @@ State on 2026-12-22. Branch `030-xray`, seat `seat-eng2`. Nothing merged or push
 
 Exact cases (strip, ring, via stack, two-layer via array): all within 0.5 %.
 
-Glasgow revC3, 76 power pins, against the published table: **target "all within 0.3 mV" missed.**
+Glasgow revC3, 76 power pins, against the published table:
 
 | Reference | Within 0.3 mV | Worst | Median |
 | --- | --- | --- | --- |
-| KiPI, raw volts | 67/76 | 3.329 mV | 0.109 mV |
-| HyperLynx, from regulator pins (series R x1.02) | 68/76 | 3.405 mV | 0.029 mV |
+| HyperLynx, from regulator pins (series R x1.02) | 76/76 | 0.185 mV | 0.028 mV |
+| KiPI, raw volts | 75/76 | 0.301 mV | 0.109 mV |
 
-- The eight large misses are all +5V pins, offset about 3.3 mV. It comes from one F.Cu trace, U15.4 (63, 98.25) to (63.7, 111.9), 0.75 mm wide and 35 um thick in the board file and in the fabricated revC3 gerber. A hand calculation gives 3.1 mV (9.3 mohm x 0.34 A), Kelvin 2.8 mV, both published tools 6.0 mV. F.Cu +5V loss: KiPI 2.24 mW, Kelvin 1.11 mW; In2.Cu matches (2.43 vs 2.44 mW). Not explained and not tuned.
-- The other raw misses are about 0.26 to 0.30 mV on the VIOA/VIOB sense rails and U14.5, U31.5.
+- The first run had 67/76 and 68/76. The cause was the input, not the solver: the published list has a 0.1 mA sink on U15.3 and its U15 series part, on the board, is EN (pin 1) and IN (pin 3) on one net. With U15.3 in the series part's input side, the 0.34 A runs where the board says. With only U15.1 there, it runs through the 0.15 mm trace from pin 3 to pin 1 (about 10 mohm) and both tables agree. That the published model joins the series part at U15.1 is my inference from these numbers; the page does not say it. An earlier version of this file blamed the F.Cu trunk trace; that was wrong.
+- Second proof: +5V F.Cu loss 2.217 mW against the page's 2.24 mW; In2.Cu 2.428 against 2.44.
+- The one KiPI miss is 0.301 mV, on the regulator-ground model the page itself describes.
 - Vias: 29/29 matched; median difference 0.3 % from KiPI, 1.8 % from HyperLynx.
 - Peak temperature: Kelvin 28.1 C on F.Cu at (59.8, 98.2), HyperLynx 28.5 C, KiPI 31.7 C. The place (FB1) agrees.
 
@@ -52,7 +53,7 @@ Heat in equals heat out. Assumed: 175 x 60 mm board, vertical natural convection
 ## Limits and what is left
 
 - Speed target (medium board under 1 s, release build) not measured.
-- IPC-2152 gap and the +5V trace difference are open. Running KiPI on the same board as an outside check could settle the second; not set up (clean-room rule).
+- IPC-2152 gap is open.
 - On a board with no setup file the headline drop can rest entirely on a guess (Glasgow: 100.8 mV at U30.C6 is the assumed 0.1 V filter loss). The summary says so under the number.
 - Guessed load currents come from pad counts, not datasheets. Fields are read from footprints only, not from the `.kicad_sch`.
 - Heat leaves out what regulators and loads dissipate.

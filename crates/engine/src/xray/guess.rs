@@ -107,6 +107,7 @@ struct Bridge {
     part: usize,
     nets: [i32; 2],
     ohms: f64,
+    switch: bool,
     guessed: Option<String>,
 }
 
@@ -124,12 +125,12 @@ fn bridges(parts: &[Part], names: &[String], ground: &BTreeSet<i32>) -> Vec<Brid
                         && ohms > 0.0
                         && ohms <= MOST_SERIES_OHMS
                     {
-                        found.push(Bridge { part: index, nets: pair, ohms, guessed: None });
+                        found.push(Bridge { part: index, nets: pair, ohms, switch: false, guessed: None });
                     }
                 }
                 "FB" | "L" | "F" => {
                     let reason = "a bead, coil or fuse with no DC resistance stated is taken as 0.1 ohm".to_string();
-                    found.push(Bridge { part: index, nets: pair, ohms: PASSIVE_OHMS, guessed: Some(reason) });
+                    found.push(Bridge { part: index, nets: pair, ohms: PASSIVE_OHMS, switch: false, guessed: Some(reason) });
                 }
                 _ => {}
             }
@@ -147,7 +148,7 @@ fn bridges(parts: &[Part], names: &[String], ground: &BTreeSet<i32>) -> Vec<Brid
                 .collect();
             if let (1, Some(&input), 1, Some(&output)) = (inputs.len(), inputs.first(), outputs.len(), outputs.first()) {
                 let reason = "a switch or protection chip between two supplies is taken as 0.1 ohm".to_string();
-                found.push(Bridge { part: index, nets: [input, output], ohms: SWITCH_OHMS, guessed: Some(reason) });
+                found.push(Bridge { part: index, nets: [input, output], ohms: SWITCH_OHMS, switch: true, guessed: Some(reason) });
             }
         }
     }
@@ -365,8 +366,8 @@ pub fn guess_setup(board: &Board) -> Setup {
         let part = &parts[bridge.part];
         setup.links.push(Link {
             part: part.reference.clone(),
-            a: part.numbers(|pin| pin.net == bridge.nets[0]),
-            b: part.numbers(|pin| pin.net == bridge.nets[1]),
+            a: part.numbers(|pin| pin.net == bridge.nets[0] && (!bridge.switch || pin.kind.starts_with("power_in"))),
+            b: part.numbers(|pin| pin.net == bridge.nets[1] && (!bridge.switch || !(pin.kind.starts_with("power_in") || pin.kind.starts_with("input")))),
             ohms: bridge.ohms,
             guessed: bridge.guessed.clone(),
         });
