@@ -136,3 +136,54 @@ fn a_footprint_with_a_hidden_drawn_item_is_not_added_to_a_board() {
     assert!(refused.contains("ellipses on F.Cu"), "{refused}");
     assert_eq!(footprints, 0);
 }
+
+#[test]
+fn a_refill_keeps_the_saved_fill_of_a_zone_with_unread_copper_on_its_layer() {
+    let zone = |layer: &str, uuid: &str| {
+        format!(
+            "(zone (net \"GND\") (layer \"{layer}\") (uuid \"{uuid}\") (hatch edge 0.5) (connect_pads (clearance 0.5)) (min_thickness 0.25) (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))\n(polygon (pts (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20)))\n(filled_polygon (layer \"{layer}\") (pts (xy 1 1) (xy 2 1) (xy 2 2))))\n"
+        )
+    };
+    let front = "88888888-8888-8888-8888-888888888888";
+    let back = "99999999-9999-9999-9999-999999999999";
+    let edge = "(gr_rect (start -1 -1) (end 21 21) (stroke (width 0.1) (type solid)) (fill no) (layer \"Edge.Cuts\") (uuid \"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\"))\n";
+    let source = board_with_an_ellipse().replace("(group \"G\"", &format!("{edge}{}{}(group \"G\"", zone("F.Cu", front), zone("B.Cu", back)));
+    let dir = folder("fill");
+    let file = dir.join("b.kicad_pcb");
+    std::fs::write(&file, &source).expect("the board is written");
+    let mut board = crate::pcb::parse_board(&source).expect("the view parses");
+    let saved = board.zones[0].clone();
+    let other = board.zones[1].clone();
+    let report = crate::pcb::zone_fill::fill_board_zones(&mut board, &file);
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(report.refused.iter().map(ToString::to_string).collect::<Vec<_>>(), [front]);
+    assert_eq!(board.zones[0], saved);
+    assert_ne!(board.zones[1], other);
+    let said = crate::pcb::zone_fill::kept_zone_warning(&board, board.zones[0].uuid);
+    assert!(said.contains("ellipses on F.Cu"), "{said}");
+}
+
+#[test]
+fn routing_is_refused_around_unread_copper() {
+    let dir = folder("route");
+    let file = dir.join("b.kicad_pcb");
+    std::fs::write(&file, board_with_an_ellipse()).expect("the board is written");
+    let mut engine = Engine::open(&file).expect("the board opens");
+    let call = Call { command: "board.autoroute".to_owned(), args: serde_json::json!({}) };
+    let routed = engine.apply_batch(&[call]).map(|_| ());
+    std::fs::remove_dir_all(&dir).ok();
+    let refused = format!("{:?}", routed.expect_err("a track could cross the ellipse"));
+    assert!(refused.contains("ellipses on F.Cu"), "{refused}");
+}
+
+#[test]
+fn a_non_component_pad_opens_and_stays_non_component_when_its_number_changes() {
+    let source = "(footprint \"X\" (version 20261031) (generator \"pcbnew\") (layer \"F.Cu\") (pad \"1\" non_component circle (at 0 0) (size 1 1) (layers \"F.Cu\") (uuid \"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb\")))\n";
+    let mut footprint = crate::pcb::parse_footprint(source).expect("the view parses");
+    let copper = refusal(unseen(&footprint.kicad11), Output::Plot(&[F_CU])).expect("the aperture attribute differs");
+    assert!(copper.contains("non-component pads"), "{copper}");
+    assert_eq!(refusal(unseen(&footprint.kicad11), Output::DrillFiles), None);
+    footprint.pads[0].number = "2".to_owned();
+    let written = crate::pcb::write_footprint(&footprint);
+    assert!(written.contains("\"2\" non_component circle"), "{written}");
+}

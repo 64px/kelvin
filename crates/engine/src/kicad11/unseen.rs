@@ -15,6 +15,9 @@ pub enum Gap {
     Knockout,
     DrillChart,
     DrillSymbol,
+    StackupTable,
+    NonComponentPad,
+    LinkedPlacement,
     ExtrudedModel,
     FootprintHeight,
     Image,
@@ -65,6 +68,9 @@ impl Gap {
             Gap::Knockout => "knockout table cells",
             Gap::DrillChart => "drill charts and drill maps",
             Gap::DrillSymbol => "drill symbol settings",
+            Gap::StackupTable => "stackup tables",
+            Gap::NonComponentPad => "non-component pads (read as connector pads)",
+            Gap::LinkedPlacement => "links between placement rule areas",
             Gap::ExtrudedModel => "extruded 3D bodies",
             Gap::FootprintHeight => "footprint heights",
             Gap::Image => "reference images (size, rotation or opacity may differ)",
@@ -86,11 +92,11 @@ impl Gap {
     }
 
     fn is_drawn(self) -> bool {
-        matches!(self, Gap::Ellipse | Gap::LineEnding | Gap::Thieving | Gap::BoldText | Gap::Knockout | Gap::DrillChart)
+        matches!(self, Gap::Ellipse | Gap::LineEnding | Gap::Thieving | Gap::BoldText | Gap::Knockout | Gap::DrillChart | Gap::StackupTable)
     }
 
     fn matters_to_checks(self) -> bool {
-        !matches!(self, Gap::Locked | Gap::GridItem)
+        self.is_drawn() || matches!(self, Gap::NonComponentPad | Gap::NetChain | Gap::SimulationExclusion | Gap::PinMap | Gap::StackedPinEscape | Gap::VariantOverride | Gap::RuleAreaVariant)
     }
 }
 
@@ -100,6 +106,10 @@ impl Unseen {
             Some(layer) => layers.contains(&layer),
             None => true,
         }
+    }
+
+    fn is_on_copper_or_edge(&self) -> bool {
+        self.layer.as_deref().and_then(PcbLayerId::name_to_layer).is_none_or(|layer| layer.is_copper() || layer == EDGE_CUTS)
     }
 
     fn is_on_board_body(&self) -> bool {
@@ -112,8 +122,8 @@ impl Unseen {
     pub fn changes(&self, output: Output) -> bool {
         let gap = self.gap;
         match output {
-            Output::Plot(layers) => gap.is_drawn() && self.on_any(layers),
-            Output::Fabrication => gap.is_drawn() || gap == Gap::FootprintHeight,
+            Output::Plot(layers) => gap.is_drawn() && self.on_any(layers) || gap == Gap::NonComponentPad && layers.iter().any(|layer| layer.is_external_copper()),
+            Output::Fabrication => gap.is_drawn() || matches!(gap, Gap::FootprintHeight | Gap::NonComponentPad),
             Output::Model3d => gap == Gap::ExtrudedModel || gap.is_drawn() && self.is_on_board_body(),
             Output::DrillFiles => false,
             Output::DrillMap => gap == Gap::DrillSymbol || gap.is_drawn() && self.on_any(&[EDGE_CUTS]),
@@ -148,7 +158,17 @@ pub fn refusal(unseen: &[Unseen], output: Output) -> Option<String> {
 
 pub fn unplaceable(unseen: &[Unseen], what: &str) -> Option<String> {
     let drawn: Vec<&Unseen> = unseen.iter().filter(|item| item.gap.is_drawn()).collect();
-    (!drawn.is_empty()).then(|| format!("Kelvin cannot add {what}: it does not read these items of the KiCad 11 footprint, so the board would lack them: {}. Add it in KiCad 11.", describe(drawn.into_iter())))
+    (!drawn.is_empty()).then(|| format!("Kelvin cannot add {what}: it does not read these items of the KiCad 11 file, so they would be missing: {}. Add it in KiCad 11.", describe(drawn.into_iter())))
+}
+
+pub fn blocks_fill(unseen: &[Unseen], layers: &[PcbLayerId]) -> Option<String> {
+    let changing: Vec<&Unseen> = unseen.iter().filter(|item| item.gap.is_drawn() && (item.on_any(layers) || item.on_any(&[EDGE_CUTS]))).collect();
+    (!changing.is_empty()).then(|| describe(changing.into_iter()))
+}
+
+pub fn blocks_route(unseen: &[Unseen]) -> Option<String> {
+    let in_the_way: Vec<&Unseen> = unseen.iter().filter(|item| item.gap.is_drawn() && item.gap != Gap::Thieving && item.is_on_copper_or_edge()).collect();
+    (!in_the_way.is_empty()).then(|| format!("Kelvin cannot route this board: it does not read these items of the KiCad 11 file, so a track could cross them: {}. Route it in KiCad 11.", describe(in_the_way.into_iter())))
 }
 
 pub fn incomplete_check(unseen: &[Unseen]) -> Option<String> {
@@ -170,8 +190,8 @@ pub(super) fn collect(root: &List, kind: Kind, version: i32) -> Vec<Unseen> {
 
 fn walk(list: &List, parent: &str, kind: Kind, version: i32, layer: Option<&str>, place: &str, found: &mut Vec<Unseen>) {
     let name = list.name();
-    let own = list.child("layer").or_else(|| list.child("layers")).and_then(|layers| layers.atom(0)).map(|atom| atom.raw);
-    let layer = own.or(layer);
+    let own = list.child("layer").or_else(|| list.child("layers")).map(|layers| layers.args().iter().filter_map(Node::as_atom).map(|atom| atom.raw).collect::<Vec<_>>().join(", "));
+    let layer = own.as_deref().or(layer);
     let named = named_place(list);
     let place = named.as_deref().unwrap_or(place);
     if let Some(gap) = gap_of(list, parent, kind, version) {
@@ -181,6 +201,7 @@ fn walk(list: &List, parent: &str, kind: Kind, version: i32, layer: Option<&str>
         match node {
             Node::List(child) => walk(child, name, kind, version, layer, place, found),
             Node::Atom(atom) if name == "attr" && atom.raw == "exclude_from_sim" && matches!(kind, Kind::Board | Kind::Footprint) => add(found, Gap::SimulationExclusion, None, place),
+            Node::Atom(atom) if name == "pad" && atom.raw == "non_component" => add(found, Gap::NonComponentPad, None, place),
             Node::Atom(_) => {}
         }
     }
@@ -215,6 +236,8 @@ fn gap_of(list: &List, parent: &str, kind: Kind, version: i32) -> Option<Gap> {
             "constraint" => Gap::Constraint,
             "drill_chart" | "drill_map" => Gap::DrillChart,
             "drill_symbol_profile" => Gap::DrillSymbol,
+            "stackup_table" => Gap::StackupTable,
+            "link" => Gap::LinkedPlacement,
             "grid_item" => Gap::GridItem,
             "net_chains" | "net_chain" | "passthrough" => Gap::NetChain,
             "gr_ellipse" | "gr_ellipse_arc" | "fp_ellipse" | "fp_ellipse_arc" | "ellipse" | "ellipse_arc" => Gap::Ellipse,

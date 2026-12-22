@@ -16,7 +16,7 @@ use crate::pcb::board::Board;
 use crate::pcb::connectivity::{build_connectivity, ConnectivityData};
 use crate::pcb::drc::job::refill_warning;
 use crate::pcb::design_settings::BoardDesignSettings;
-use crate::pcb::zone_fill::{fill_board_zones, refused_zone_warning, MAX_REFILL_ITERATIONS};
+use crate::pcb::zone_fill::{fill_board_zones, kept_zone_warning, MAX_REFILL_ITERATIONS};
 use crate::project::project_file::ProjectFile;
 use crate::plot::PlotFormat;
 
@@ -68,7 +68,7 @@ pub(crate) fn fill_all_zones(board: &mut Board, path: &Path, reporter: &mut Repo
         reporter.report(refill_warning(MAX_REFILL_ITERATIONS), Severity::Warning);
     }
     for zone in report.refused {
-        reporter.report(refused_zone_warning(zone), Severity::Warning);
+        reporter.report(kept_zone_warning(board, zone), Severity::Warning);
     }
     Ok(build_connectivity(board))
 }

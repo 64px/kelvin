@@ -36,7 +36,8 @@ pub(super) fn is_hidden(kind: Kind, parent: &str, child: &List) -> bool {
     match kind {
         Kind::Board | Kind::Footprint => match name {
             "constraint" => matches!(parent, "kicad_pcb" | "footprint"),
-            "drill_chart" | "drill_map" | "grid_item" | "net_chains" => parent == "kicad_pcb",
+            "drill_chart" | "drill_map" | "stackup_table" | "grid_item" | "net_chains" => parent == "kicad_pcb",
+            "link" => parent == "placement",
             "gr_ellipse" | "gr_ellipse_arc" | "fp_ellipse" | "fp_ellipse_arc" => true,
             "drill_symbol_profile" => parent == "setup",
             "height" => parent == "footprint",
@@ -133,6 +134,7 @@ fn collect_hidden(kind: Kind, list: &List, edits: &mut Vec<(Range<usize>, String
             Node::Atom(atom) if list.name() == "attr" && atom.raw == "exclude_from_sim" && kind.has_footprint_transforms() => {
                 edits.push((atom.span(), String::new()));
             }
+            Node::Atom(atom) if list.name() == "pad" && atom.raw == "non_component" => edits.push((atom.span(), "connect".to_owned())),
             Node::Atom(_) => {}
         }
     }

@@ -11,7 +11,7 @@ pub const SEXPR_BOARD_FILE_VERSION_11: i32 = 20261031;
 pub const SEXPR_SCHEMATIC_FILE_VERSION_11: i32 = 20261130;
 pub const SEXPR_SYMBOL_LIB_FILE_VERSION_11: i32 = 20261130;
 
-pub use unseen::{Gap, Output, Unseen, incomplete_check, notice, refusal, unplaceable};
+pub use unseen::{Gap, Output, Unseen, incomplete_check, blocks_fill, blocks_route, notice, refusal, unplaceable};
 pub(crate) use view::Kind;
 
 #[derive(Debug, Clone, PartialEq)]
