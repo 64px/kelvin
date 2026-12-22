@@ -3,7 +3,6 @@ use crate::sexpr::{List, Node};
 
 use super::view::{self, Kind};
 
-const BOLD_MULTIPLIER_VERSION: i32 = 20260826;
 const IMAGE_SCALE_VERSION: i32 = 20260623;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -11,7 +10,6 @@ pub enum Gap {
     Ellipse,
     LineEnding,
     Thieving,
-    BoldText,
     Knockout,
     DrillChart,
     DrillSymbol,
@@ -65,7 +63,6 @@ impl Gap {
             Gap::Ellipse => "ellipses",
             Gap::LineEnding => "line end shapes",
             Gap::Thieving => "copper thieving zone fills",
-            Gap::BoldText => "bold text (drawn thinner than KiCad 11 draws it)",
             Gap::Knockout => "knockout table cells",
             Gap::DrillChart => "drill charts and drill maps",
             Gap::DrillSymbol => "drill symbol settings",
@@ -93,7 +90,7 @@ impl Gap {
     }
 
     fn is_drawn(self) -> bool {
-        matches!(self, Gap::Ellipse | Gap::LineEnding | Gap::Thieving | Gap::BoldText | Gap::Knockout | Gap::DrillChart | Gap::StackupTable)
+        matches!(self, Gap::Ellipse | Gap::LineEnding | Gap::Thieving | Gap::Knockout | Gap::DrillChart | Gap::StackupTable)
     }
 
     fn matters_to_checks(self) -> bool {
@@ -129,7 +126,7 @@ impl Unseen {
             Output::DrillFiles => false,
             Output::DrillMap => gap == Gap::DrillSymbol || gap.is_drawn() && self.on_any(&[EDGE_CUTS]),
             Output::BoardOutline => gap.is_drawn() && self.on_any(&[EDGE_CUTS]),
-            Output::SchematicPlot => matches!(gap, Gap::Ellipse | Gap::LineEnding | Gap::BoldText | Gap::Image | Gap::PinDisplay),
+            Output::SchematicPlot => matches!(gap, Gap::Ellipse | Gap::LineEnding | Gap::Image | Gap::PinDisplay),
             Output::Netlist => matches!(gap, Gap::PinMap | Gap::StackedPinEscape | Gap::VariantOverride | Gap::RuleAreaVariant),
             Output::PartsList => matches!(gap, Gap::VariantOverride | Gap::RuleAreaVariant),
             Output::Statistics => gap == Gap::NonComponentPad || gap.is_drawn() && self.on_any(&[EDGE_CUTS]),
@@ -259,9 +256,7 @@ fn gap_of(list: &List, parent: &str, kind: Kind, version: i32) -> Option<Gap> {
             other => unreachable!("{other} is hidden without a label"),
         });
     }
-    let bold = || list.items.iter().any(|node| node.as_atom().is_some_and(|atom| atom.raw == "bold")) || list.child("bold").and_then(|bold| bold.atom(0)).is_some_and(|atom| atom.raw == "yes");
     match name {
-        "font" if version >= BOLD_MULTIPLIER_VERSION && bold() => Some(Gap::BoldText),
         "image" if version >= IMAGE_SCALE_VERSION => Some(Gap::Image),
         "number" if parent == "pin" && list.atom(0).is_some_and(|atom| atom.raw.starts_with('[') && atom.raw.contains('\\')) => Some(Gap::StackedPinEscape),
         _ => None,

@@ -203,3 +203,14 @@ fn an_unread_ellipse_on_the_edge_refuses_hyperlynx_and_statistics() {
     assert_eq!(on_copper, [true, true]);
     assert_eq!(on_edge, [false, false]);
 }
+
+#[test]
+fn bold_text_of_a_kicad_11_file_is_drawn_1_6_times_as_thick_and_saved_at_its_base_width() {
+    let source = "(footprint \"X\" (version 20261031) (generator \"pcbnew\") (layer \"F.Cu\") (fp_text user \"A\" (at 0 0) (layer \"F.SilkS\") (uuid \"cccccccc-cccc-cccc-cccc-cccccccccccc\") (effects (font (size 1 1) (thickness 0.15) (bold yes)))))\n";
+    let mut footprint = crate::pcb::parse_footprint(source).expect("the view parses");
+    let crate::pcb::item::Drawing::Text(label) = &mut footprint.drawings[0] else { panic!("a text") };
+    assert_eq!(label.base.stroke_width, 240_000);
+    label.base.stroke_width = 320_000;
+    let written = crate::pcb::write_footprint(&footprint);
+    assert!(written.contains("(thickness 0.2)"), "{written}");
+}

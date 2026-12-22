@@ -72,7 +72,7 @@ pub(super) fn tree(source: &str) -> Result<List<'_>, ParseError> {
     }
 }
 
-fn apply(source: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
+pub(super) fn apply(source: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
     edits.sort_by_key(|(span, _)| span.start);
     let mut out = String::with_capacity(source.len());
     let mut done = 0;

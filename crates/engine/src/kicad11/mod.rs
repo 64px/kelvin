@@ -1,3 +1,4 @@
+mod bold;
 mod merge;
 #[cfg(test)]
 mod tests;
@@ -20,6 +21,7 @@ pub struct Origin {
     original: String,
     renamed: String,
     base: String,
+    bold: bool,
     unseen: Vec<Unseen>,
 }
 
@@ -27,6 +29,7 @@ pub(crate) struct View {
     pub text: String,
     kind: Kind,
     renamed: String,
+    bold: bool,
     unseen: Vec<Unseen>,
 }
 
@@ -38,13 +41,17 @@ impl View {
             return Ok(None);
         }
         let renamed = view::rename(source, kind)?;
-        let text = view::hide(&renamed, kind, ten)?;
+        let mut text = view::hide(&renamed, kind, ten)?;
+        let bold = version >= bold::VERSION;
+        if bold {
+            text = bold::bake(&text, kind);
+        }
         let unseen = unseen::collect(&view::tree(&renamed)?, kind, version);
-        Ok(Some(View { text, kind, renamed, unseen }))
+        Ok(Some(View { text, kind, renamed, bold, unseen }))
     }
 
     pub(crate) fn origin(self, source: &str, base: String) -> Origin {
-        Origin { kind: self.kind, original: source.to_owned(), renamed: self.renamed, base, unseen: self.unseen }
+        Origin { kind: self.kind, original: source.to_owned(), renamed: self.renamed, base, bold: self.bold, unseen: self.unseen }
     }
 }
 
@@ -57,7 +64,8 @@ impl Origin {
         if written == self.base {
             return self.original.clone();
         }
-        let merged = merge::merge(&self.renamed, &self.base, &written, self.kind, mode)
+        let stored = |text: &str| if self.bold { bold::unbake(text, self.kind) } else { text.to_owned() };
+        let merged = merge::merge(&self.renamed, &stored(&self.base), &stored(&written), self.kind, mode)
             .expect("the original and both written texts parsed when the file was opened or written");
         view::restore(&merged, &self.original, self.kind, mode).expect("the merged text is balanced")
     }
