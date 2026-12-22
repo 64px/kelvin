@@ -700,13 +700,10 @@ mod tests {
         let (refusal, saved) = call(Value::Null);
         let refusal = refusal.unwrap();
         assert!(!saved && refusal.contains("unconnected_items") && refusal.contains("accept: [\\\"capped\\\"]"), "{refusal}");
-        let (accepted, saved) = call(json!(["capped"]));
-        let accepted = accepted.unwrap();
+        let (Ok(accepted), saved) = call(json!(["capped"])) else { panic!("a capped rule cannot be accepted") };
         assert!(saved && accepted.contains("accepted[1]: capped"), "{accepted}");
         let unknown = call(json!(["clearance"])).0.unwrap_err();
-        for word in ["\"rules\"", "\"capped\"", "\"no_check\"", "new DRC errors cannot be accepted"] {
-            assert!(unknown.contains(word), "{word} is missing: {unknown}");
-        }
+        assert!(unknown.contains("any of \"rules\", \"capped\" and \"no_check\"") && unknown.contains("new DRC errors cannot be accepted"), "{unknown}");
     }
 
     fn worse(log: &mut Log, tool: &str, args: Value, erc_only: bool) -> Result<Answer, String> {
