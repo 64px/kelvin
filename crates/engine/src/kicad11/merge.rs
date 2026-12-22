@@ -11,7 +11,7 @@ pub(super) fn merge(original: &str, base: &str, new: &str, kind: Kind, mode: For
     let (o, b, n) = (view::tree(original)?, sexpr::parse(base)?, sexpr::parse(new)?);
     let mut hidden_ids = HashSet::new();
     collect_hidden_ids(&o, kind, false, &mut hidden_ids);
-    let merger = Merger { o: original, b: base, n: new, kind, hidden_ids };
+    let merger = Merger { o: original, n: new, kind, hidden_ids };
     let mut out = String::with_capacity(original.len().max(new.len()));
     merger.list(&o, &b, &n, &mut out);
     out.push('\n');
@@ -20,7 +20,6 @@ pub(super) fn merge(original: &str, base: &str, new: &str, kind: Kind, mode: For
 
 struct Merger<'a> {
     o: &'a str,
-    b: &'a str,
     n: &'a str,
     kind: Kind,
     hidden_ids: HashSet<&'a str>,
