@@ -648,6 +648,7 @@ pub fn splitter(s: &State, side: Side, frame: &Frame) -> El {
             if d.phase == Phase::Down {
                 d.data = current;
                 if d.clicks == 2 {
+                    d.data = reset;
                     set_width(s, side, reset, bottom_max);
                     save(s);
                     return;

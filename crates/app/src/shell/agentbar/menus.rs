@@ -96,7 +96,7 @@ pub(super) fn provider(s: &State, width: f32) -> El {
     menu = menu.child(rule(c));
     let docked = super::chat::shown(s);
     if !docked {
-        menu = menu.child(item(c, "agent-menu-chat", lead(&super::glyph::CHAT), "Chat sidebar", None, false).on_press(|s: &mut State| super::chat::set(s, true)));
+        menu = menu.child(item(c, "agent-menu-chat", lead(&super::glyph::CHAT), "Chat sidebar", None, false).on_press(|s: &mut State| super::chat::move_to(s, true)));
         menu = menu.child(item(c, "agent-menu-history", lead(&super::glyph::HISTORY), "History", None, false).on_press(|s: &mut State| toggle_menu(s, Menu::History)));
     }
     if !docked && !running && !bar.conversation.turns.is_empty() {

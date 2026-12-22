@@ -132,7 +132,8 @@ pub(super) fn send_button(s: &State) -> El {
 }
 
 fn on_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
-    let passed = s.keymap.actions(ev, tx, s.area()).into_iter().find(|action| matches!(action, Action::AcceptProposal | Action::RejectProposal | Action::StopAgent | Action::AgentBar | Action::KeepAgentRun | Action::UndoAgentRun));
+    let nothing_typed = s.agent_bar.edit.text.is_empty() && !s.agent_bar.edit.has_history();
+    let passed = s.keymap.actions(ev, tx, s.area()).into_iter().find(|action| matches!(action, Action::AcceptProposal | Action::RejectProposal | Action::StopAgent | Action::AgentBar | Action::KeepAgentRun | Action::UndoAgentRun) || (nothing_typed && matches!(action, Action::Undo | Action::Redo)));
     if let Some(action) = passed {
         tx.instant();
         s.run(action);
@@ -192,11 +193,11 @@ pub(super) fn input(s: &State) -> El {
         .color(c.ink)
         .key("agent-input")
         .label(format!("Ask {name}"))
-        .autofocus()
         .placeholder("Ask about this design…", c.ink_muted)
         .caret(c.accent, c.accent_wash)
         .on_edit(edit_access(|s: &mut State| &mut s.agent_bar.edit))
         .on_input_key(on_key);
+    let field = if bar.docked { field } else { field.autofocus() };
     col().key("agent-field").grow(1.0).min_w(0.0).min_h(SEG_H).justify_center().child(auto_grow(field, 1, INPUT_LINES))
 }
 

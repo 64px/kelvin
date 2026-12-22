@@ -23,6 +23,7 @@ fn docked_chat_scrolls_the_full_thread_and_keeps_one_draft() {
     let draft = rt.state.agent_bar.edit.text.clone();
     press(&mut rt, "history-chat-open");
     assert!(on_screen(&rt, "agent-chat"));
+    assert!(rt.state.agent_bar.edit.focused, "typing goes on in the chat, not on the board");
     assert!(!on_screen(&rt, "agent-bar-row"));
     assert_eq!(rt.elements().iter().filter(|e| !e.exiting && e.key.as_deref() == Some("agent-input")).count(), 1);
     let input = rect_of(&rt, "agent-input");
@@ -35,6 +36,11 @@ fn docked_chat_scrolls_the_full_thread_and_keeps_one_draft() {
     assert_eq!(input, rect_of(&rt, "agent-input"));
     press(&mut rt, "chat-steps-0");
     assert!(on_screen(&rt, "chat-step-0-11"));
+    rt.key(rune::KeyEvent { key: rune::Key::Text("t".into()), mods: rune::Mods::default() });
+    frames(&mut rt, 5);
+    assert!(rt.state.agent_bar.edit.focused);
+    assert_eq!(rt.state.agent_bar.edit.text, format!("{draft}t"), "a letter typed after a click in the chat is no board shortcut");
+    let draft = format!("{draft}t");
     press(&mut rt, "chat-steps-0");
     assert!(!on_screen(&rt, "chat-step-0-11"));
     press(&mut rt, "chat-latest");
@@ -42,6 +48,7 @@ fn docked_chat_scrolls_the_full_thread_and_keeps_one_draft() {
     assert!(rt.elements().iter().any(|e| e.text.as_deref()==Some("End of reply") && e.visible[3]>0.0));
     press(&mut rt, "chat-float");
     assert!(on_screen(&rt, "agent-bar-row"));
+    assert!(rt.state.agent_bar.edit.focused);
     assert_eq!(rt.state.agent_bar.edit.text, draft);
     assert_eq!(rt.state.agent_bar.conversation.turns.len(), 6);
 }
@@ -70,7 +77,42 @@ fn a_docked_chat_is_there_with_its_width_after_a_restart() {
     chat::resize(&mut s, 520.0);
     crate::update_notice::remember_in(&dir, "docks", "chat", chat::to_value(&s));
     let (mut next, _dir) = with_bar("chat-restarted");
+    next.agent_bar.open = false;
     super::super::super::dock::load(&mut next, &dir);
     assert!(chat::shown(&next));
     assert_eq!(super::super::super::frame::Frame::of(&next, [1500.0, 900.0]).inspector, 520.0);
+}
+
+#[test]
+fn an_agent_that_dies_without_a_word_wakes_the_window() {
+    let dir = crate::test_ref::scratch("agent-dies-silently");
+    let script = dir.join("dies.py");
+    std::fs::write(&script, "import sys\nsys.exit(3)\n").unwrap();
+    let launch = agents::Launch { program: python().into(), args: vec![script.to_string_lossy().into_owned()], env: std::env::vars().collect(), stdin: String::new(), files: Vec::new(), keep: None };
+    let (woken, wakes) = std::sync::mpsc::channel();
+    let _process = run::Process::start(&launch, &dir, Some(std::sync::Arc::new(move || drop(woken.send(()))))).unwrap();
+    wakes.recv_timeout(Duration::from_secs(30)).expect("the window is woken when the agent's output ends");
+}
+
+#[test]
+fn try_again_asks_the_same_thing_and_keeps_the_words_typed_since() {
+    let (mut s, _dir) = with_bar("chat-retry");
+    ask(&mut s, "move U1 by 2 mm");
+    stop(&mut s);
+    s.agent_bar.edit = rune::TextEdit::new("half a thought");
+    retry(&mut s);
+    assert!(s.agent_bar.running.is_some(), "the request is sent, not only put back in the field");
+    assert_eq!(s.agent_bar.conversation.turns.last().unwrap().prompt, "move U1 by 2 mm");
+    assert_eq!(s.agent_bar.edit.text, "half a thought");
+    stop(&mut s);
+}
+
+#[test]
+fn another_project_or_layout_keeps_the_docked_chat_where_it_was() {
+    let (mut s, _dir) = with_bar("chat-follows");
+    chat::set(&mut s, true);
+    chat::resize(&mut s, 520.0);
+    s.switch_project(None);
+    assert!(s.agent_bar.docked && s.agent_bar.open, "the chat stays open beside the next project");
+    assert_eq!(chat::to_value(&s)["width"], 520.0);
 }

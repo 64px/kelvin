@@ -25,14 +25,29 @@ pub(crate) fn resize(s: &mut State, width: f32) {
 }
 
 pub(crate) fn to_value(s: &State) -> serde_json::Value {
-    serde_json::json!({ "docked": s.agent_bar.docked, "width": s.agent_bar.chat_width })
+    serde_json::json!({ "docked": s.agent_bar.docked, "open": s.agent_bar.docked && s.agent_bar.open, "width": s.agent_bar.chat_width })
 }
 
 pub(crate) fn restore(s: &mut State, value: &serde_json::Value) {
-    s.agent_bar.docked = value["docked"] == true;
+    let was_docked = std::mem::replace(&mut s.agent_bar.docked, value["docked"] == true);
     if let Some(width) = value["width"].as_f64().filter(|width| *width > 0.0) {
         resize(s, width as f32);
     }
+    if s.agent_bar.docked && value["open"] == true {
+        if !s.agent_bar.open {
+            s.agent_bar.scan();
+            s.agent_bar.open = true;
+        }
+    } else if was_docked || s.agent_bar.docked {
+        s.agent_bar.open = false;
+    }
+}
+
+pub(crate) fn hand_over(from: &State, to: &mut State) {
+    if to.agent_bar.home.is_none() {
+        to.agent_bar.home = from.agent_bar.home.clone();
+    }
+    restore(to, &to_value(from));
 }
 
 pub(crate) fn reserve(s: &State, width: f32, mut layout: dock::Resolved) -> dock::Resolved {
@@ -56,11 +71,16 @@ pub(crate) fn set(s: &mut State, docked: bool) {
     dock::save_chat(s);
 }
 
+pub(super) fn move_to(s: &mut State, docked: bool) {
+    set(s, docked);
+    s.agent_bar.edit.focused = true;
+}
+
 pub(super) fn open_button(s: &State) -> El {
     let c = &s.theme.c;
     view::soft(c, "agent-chat-open", "Open chat sidebar").w(view::SEG_H).justify_center()
         .help("Open chat sidebar").child(icon(&super::glyph::CHAT, 17.0).color(c.ink_muted))
-        .on_press(|s: &mut State| set(s, true))
+        .on_press(|s: &mut State| move_to(s, true))
 }
 
 fn tool(s: &State, key: &str, glyph: &'static rune::Icon, label: &str) -> El {
@@ -83,7 +103,7 @@ fn header(s: &State) -> El {
         .child(text("Chat").font(ty::BODY_STRONG).color(c.ink))
         .child(spacer())
         .children((!bar.conversation.turns.is_empty()).then_some(fresh))
-        .child(tool(s, "chat-float", &super::glyph::FLOAT, "Move chat to the floating bar").help("Move chat to the floating bar").on_press(|s: &mut State| set(s, false)))
+        .child(tool(s, "chat-float", &super::glyph::FLOAT, "Move chat to the floating bar").help("Move chat to the floating bar").on_press(|s: &mut State| move_to(s, false)))
         .child(tool(s, "chat-close", &glyphs::CLOSE, "Close chat").help("Close chat").help_keys(s.keymap.caps(Action::AgentBar)).on_press(super::close))
 }
 
@@ -113,7 +133,7 @@ fn steps(s: &State, index: usize, turn: &Turn) -> Option<El> {
     };
     let list = open.then(|| col().gap(step::S1).pl(step::S3).ml(step::HAIR).mb(step::S1).border_sides([0.0, 0.0, 0.0, 1.0], c.edge)
         .children(turn.steps.iter().enumerate().map(|(i, words)| {
-            text(words.clone()).key(format!("chat-step-{index}-{i}")).font(ty::MONO).color(c.ink_muted).wrap_anywhere().selectable(true)
+            text(words.clone()).key(format!("chat-step-{index}-{i}")).font(ty::LABEL).color(c.ink_muted).wrap_anywhere().selectable(true)
         })));
     Some(col().gap(step::S1).min_w(0.0).child(row().child(line.min_w(0.0))).children(list))
 }
@@ -204,7 +224,10 @@ fn stop_button(s: &State) -> El {
     let c = &s.theme.c;
     row().key("agent-stop").size(view::SEG_H, view::SEG_H).items_center().justify_center().radius(radius::FULL).fill(c.ink)
         .cursor(rune::Cursor::Pointer).focusable(true).role("button").label("Stop the agent").help("Stop the agent").help_keys(s.keymap.caps(Action::StopAgent))
-        .child(icon(&icons::STOP, 16.0).color(c.panel)).on_press(|s: &mut State| s.run(Action::StopAgent))
+        .child(icon(&icons::STOP, 16.0).color(c.panel)).on_press(|s: &mut State| {
+            s.run(Action::StopAgent);
+            s.agent_bar.edit.focused = true;
+        })
 }
 
 fn agent_button(s: &State) -> El {
@@ -259,11 +282,21 @@ pub(crate) fn panel(s: &State, width: f32, height: f32) -> El {
             .children(super::answer::problem(s, inner))
             .children(menu)
             .child(foot))
+        .preserve_focus_on_press(true)
         .on_key(|s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx| {
-            if ev.key != rune::Key::Escape {
-                return false;
+            let composes = s.agent_bar.menu.is_none() && matches!(line::of(s), Line::Ask | Line::Working);
+            match &ev.key {
+                rune::Key::Escape => {
+                    tx.instant();
+                    view::escape(s, tx)
+                }
+                rune::Key::Text(typed) if composes && !ev.mods.alt => {
+                    tx.instant();
+                    s.agent_bar.edit.paste(typed);
+                    s.agent_bar.edit.focused = true;
+                    true
+                }
+                _ => false,
             }
-            tx.instant();
-            view::escape(s, tx)
         })
 }
