@@ -6,13 +6,14 @@ use serde_json::{json, Map, Value};
 use crate::cli::{Outcome, gate};
 use crate::fab::failure;
 
-const USAGE: &str = "usage: kelvin pcb stitch BOARD --net NAME [--along edge|zone] [--zone UUID] [--spacing MM] [--offset MM]\n\
-                                              [--via DIAMETER/DRILL] [-o FILE.kicad_pcb] [--dry-run] [--force]\n\
+const USAGE: &str = "usage: kelvin pcb stitch BOARD --net NAME [--along edge|zone|area] [--zone UUID] [--spacing MM]\n\
+                                              [--offset MM] [--via DIAMETER/DRILL] [-o FILE.kicad_pcb] [--dry-run] [--force]\n\
 \n\
-Places stitching vias for a net along the board edge or along a zone outline, 2 mm apart by default,\n\
-with the via size of the net's class. A place that would break a design rule is skipped: the full DRC\n\
-runs with refilled zones, and no new violation stays. Lengths are in millimetres. The board is saved\n\
-in place unless -o names another file; --dry-run only reports.\n\
+Places stitching vias for a net along the board edge, along a zone outline or in a grid over the filled\n\
+copper of a zone (--along area), 2 mm apart by default, with the via size of the net's class. A place\n\
+that would break a design rule is skipped: the full DRC runs with refilled zones, and no new violation\n\
+stays. Lengths are in millimetres. The board is saved in place unless -o names another file; --dry-run\n\
+only reports.\n\
 Nothing is written when the checks that do {save: true} runs hold the change (new DRC or ERC errors,\n\
 changed rules, pads off their nets; exit code 1); --force writes anyway. A run that gives up places no\n\
 via, writes nothing and exits 1.";
