@@ -667,7 +667,8 @@ fn a_baseline_kept_after_a_refused_mark_lands_under_the_save_and_not_over_the_ne
     let history = LocalHistory::with_config(&dir, HistoryConfig::default());
     assert!(history.init());
     let opened = history.store_blob(b"(saved sheet)\n").unwrap();
-    history.keep_baseline(&[("s.kicad_sch".to_string(), opened)]);
+    let library_opened = history.store_blob(b"(version one)\n").unwrap();
+    history.keep_baseline(&[("s.kicad_sch".to_string(), opened), ("parts.kicad_sym".to_string(), library_opened)]);
     let mut manager = manager(&dir, HistoryConfig::default());
     write(&dir, "parts.kicad_sym", "(version two)\n");
     let library = HistoryFileData { relative_path: "parts.kicad_sym".to_string(), source_path: Some(dir.join("parts.kicad_sym")), ..Default::default() };
