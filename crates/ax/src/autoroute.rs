@@ -21,10 +21,12 @@ Routes the open connections of a board (of the given nets with --net, repeated) 
 then saves the board in place (or to -o). --layers puts new tracks on those copper layers only; vias\n\
 still reach filled zones on the others. --dry-run routes but writes nothing. With --json the full\n\
 result is printed as JSON and nothing else; its written list names the files that were saved.\n\
---retry tries checked alternatives within the time limit. Lengths are in millimetres. Ctrl-C ends the run at once;\n\
-the board file is written only at the end, so it stays untouched. Exit code 2 with --require-complete\n\
-when a connection stays open, is skipped, or was not tried, and when the run stopped before its end.\n\
-Nothing is written then, nor when the checks that do {save: true} runs hold the change (new DRC or ERC\n\
+--max-seconds limits the whole command: opening, search, checks, zone refill and save. When the time runs\n\
+out, the routes that passed the checks are kept and saved, the rest is listed as not routed, and the\n\
+exit code is 2. --retry tries checked alternatives within the time limit. Lengths are in millimetres.\n\
+Ctrl-C ends the run at once; the board file is written only at the end, so it stays untouched.\n\
+Exit code 2 with --require-complete when a connection stays open, is skipped, or was not tried, or when\n\
+time ran out. Nothing is written then, nor when the checks that do {save: true} runs hold the change (new DRC or ERC\n\
 errors, changed rules, pads off their nets; exit code 1). --force writes anyway.";
 
 #[derive(Debug, PartialEq)]
@@ -87,6 +89,14 @@ fn options(args: &[String]) -> Result<Options, String> {
     Ok(Options { board, output, args: call, dry_run, json, require_complete, force })
 }
 
+fn unfinished(stopped: Option<&str>, require_complete: bool, open: bool) -> Option<String> {
+    match stopped {
+        Some("time_limit") if !require_complete => None,
+        Some(stopped) => Some(format!("the run stopped early ({stopped})")),
+        None => (require_complete && open).then(|| "--require-complete and connections stay open".to_string()),
+    }
+}
+
 fn summary(digest: &Value) -> String {
     let mut out = format!("routed {} of {}\n", digest["routed"], digest["of"]);
     if let Some(board) = digest["board_opens"].as_u64() {
@@ -122,6 +132,9 @@ fn summary(digest: &Value) -> String {
     out.push_str(&format!("vias {}, length {} mm, {} s\n", digest["vias"], digest["length_mm"], digest["seconds"]));
     if let Some(stopped) = digest["stopped"].as_str() {
         out.push_str(&format!("stopped: {stopped}\n"));
+        if stopped == "time_limit" {
+            out.push_str(&format!("Time ran out before the run was done: {} connections are not routed. Run it again to route more.\n", digest["open_count"]));
+        }
     }
     let warnings: Vec<String> = digest["warnings"]
         .as_array()
@@ -155,6 +168,14 @@ fn progress(job: Arc<Job>, done: Arc<AtomicBool>) -> std::thread::JoinHandle<()>
     })
 }
 
+struct Trace(Instant);
+
+impl Trace {
+    fn mark(&mut self, what: &str) {
+        eprintln!("trace {what} {:.1}", self.0.elapsed().as_secs_f64());
+    }
+}
+
 pub fn run(args: &[String]) -> Outcome {
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         return Outcome { stdout: format!("{USAGE}\n"), ..Outcome::default() };
@@ -163,6 +184,11 @@ pub fn run(args: &[String]) -> Outcome {
         Ok(options) => options,
         Err(message) => return failure(1, format!("{message}\n{USAGE}")),
     };
+    let job = Arc::new(Job::default());
+    if let Some(seconds) = options.args.get("max_seconds").and_then(Value::as_u64).filter(|&seconds| seconds > 0) {
+        job.bound(Duration::from_secs(seconds));
+    }
+    let mut trace = Trace(Instant::now());
     let _claim = match (!options.dry_run).then(|| crate::claim::take(&options.board)).transpose() {
         Ok(claim) => claim,
         Err(message) => return failure(1, message),
@@ -171,14 +197,15 @@ pub fn run(args: &[String]) -> Outcome {
         Ok(engine) => engine,
         Err(error) => return failure(3, format!("{}: {error}", options.board.display())),
     };
+    trace.mark("open");
     let input = match engine.autoroute_input(&Value::Object(options.args.clone())) {
         Ok(input) => input,
         Err(error) => return failure(1, error.to_string()),
     };
-    let job = Arc::new(Job::default());
     let done = Arc::new(AtomicBool::new(false));
     let watcher = std::io::stderr().is_terminal().then(|| progress(job.clone(), done.clone()));
     let routed = input.run(&job);
+    trace.mark("route");
     done.store(true, Ordering::Relaxed);
     if let Some(watcher) = watcher {
         let _ = watcher.join();
@@ -194,21 +221,20 @@ pub fn run(args: &[String]) -> Outcome {
         Ok(applied) => applied,
         Err(error) => return failure(1, error.error.to_string()),
     };
+    trace.mark("merge");
     let mut output = applied.output.into_iter().next().unwrap_or(Value::Null);
     let digest = autoroute_digest(&output, 100_000);
     let remaining = digest["net_opens"].as_u64().or_else(|| digest["board_opens"].as_u64());
     let open = remaining != Some(0) || digest["open_count"].as_u64().unwrap_or(0) > 0 || digest["skipped"].as_array().is_some_and(|skipped| !skipped.is_empty());
-    let unfinished = match digest["stopped"].as_str() {
-        Some(stopped) => Some(format!("the run stopped early ({stopped})")),
-        None => (options.require_complete && open).then(|| "--require-complete and connections stay open".to_string()),
-    };
-    let mut code = if unfinished.is_some() { 2 } else { 0 };
+    let unfinished = unfinished(digest["stopped"].as_str(), options.require_complete, open);
+    let mut code = if unfinished.is_some() || digest["stopped"] == "time_limit" { 2 } else { 0 };
     let (mut written, mut said, mut stderr) = (Vec::new(), String::new(), String::new());
     if !options.dry_run {
         let held = match unfinished {
             Some(why) => Some(why),
             None => gate::holds(&mut engine).err(),
         };
+        trace.mark("gate");
         if let Some(why) = held.as_ref().filter(|_| !options.force) {
             code = code.max(1);
             stderr = format!("nothing was written: {why}\n--force writes it anyway\n");
@@ -234,12 +260,20 @@ pub fn run(args: &[String]) -> Outcome {
     } else {
         written.iter().fold(summary(&digest) + &said, |out, path| out + &format!("Saved {path}\n"))
     };
+    trace.mark("save");
     Outcome { code, stdout, stderr, ..Outcome::default() }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_run_that_timed_out_is_saved_unless_completeness_was_required() {
+        assert_eq!(unfinished(Some("time_limit"), false, true), None);
+        assert!(unfinished(Some("time_limit"), true, true).is_some());
+        assert!(unfinished(Some("discarded"), false, false).is_some());
+    }
 
     const BOARD: &str = r#"(kicad_pcb
 	(version 20260206)

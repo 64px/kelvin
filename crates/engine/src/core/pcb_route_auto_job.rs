@@ -45,14 +45,14 @@ pub(super) fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandE
     } else if resumed.is_some() && job.keeps_drafts() {
         job.draft().resume(request(args));
     }
-    job.restart(u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs));
+    job.restart(time_limit(args));
     let (mut inputs, setup_edited) = {
         let project = commit.staged_project();
         (RouterInputs::of(commit.design(), project.as_deref(), None, None), matches!(project, Some(Cow::Owned(_))))
     };
     let intent = DesignIntent::read(design,&inputs,args)?;
     let staged = resumed.as_ref().and_then(|resumed| resumed.planning(&board.1));
-    let (base, mut plan) = super::pcb_route_repair::prepare(staged.as_ref().unwrap_or(&board.1), design.file(DocId::Board),args,&inputs,intent,&job)?;
+    let (base, mut plan) = super::pcb_route_repair::prepare(staged.as_ref().unwrap_or(&board.1), design.file(DocId::Board),args,&inputs,intent,&job).map_err(|error| out_of_time(&job, error))?;
     if let Some(resumed) = &resumed {
         resumed.restrict(&mut plan, &base)?;
     }
@@ -95,6 +95,17 @@ pub(super) fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandE
         commit.give_route_tool(tool);
     }
     Ok(())
+}
+
+fn time_limit(args: &Args) -> Option<Duration> {
+    u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(Duration::from_secs)
+}
+
+fn out_of_time(job: &Job, error: CommandError) -> CommandError {
+    if job.stopped_because() != Some("time_limit") {
+        return error;
+    }
+    CommandError::Refused("the time limit ran out before routing could start (the copper zones were being filled); nothing was routed or changed. Allow more time.".into())
 }
 
 pub struct AutorouteInput {
@@ -233,7 +244,10 @@ impl AutorouteInput {
         if let Some(intent) = &self.intent {
             self.inputs.add_clearance_rules(&intent.clearance_rules(&self.args)?);
         }
-        let (base, mut plan) = self.prepare(job)?;
+        if let Some(limit) = time_limit(&self.args) {
+            job.restart(Some(limit));
+        }
+        let (base, mut plan) = self.prepare(job).map_err(|error| out_of_time(job, error))?;
         plan.experiment = super::pcb_route_field::Experiment { direction: direction.into(), turns: turns.into(), shove_first, force_rebuild };
         let (routed, _) = route(&plan, &base, &self.inputs, None, job)?;
         let mut routed = follow_up(&plan, &base, &self.inputs, routed, &self.args, None, job);
