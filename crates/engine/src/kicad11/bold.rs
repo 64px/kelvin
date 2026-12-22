@@ -8,21 +8,26 @@ pub(super) const VERSION: i32 = 20260826;
 const MULTIPLIER: f64 = 1.6;
 
 pub(super) fn bake(source: &str, kind: Kind) -> String {
-    rewrite(source, kind, |base| (f64::from(base) * MULTIPLIER).round() as i32)
+    let mark = matches!(kind, Kind::Board | Kind::Footprint);
+    rewrite(source, kind, |base| (f64::from(base) * MULTIPLIER).round() as i32, mark)
 }
 
 pub(super) fn unbake(source: &str, kind: Kind) -> String {
-    rewrite(source, kind, |baked| ((f64::from(baked) / MULTIPLIER).round() as i32).max(2))
+    rewrite(source, kind, base_width, false)
 }
 
-fn rewrite(source: &str, kind: Kind, width: impl Fn(i32) -> i32) -> String {
+pub(crate) fn base_width(widened: i32) -> i32 {
+    ((f64::from(widened) / MULTIPLIER).round() as i32).max(2)
+}
+
+fn rewrite(source: &str, kind: Kind, width: impl Fn(i32) -> i32, mark: bool) -> String {
     let root = view::tree(source).expect("the text was parsed before");
     let mut edits = Vec::new();
-    collect(&root, kind, &width, &mut edits);
+    collect(&root, kind, &width, mark, &mut edits);
     view::apply(source, edits)
 }
 
-fn collect(list: &List, kind: Kind, width: &impl Fn(i32) -> i32, edits: &mut Vec<(std::ops::Range<usize>, String)>) {
+fn collect(list: &List, kind: Kind, width: &impl Fn(i32) -> i32, mark: bool, edits: &mut Vec<(std::ops::Range<usize>, String)>) {
     let stroke_bold = list.name() == "font" && list.child("bold").and_then(|bold| bold.atom(0)).is_some_and(|atom| atom.raw == "yes") && list.child("face").is_none();
     if stroke_bold && let Some(thickness) = list.child("thickness").and_then(|child| child.atom(0)) {
         let scale = match kind {
@@ -35,11 +40,14 @@ fn collect(list: &List, kind: Kind, width: &impl Fn(i32) -> i32, edits: &mut Vec
                 Kind::Schematic | Kind::SymbolLib => crate::sch::format::format_iu(width(value)),
             };
             edits.push((thickness.span(), text));
+            if mark && let Some(bold) = list.child("bold").and_then(|bold| bold.atom(0)) {
+                edits.push((bold.span(), "widened".to_owned()));
+            }
         }
     }
     for node in &list.items {
         if let Node::List(child) = node {
-            collect(child, kind, width, edits);
+            collect(child, kind, width, mark, edits);
         }
     }
 }
