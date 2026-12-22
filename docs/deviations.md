@@ -1689,4 +1689,4 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Why: the choice was lost at each restart (issue 49).
 - Test: `shell::saved_theme::tests::a_theme_saved_in_preferences_is_there_after_a_restart`, `a_start_shows_the_theme_that_the_settings_name`.
 - Outputs: no design file changes. KiCad's schematic editor shows the theme that was chosen in Kelvin.
-- Decided: pending, named for the orchestrator in the lane report.
+- Decided: the orchestrator, 2026-12-22.
