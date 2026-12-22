@@ -542,11 +542,22 @@ pub fn load(s: &mut State, dir: &Path) {
             s.ui.docks[kind] = Layout::from_value(value, kind);
         }
     }
+    if let Some(value) = section.get("chat") {
+        chat::restore(s, value);
+    }
     s.workspace.split_dock = section.get("split").filter(|v| v.is_object()).map(|v| Layout::from_value(v, 0));
     reflect(s);
 }
 
+pub(super) fn save_chat(s: &State) {
+    let Some(dir) = kelvin_engine::project::user_settings_dir().filter(|_| !crate::dialogs::session_only()) else { return };
+    crate::update_notice::remember_in(&dir, "docks", "chat", chat::to_value(s));
+}
+
 pub fn save(s: &State) {
+    if chat::shown(s) {
+        return save_chat(s);
+    }
     let Some(dir) = kelvin_engine::project::user_settings_dir().filter(|_| !crate::dialogs::session_only()) else { return };
     let key = if split::stored_both(s) { "split" } else { kind_name(kind_of(s.ui.view)) };
     crate::update_notice::remember_in(&dir, "docks", key, layout_of(s).to_value());

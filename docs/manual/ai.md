@@ -32,9 +32,15 @@ Press `Ctrl+J` (`Cmd+J` on macOS) or click the sparkle button at the right end o
 
 ### Read the full conversation
 
-Open the agent menu on the left of the floating bar and choose **Chat sidebar**. You can also use the sidebar icon on the bar or in the History preview. Chat shares the right dock with Checks. Drag the divider to resize it, or double-click the divider to reset its width.
+Open the agent menu on the left of the floating bar and choose **Chat sidebar**. You can also use the sidebar button on the bar or **Full chat** in the History preview. Chat uses the same place on the right as Checks. Drag the divider to resize it, or double-click the divider to reset its width. Kelvin remembers the sidebar and its width.
 
-Scroll the conversation to read full prompts and responses. Select text to copy it, expand the tool steps under a request, or click **Latest** to return to the newest response. The input stays at the bottom. **Quick bar** returns to the floating input with the same draft, conversation and agent settings. Opening Checks also returns chat to the floating bar.
+![The Chat sidebar beside the board. A request is in a bubble on the right, the answer below it has a table and a list, and the request field is at the bottom.](images/agent-chat.png)
+
+Click **4 steps** (the number varies) to see what the agent did for a request. You can select and copy any text. When you scroll up, a round arrow button takes you back to the latest message.
+
+While an agent works, you can type the next request. The send button is a stop button until the run ends. A proposed edit appears at the bottom with **Reject** and **Accept**, and a click on its title shows the details.
+
+The button with the small bar at the top of the sidebar moves the chat back to the floating bar, with the same draft and conversation. Opening Checks does the same.
 
 ### Choose a model and reasoning effort
 
