@@ -43,7 +43,8 @@ fn key_of(id: &LibId) -> SymbolKey {
 }
 
 fn schematic_export_symbols(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    if let Some(message) = unplaceable(&commit.design().schematic().kicad11_unseen(), "the schematic symbols to a library") {
+    let unread = commit.design().schematic.as_ref().map(|schematic| schematic.kicad11_unseen()).unwrap_or_default();
+    if let Some(message) = unplaceable(&unread, "the schematic symbols to a library") {
         return Err(CommandError::Refused(message));
     }
     let target = args.text("library");
