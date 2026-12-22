@@ -56,7 +56,7 @@ pub(super) fn history(s: &State, width: f32, room: f32) -> El {
     let header = row()
         .gap(8.0)
         .items_center()
-        .child(soft(c, "history-chat-open", "Open full chat in the sidebar").gap(6.0).px(6.0).h(24.0)
+        .child(soft(c, "history-chat-open", "Open full chat in the sidebar").gap(crate::theme::step::S1H).px(crate::theme::step::S1H).h(24.0)
             .child(icon(&super::glyph::CHAT, 16.0).color(c.ink_muted))
             .child(text("Full chat").font(ty::LABEL_STRONG).color(c.ink))
             .on_press(|s: &mut State| super::chat::set(s, true)))
