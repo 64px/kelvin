@@ -48,6 +48,7 @@ enum Menu {
     Edits,
 }
 
+#[derive(Clone)]
 pub struct Home {
     pub store: PathBuf,
     pub work: PathBuf,
@@ -307,6 +308,9 @@ pub fn toggle(s: &mut State) {
         s.agent_bar.menu = None;
     });
     s.agent_bar.edit.focused = true;
+    if s.agent_bar.docked {
+        dock::save_chat(s);
+    }
 }
 
 pub(in crate::shell) fn mode_menu_blocked(s: &State) -> Option<&'static str> {
@@ -332,6 +336,9 @@ pub fn close(s: &mut State) {
         s.agent_bar.open = false;
         s.agent_bar.menu = None;
     });
+    if s.agent_bar.docked {
+        dock::save_chat(s);
+    }
 }
 
 pub(super) fn edits_open(s: &State) -> bool {
@@ -402,9 +409,18 @@ pub(super) fn choose(s: &mut State, index: usize) {
 pub(super) fn retry(s: &mut State) {
     let bar = &mut s.agent_bar;
     let Some(turn) = bar.conversation.turns.last().filter(|turn| matches!(turn.outcome, Outcome::Failed(_) | Outcome::Stopped)) else { return };
-    bar.edit = TextEdit::new(turn.prompt.as_str());
-    bar.edit.focused = true;
+    let failed = bar.conversation.turns.len() - 1;
+    let nothing_came = turn.steps.is_empty() && turn.reply.is_empty();
+    let draft = std::mem::replace(&mut bar.edit, TextEdit::new(turn.prompt.as_str()));
     bar.menu = None;
+    submit(s);
+    let bar = &mut s.agent_bar;
+    if bar.running.is_some() && nothing_came {
+        bar.conversation.turns.remove(failed);
+    }
+    bar.edit = draft;
+    bar.edit.focused = true;
+    bar.save();
 }
 
 pub(super) fn look_again(s: &mut State) {
@@ -544,6 +560,9 @@ pub fn poll(s: &mut State) -> bool {
     {
         s.agent_bar.menu = None;
     }
+    if s.agent_bar.open && s.agent_bar.project.is_none() && s.agent_bar.home.is_some() && s.agent_bar.conversation.turns.is_empty() && s.engine.is_some() {
+        follow_project(s);
+    }
     let bar = &mut s.agent_bar;
     let Some(running) = bar.running.as_mut() else { return false };
     let mut heard = Vec::new();
@@ -600,8 +619,18 @@ pub fn poll(s: &mut State) -> bool {
         if ours {
             s.settle_proposal(false);
         }
+        if answered {
+            s.agent_status("Attached".to_owned());
+        }
     }
     changed || answered
+}
+
+pub(super) fn tick(s: &State, before: f64, tx: &mut rune::Tx) -> bool {
+    let Some(running) = &s.agent_bar.running else { return false };
+    let since = |now: f64| (now - running.started).max(0.0).floor();
+    tx.wake_at(running.started + since(s.ui.now) + 1.0);
+    since(s.ui.now) != since(before)
 }
 
 pub fn waiting(s: &State) -> bool {
@@ -633,7 +662,7 @@ pub fn called(s: &mut State, session: u64, tool: &str, args: &Value) {
     }
     bar.save.call(tool, args);
     let words = step_words(tool, args);
-    if let Some(turn) = bar.turn() {
+    if let Some(turn) = bar.turn().filter(|turn| turn.steps.last() != Some(&words)) {
         turn.steps.push(words);
     }
 }
@@ -645,27 +674,12 @@ pub fn script_applied(s: &mut State, session: u64) {
 }
 
 pub fn step_words(tool: &str, args: &Value) -> String {
-    let short = |value: &Value| match value {
-        Value::String(text) => text.clone(),
-        Value::Array(items) => items.iter().map(|item| item.as_str().map_or_else(|| item.to_string(), str::to_owned)).collect::<Vec<_>>().join(" "),
-        other => other.to_string(),
-    };
-    let detail = match (tool, args) {
-        ("edit", _) => args["calls"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|call| {
-                let ids = call.pointer("/args/ids").map(short).unwrap_or_default();
-                format!("{} {ids}", call["command"].as_str().unwrap_or_default()).trim().to_owned()
-            })
-            .collect::<Vec<_>>()
-            .join(", "),
-        ("execute", _) => "a script".to_owned(),
-        (_, Value::Object(map)) => map.iter().filter(|(key, _)| key.as_str() != "format").map(|(key, value)| if value == &Value::Bool(true) { key.clone() } else { format!("{key} {}", short(value)) }).collect::<Vec<_>>().join(", "),
-        _ => String::new(),
-    };
-    let mut words = if detail.is_empty() { tool.to_owned() } else { format!("{tool}  {detail}") };
+    let words = super::agent::activity(tool, args);
+    let moved = args["calls"].as_array().into_iter().flatten().filter_map(|call| call.pointer("/args/ids")?.as_array());
+    let ids = moved.flatten().filter_map(Value::as_str);
+    let about = ["of", "ref", "query", "name"].iter().filter_map(|key| args[key].as_str());
+    let about = if args["why"].is_null() { about.chain(ids).collect::<Vec<_>>().join(", ") } else { String::new() };
+    let mut words = if about.is_empty() { words } else { format!("{words}: {about}") };
     if let Some((at, _)) = words.char_indices().nth(STEP_WORDS) {
         words.truncate(at);
         words.push('\u{2026}');

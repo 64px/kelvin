@@ -166,7 +166,9 @@ impl Dialog {
     }
 
     pub(super) fn name_field(mut self, label: &str, value: &str) -> Dialog {
-        self.entry = Some(Entry { label: label.to_owned(), edit: TextEdit::new(value), wide: false });
+        let mut edit = TextEdit::new(value);
+        edit.set_selection(0, value.len());
+        self.entry = Some(Entry { label: label.to_owned(), edit, wide: false });
         self
     }
 
