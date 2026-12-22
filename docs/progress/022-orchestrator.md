@@ -144,3 +144,13 @@ Merge: lane head into `main` after the lane's own check and slop checks; I run t
 - 22:31 Open PRs: #44 (AI terminal workspace; based 1,040 commits behind main, removes approval prompts) and #35 (imgbot).
 - 23:50 Astra r10 on attach-sim r9 (63472e5470): DO NOT MERGE, 3 of 13 round-9 findings closed, 8 blockers, 6 majors (review/astra-r10.md). Recommendation to the owner: ship 0.2.2 without the branch; attached simulation stays refused as in 0.2.1. The branch stays, parked. Before parking: worker keeps staged libraries (b18caf135d..63472e5470), engine filter 479/0 before that fix, all source gates 0; rerun with the fix running, r9 mutants not run.
 - 23:50 Release tests on main: first_picture had an outdated canvas size (fixed in 73909e5461, rerun open); timing failures under load to rerun alone; the ratsnest undo-move failure is the bounded wait RATSNEST_WAIT on a loaded PC by reading, rerun alone open.
+
+## 2026-12-22: 0.2.2 ships without attach simulation (owner's word); new issues and PRs
+
+- Incremental DRC was not exact: the full release sweep found 29 of 22,958 edits that differ from a full check, on issue6260, issue6945, zone_refill_cascading_islands and zone_refill_convergence_limit (the earlier sweeps were capped per board). Causes: a zone was not refilled when far copper of its net changed; a courtyard rule was not run again for the other part. Fixed in 9b875ab555 with two scenario tests that fail on the old code; the TLA+ model has the case now (77757b5bdc). The four boards: 929 edits, 0 mismatches. Full corpus rerun: `~/kelvin-build/022-sweep-full.log`.
+- Speed cost: an edit to a track on a net with more than four copper zones (GND on jetson has 16) now takes a full check. Vias and most part moves there did already.
+- #51 fixed in 9b875ab555: five `A.Parent` rules on pic_programmer give the counts of kicad-cli.
+- #46, #47, #48: not reproduced on NVIDIA, Intel or WARP without a window (branch 022-issues46-48, report only). Needs GPU, driver and log from the reporter.
+- #49, #50: lane 022-issues49-50 at work.
+- PR #55 (fixes #54): 10 optimize tests pass; pic_programmer, ecc83 and StickHub keep KiCad's DRC counts, video gets 1 more track_dangling warning. interf_u is still refused, for a starved thermal that main has too.
+- PR #56 (agent chat sidebar): agentbar tests 31 of 31 on the PC; no remote images. PR #57 (several layouts per schematic): `the_editor_switch_never_overlaps_the_title_or_the_right_cluster` fails (off centre at 960 px).
