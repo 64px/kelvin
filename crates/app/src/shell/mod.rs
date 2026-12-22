@@ -51,7 +51,7 @@ pub mod agentbar;
 mod number_step;
 mod states_scene;
 mod scene_table;
-mod settings_load;
+mod settings_load; pub(crate) mod saved_theme;
 pub use scene_table::SCENES;
 mod reorderable;
 mod repeat;
