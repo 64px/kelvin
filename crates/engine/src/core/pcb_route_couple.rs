@@ -420,3 +420,6 @@ pub(super) fn settle_tuned(log: &mut [Entry], before: &[Entry], tuned: &[&[usize
     }
     restored
 }
+
+#[cfg(test)]
+mod tests;

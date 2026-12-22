@@ -337,26 +337,6 @@ fn a_target_pad_on_a_layer_that_layers_leaves_out_stays_open() {
 }
 
 #[test]
-fn a_pair_that_goes_on_between_its_own_vias_does_not_do_so_on_a_layer_that_layers_leaves_out() {
-    let wall = |index: u32, layers: &str, x: f64| rule_area("wall","not_allowed",(x - 1.0,89.0),(x + 1.0,111.0)).replace("\"F.Cu\" \"B.Cu\"",layers).replace(&id(5,1),&id(5,index));
-    let mut items = [wall(1,"\"B.Cu\"",100.0),wall(2,"\"In1.Cu\"",109.0),wall(3,"\"B.Cu\" \"In1.Cu\"",127.0),wall(4,"\"B.Cu\"",144.0),wall(5,"\"In1.Cu\"",153.0)].concat();
-    for (index, x) in [(1,95.0),(3,115.0),(5,139.0),(7,159.0)] {
-        items.push_str(&[drilled(index,(x,99.0),"CLK_P"),drilled(index + 1,(x,101.0),"CLK_N")].concat());
-    }
-    for (layers, routed) in [(json!(null),6),(json!(["B.Cu","In1.Cu"]),4)] {
-        let (mut engine, _) = on_disk("layers-pair", &outline((90.0,90.0),(164.0,110.0)), "", "{}");
-        engine.apply_batch(&[call("board_stackup.apply_preset",json!({"preset":"jlcpcb-4-7628"}))]).unwrap();
-        engine.apply_batch(&[call("item.add",json!({"document":"b.kicad_pcb","text":items}))]).unwrap();
-        let report = run(&mut engine,json!({"pairs":true,"intent":false,"layers":layers}));
-        assert_eq!(report["routed"],routed,"{report}");
-        for net in ["CLK_P","CLK_N"] {
-            let used = track_layers(&engine,net);
-            assert_eq!(used.contains("F.Cu"),layers.is_null(),"{net} {used:?} {report}");
-        }
-    }
-}
-
-#[test]
 fn a_name_that_is_no_copper_layer_of_the_board_is_refused_in_both_places() {
     let items = [smd(1,(100.0,100.0),(1.0,1.0),"A"),smd(2,(110.0,100.0),(1.0,1.0),"A")].concat();
     let (mut engine, _) = on_disk("layers-names", &items, "", "{}");
