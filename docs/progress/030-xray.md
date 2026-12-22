@@ -2,6 +2,14 @@
 
 State on 2026-12-22. Branch `030-xray`, seat `seat-eng2`. Nothing merged or pushed.
 
+## Handover on 2026-12-22 evening (0.2.3): this work moves to a new lane
+
+- `main` is merged into `030-xray` (`7ea9ea5aa3`). The only conflict was `Cargo.lock` (kept both new packages). The merged tree has **not** been compiled or tested: the run was stopped for the handover.
+- `crates/engine/src/xray/tests.rs` has a new hand-computed test for 4a and 4b (two track widths and a series resistor), replacing the one-track test. It has **never been compiled or run**. Break-check it after it passes.
+- Next, after the pause notes below: run the xray tests, then steps 1 to 4 of "Exact next step", report the 4a/4b commit (the UI lane replaces its stand-ins in `numbers.rs` with it). The 0.2.3 briefs are `~/kelvin-build/briefs/023-common.md` and `023-xray.md` (seat `seat-eng`).
+- Learned: `pc-sh` puts its release and debug builds in `C:/kelvin-build/target-v02-<seat>`, not `target-<lane>`. A release `kelvin.exe` may still be in `target-v02-seat-eng2/release` (2.6 GB); delete it when no timing is needed. A stopped local pc-sh call can leave its remote run alive: check `lock-<seat>/winpid` and `taskkill //T //F //PID` it.
+- Heat leaves out what regulators and loads give off (brief item 5), and there is no fix finder or live re-solve yet (items 3 and 4).
+
 ## State on 2026-12-22: paused by the orchestrator, waiting for a message before any more work
 
 ### Done and committed

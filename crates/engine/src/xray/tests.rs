@@ -352,16 +352,32 @@ fn a_fixed_regulator_states_its_voltage_in_its_part_number() {
 }
 
 #[test]
-fn the_pieces_of_a_path_add_up_and_the_track_piece_matches_its_size() {
-    let segment = "(segment (start 0.1 0.5) (end 29.9 0.5) (width 1) (layer \"F.Cu\") (net 1))";
-    let strip = board(2, &[segment.to_string(), smd("IN", 0.1, 0.5, 0.2, 1.0, "F.Cu"), smd("OUT", 29.9, 0.5, 0.2, 1.0, "F.Cu")].concat());
-    let report = analyze(&strip, &one_amp(0.005), None).unwrap();
+fn a_path_through_two_tracks_and_a_resistor_is_split_and_allowed_as_worked_out_by_hand() {
+    let pad_on = |reference: &str, x: f64, net: &str| pad(reference, x, 0.0, &format!("(pad \"1\" smd rect (at 0 0) (size 0.2 0.2) (layers \"F.Cu\") (net {net}))"));
+    let resistor = pad("R1", 11.0, 0.0, "(pad \"1\" smd rect (at -1 0) (size 0.2 0.2) (layers \"F.Cu\") (net 1 \"A\")) (pad \"2\" smd rect (at 1 0) (size 0.2 0.2) (layers \"F.Cu\") (net 2 \"B\"))");
+    let items = [
+        "(net 2 \"B\")".to_string(),
+        "(segment (start 0 0) (end 10 0) (width 1) (layer \"F.Cu\") (net 1))".to_string(),
+        "(segment (start 12 0) (end 22 0) (width 0.5) (layer \"F.Cu\") (net 2))".to_string(),
+        pad_on("IN", 0.0, "1 \"A\""),
+        resistor,
+        pad_on("OUT", 22.0, "2 \"B\""),
+    ];
+    let mut setup = one_amp(0.005);
+    setup.links = vec![Link { part: "R1".to_string(), a: vec![PinRef::new("R1", "1")], b: vec![PinRef::new("R1", "2")], ohms: 0.05, guessed: None, source: String::new() }];
+    let report = analyze(&board(2, &items.concat()), &setup, None).unwrap();
     let path = &report.paths[0];
-    let summed: f64 = path.pieces.iter().map(|piece| piece.ohms).sum();
-    assert!((summed - path.ohms).abs() <= path.ohms * 0.01, "{summed} of {}", path.ohms);
-    let track = path.pieces.iter().find(|piece| piece.kind == PieceKind::Track).expect("the strip is a track");
-    let by_hand = resistivity_25c() * track.length_mm * 1e-3 / (track.width_mm.unwrap() * 1e-3 * 0.035e-3);
-    assert!((track.ohms - by_hand).abs() <= by_hand * 0.05, "{} against {by_hand}", track.ohms);
-    let amps = path.copper_limit_amps.expect("the supply states its voltage");
-    assert!((amps * path.copper_ohms - path.supply_volts.unwrap() * 0.05).abs() < 1e-9);
+    let by_hand = |width_mm: f64| resistivity_25c() * 10e-3 / (width_mm * 1e-3 * 35e-6);
+    let near = |found: f64, expected: f64, allowed: f64| assert!((found - expected).abs() <= expected * allowed, "{found} against {expected}");
+
+    near(path.pieces.iter().map(|piece| piece.ohms).sum(), path.ohms, 0.01);
+    near(path.ohms, by_hand(1.0) + 0.05 + by_hand(0.5), 0.05);
+    let order: Vec<(PieceKind, Option<f64>)> = path.pieces.iter().filter(|piece| piece.share > 0.05).map(|piece| (piece.kind, piece.width_mm)).collect();
+    assert_eq!(order, [(PieceKind::Part, None), (PieceKind::Track, Some(0.5)), (PieceKind::Track, Some(1.0))]);
+    near(path.pieces[0].ohms, 0.05, 0.01);
+    near(path.pieces[1].ohms, by_hand(0.5), 0.08);
+    near(path.pieces[1].length_mm, 10.0, 0.05);
+    near(path.pieces[2].millivolts, by_hand(1.0) * 1e3, 0.08);
+    near(path.copper_limit_amps.unwrap(), 0.05 / (by_hand(1.0) + by_hand(0.5)), 0.08);
+    near(path.limit_amps.unwrap(), 0.05 / (by_hand(1.0) + 0.05 + by_hand(0.5)), 0.05);
 }
