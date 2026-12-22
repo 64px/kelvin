@@ -187,3 +187,19 @@ fn a_non_component_pad_opens_and_stays_non_component_when_its_number_changes() {
     let written = crate::pcb::write_footprint(&footprint);
     assert!(written.contains("\"2\" non_component circle"), "{written}");
 }
+
+#[test]
+fn an_unread_ellipse_on_the_edge_refuses_hyperlynx_and_statistics() {
+    let dir = folder("outline");
+    let file = dir.join("b.kicad_pcb");
+    let ask = |source: &str| {
+        std::fs::write(&file, source).expect("the board is written");
+        let engine = Engine::open(&file).expect("the board opens");
+        ["board.export_hyperlynx", "board.statistics"].map(|query| engine.query(query, &serde_json::json!({})).is_ok())
+    };
+    let on_copper = ask(&board_with_an_ellipse());
+    let on_edge = ask(&board_with_an_ellipse().replace("(fill no) (layer \"F.Cu\")", "(fill no) (layer \"Edge.Cuts\")"));
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(on_copper, [true, true]);
+    assert_eq!(on_edge, [false, false]);
+}
