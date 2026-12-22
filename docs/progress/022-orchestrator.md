@@ -167,6 +167,14 @@ Merge: lane head into `main` after the lane's own check and slop checks; I run t
 - #56 and #57 are on main (dc4d581136, 8cfd77fef2). Both were driven live on macOS with a stand-in agent that makes real Kelvin calls (rig: `~/kelvin-build/022/live`). Fixes: branch 022-live-fixes, commit 5b5ac2c4ef.
 - Found and fixed: keyboard focus lost after opening, moving or stopping the chat (typing ran board shortcuts); a dead agent left "reading the design" on screen; the chat closed on every layout, tab or project switch and after a restart; Undo did not reach the board from the empty chat field; Try again only refilled the field and dropped the draft; steps showed raw tool parameters; a divider double-click did not reset the width; on macOS Cmd+A did nothing in text fields on an empty board; the zoom button jumped out of line on a title change.
 - Layouts checked on disk: copy, empty, switch with Save and with Discard, rename, delete of an open, a closed and the schematic's own layout. No file lost; the schematic's hash never changed.
-- Tests: app suite 1,513 passed, 1 failed (the practice_tests load flake, passes in the 182-test rerun). Source gates 0. Three of the four new tests fail with their fix undone; the fourth (dead agent) is open.
+- Tests: app suite 1,513 passed, 1 failed (the practice_tests load flake, passes in the 182-test rerun). Source gates 0. All four new tests fail with their fix undone.
 - Not driven live: a real Claude or Codex agent, Windows, Linux.
 - Incremental DRC: the full sweep (300 boards, 23,553 edits) and the long sweep (23,069 edits) have 0 mismatches. Open: the four boards over 6 MB.
+
+## 2026-12-22 14:40: final check on main before 0.2.2
+
+- Code at 481a2c4e21: workspace check, source gates and settings gates 0 problems, network-check 0 attempts. No test failed: engine 3,313, ax 300, cli 212, api 67, plugins 464, render 94, launcher 7, app 1,545, xtask 144. `comments` and `file-size` failed once while drive C was full and passed on the rerun.
+- Incremental DRC on the four boards over 6 MB: 94 edits, 0 mismatches. Only 12 of them (all on jetson) used the shortcut; the other 82 fell back to a full check (ManyZones, CappedBefore, RulesReadPlaces, OutsideChanged, NoBase). Do not advertise faster DRC on boards of this size.
+- Router fuzz tests pass (1900 of 1900 and 611 of 622 routed, no added violation).
+- Timing, open: `what_the_frame_thread_waits_for_on_the_jetson_board` misses its 0.1 ms target (select all about 255 ms) and `finished_calls_do_not_wait_for_more_input` misses its limit on a busy PC. A comparison with 0.2.1 (`~/kelvin-build/022-ab.sh`) runs; it does not hold the release.
+- Next: the owner's go. Then version, packages, signature, `docs/release/live-update-test-0.2.2.md`, publish.
