@@ -1,12 +1,17 @@
 use crate::geom::corner_strategy::CornerStrategy;
 use crate::geom::seg::Seg;
+use crate::geom::shape::ErrorLoc;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::geom::box2::Box2I;
 use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
+use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::geometry::zone_outline_poly_set;
+use crate::pcb::drc::item_props::is_connected;
+use crate::pcb::expr::ExprBoard;
+use crate::pcb::expr::item::all_items;
 use crate::pcb::item_bbox::pad_bbox;
 use crate::pcb::layer::{Lset, PcbLayerId};
 use crate::pcb::net_settings::NetSettings;
@@ -25,6 +30,7 @@ pub struct Rules<'a> {
     pub diameter: i32,
     pub drill: i32,
     pub pad_gap: i32,
+    pub keep_away: &'a [(i32, i32)],
 }
 
 impl Rules<'_> {
@@ -37,6 +43,28 @@ impl Rules<'_> {
         let own = self.own_clearance();
         (0..self.board.nets.len().max(1) as i32).map(|other| if other > 0 { own.max(class(other)) } else { own }).collect()
     }
+}
+
+fn copper_to_avoid(rules: &Rules) -> Vec<(Area, i32)> {
+    if rules.keep_away.is_empty() {
+        return Vec::new();
+    }
+    let Rules { board, design, .. } = *rules;
+    let connectivity = ConnectivityData::build(&mut board.clone());
+    let expr = ExprBoard::new(board, design, rules.nets, &connectivity);
+    let items: Vec<_> = all_items(board).into_iter().filter(|&item| is_connected(board, item)).collect();
+    let all_copper = Lset::all_cu_mask(board.copper_layer_count);
+    let copper_of = |net: i32| {
+        let mut copper = ShapePolySet::new();
+        for item in items.iter().filter(|item| item.net(board) == Some(net)) {
+            for layer in item.layer_set(board).and(all_copper).seq() {
+                expr.transform_shape_to_polygon(*item, &mut copper, layer, 0, design.max_error, ErrorLoc::Outside);
+            }
+        }
+        copper.simplify();
+        copper
+    };
+    rules.keep_away.iter().map(|&(net, distance)| (Area::new(copper_of(net)), distance)).collect()
 }
 
 fn edges(set: &ShapePolySet) -> Vec<Seg> {
@@ -109,6 +137,7 @@ pub struct Obstacles<'a> {
     keepouts: Vec<Area>,
     copper: Vec<(Copper, i32)>,
     holes: Vec<Hole>,
+    avoided: Vec<(Area, i32)>,
     clearances: Vec<i32>,
     accepted: Vec<V2>,
 }
@@ -151,8 +180,8 @@ impl<'a> Obstacles<'a> {
                 }
             }
         }
-        let clearances = rules.clearances();
-        Obstacles { rules, board_area: closed.then(|| Area::new(outline)), pours, keepouts, copper, holes, clearances, accepted: Vec::new() }
+        let (clearances, avoided) = (rules.clearances(), copper_to_avoid(&rules));
+        Obstacles { rules, board_area: closed.then(|| Area::new(outline)), pours, keepouts, copper, holes, avoided, clearances, accepted: Vec::new() }
     }
 
     fn clearance(&self, other: i32) -> i32 {
@@ -174,6 +203,9 @@ impl<'a> Obstacles<'a> {
         }
         let hole_gap = |other: &Hole| between(point, other.center) >= f64::from(drill / 2 + other.radius + design.hole_to_hole_min);
         if !self.holes.iter().all(hole_gap) {
+            return false;
+        }
+        if self.avoided.iter().any(|(copper, distance)| copper.touches(point, radius.saturating_add(*distance))) {
             return false;
         }
         self.copper.iter().all(|(shape, other)| {

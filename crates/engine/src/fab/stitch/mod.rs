@@ -44,6 +44,7 @@ pub struct Request {
     pub offset: Option<i32>,
     pub size: Option<(i32, i32)>,
     pub fill_gaps: bool,
+    pub keep_away: Vec<(i32, i32)>,
 }
 
 pub struct Setting<'a> {
@@ -314,7 +315,7 @@ impl Shaped {
             let reliefs = board.zones.iter().filter(|zone| zone.net == request.net).map(|zone| zone.thermal_gap);
             pad_gap = reliefs.chain(pads.filter_map(|pad| pad.padstack.copper_layer(F_CU).thermal_gap)).fold(pad_gap, i32::max);
         }
-        let rules = candidates::Rules { board, design: &self.design, nets: &self.nets, net: request.net, diameter: self.diameter, drill: self.drill, pad_gap };
+        let rules = candidates::Rules { board, design: &self.design, nets: &self.nets, net: request.net, diameter: self.diameter, drill: self.drill, pad_gap, keep_away: &request.keep_away };
         let clearance = rules.own_clearance();
         let mut obstacles = Obstacles::new(rules);
         let spots = |shift: i32, spacing: i32| match &filled {
