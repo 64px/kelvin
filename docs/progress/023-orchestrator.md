@@ -19,6 +19,16 @@ Merge order: KiCad 11, the small lanes as they finish, check my board, X-ray sol
 
 Paused: 030-router (0.4.0). Removed worktrees, branches kept: 030-play, 030-check-trial, 022-attach-sim-r9, 022-issues46-48.
 
+## After all eight lanes are merged: code cleanup (the owner's order, 2026-12-22)
+
+The owner: "huge code cleanup and de-bloating ... dead code, useless slop, ofc in a seperate branch and you're smart enough to take ur own decisions, like if theres some duplicated code, useless tests". Do not start before the last lane is merged; a cleanup beside them would only make conflicts.
+
+- Branch `023-cleanup` from the combined main. Survey the whole workspace first and rank by lines removed against risk.
+- In scope: dead code, duplicated code, needless abstractions and options, tests that fail the bar of `AGENTS.md`, stale scripts, documents and allow-list entries.
+- No user-visible difference and no change in a saved file or an output. Ported KiCad code keeps its shape where a later diff against upstream needs it.
+- Proof: the full suite, the source checks, roundtrip, drc-compare and the other KiCad comparisons give the same result before and after. Report lines, tests, build time and binary size before and after.
+- The orchestrator decides what goes and reviews it, without a separate reviewer lane.
+
 ## Log
 
 - 2026-12-22 22:50: four 030 lanes were first resumed as children of the roadmap thread; stopped, committed, and restarted here.
