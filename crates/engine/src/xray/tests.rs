@@ -362,7 +362,7 @@ fn a_switching_regulator_is_known_by_marked_up_pin_names_and_a_bypass_pin_is_no_
         "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness 1.6))
          (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))
          (net 0 \"\") (net 1 \"GND\") (net 2 \"+5V\") (net 3 \"SW_NODE\") (net 4 \"+1V8\") (net 5 \"BYP\") {} {} {} {})",
-        part("U2", &[("1", 2, "V_{IN}", "power_in"), ("2", 3, "SW", "passive"), ("3", 1, "GND", "power_in")]),
+        part("U2", &[("1", 2, "V_{IN}", "power_in"), ("2", 3, "SW", "passive"), ("3", 1, "GND", "power_in"), ("4", 4, "V_{OUT}", "passive")]),
         part("L1", &[("1", 3, "1", "passive"), ("2", 4, "2", "passive")]),
         part("U1", &[("1", 4, "VDD", "power_in"), ("2", 1, "GND", "power_in")]),
         part("U3", &[("1", 2, "IN", "power_in"), ("2", 5, "BYP", "power_out"), ("3", 1, "GND", "power_in")]),
@@ -370,6 +370,7 @@ fn a_switching_regulator_is_known_by_marked_up_pin_names_and_a_bypass_pin_is_no_
     let setup = guess_setup(&parse_board(&text).expect("test board parses"));
     let output = setup.supplies.iter().find(|supply| supply.pins[0] == PinRef::new("U2", "2")).expect("the switching output is a supply");
     assert_eq!(output.volts, 1.8);
+    assert!(setup.supplies.iter().all(|supply| !supply.pins.contains(&PinRef::new("U2", "4"))), "the sense pin of a switching regulator feeds nothing");
     assert!(setup.supplies.iter().all(|supply| supply.pins[0] != PinRef::new("U3", "2")));
     assert!(setup.questions.iter().all(|question| question.net != "BYP"));
 }

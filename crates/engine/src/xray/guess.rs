@@ -212,8 +212,10 @@ fn type_regulator_pins(parts: &mut [Part], names: &[String], ground: &BTreeSet<i
         if !part.pins.iter().any(out) || !part.pins.iter().any(feeds) {
             continue;
         }
+        let switching = |pin: &Pin| out(pin) && numbered(&pin.name, &["SW", "LX"]);
+        let switched = part.pins.iter().any(switching);
         for pin in &mut part.pins {
-            if out(pin) {
+            if if switched { switching(pin) } else { out(pin) } {
                 pin.kind = "power_out".to_string();
             } else if feeds(pin) {
                 pin.kind = "power_in".to_string();
