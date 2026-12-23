@@ -78,6 +78,14 @@ Building takes seconds in a debug build; run it off the UI thread.
 
 Positions are board internal units (nm, i32), the same as `geom::V2`.
 
+Added for 0.2.3:
+
+- `Path { pieces, supply_volts: Option, limit_amps: Option, copper_ohms, copper_limit_amps: Option }`. `pieces: Vec<Piece>` is the path from the chip's worst pin up to its supply, largest resistance first: `kind` (Track, Zone, Pad, Vias, Part, Other), `layer`, `part`, `width_mm`, `length_mm`, `from`, `to`, `vias`, `ohms`, `millivolts` (at the chip's current), `share`. The pieces of a path add up to `ohms` (within 1 %).
+- `Setup.limit_percent` (default 5). `limit_amps` is the current at which the whole path loses that share of the supply voltage; `copper_limit_amps` leaves out series parts. Paths come ranked by `copper_limit_amps`, lowest first, unknown last.
+- `supply_volts`, `limit_amps` and `copper_limit_amps` are `None` when nothing in the design states the supply's voltage (`Kelvin` then solves with 3.3 V and says so). The voltage is asked for in `questions`.
+- `report.questions: Vec<Question{net, text, candidates}>` (also in `setup.questions`): voltages that nothing states, then nets whose supply pin is unknown. The answer to both is `guess_setup_with(board, schematic, &["J1=19".parse()?])`.
+- `report.nothing: Option<String>`: why there is no path to show.
+
 - `report.dc.layers: Vec<LayerField>`: one per net and copper layer. `net`, `layer` (name), `layer_id` (`PcbLayerId`), `points: Vec<[i32;2]>`, `triangles: Vec<[u32;3]>` (indices into points), `volts: Vec<f64>` per point (NaN where no supply reaches), `amps_per_mm2: Vec<f64>` and `watts: Vec<f64>` per triangle.
 - `report.thermal: Option<ThermalResult>`: `x_edges`, `y_edges` (ascending, unevenly spaced), `layers: Vec<ThermalLayer>` with `layer` name and `celsius: Vec<Option<f32>>` row-major, `(x_edges.len()-1) * (y_edges.len()-1)` cells, `None` off the board; `peak: HotSpot{celsius, layer, at}`. Its `dc` field is empty here: use `report.dc`.
 - `report.vias` / `report.dc.vias: Vec<ViaResult>`: `net`, `at`, `amps`, `watts`.

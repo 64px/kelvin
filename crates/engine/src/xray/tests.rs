@@ -381,3 +381,30 @@ fn a_path_through_two_tracks_and_a_resistor_is_split_and_allowed_as_worked_out_b
     near(path.copper_limit_amps.unwrap(), 0.05 / (by_hand(1.0) + by_hand(0.5)), 0.08);
     near(path.limit_amps.unwrap(), 0.05 / (by_hand(1.0) + 0.05 + by_hand(0.5)), 0.05);
 }
+
+#[test]
+fn a_voltage_no_name_states_is_asked_for_and_gives_no_current_limit() {
+    let part = |reference: &str, value: &str, x: f64| {
+        format!(
+            "(footprint \"t:p\" (layer \"F.Cu\") (at {x} 0) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.Fab\")) (property \"Value\" \"{value}\" (at 0 0) (layer \"F.Fab\"))
+             (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net 2 \"VCC\") (pintype \"power_in\")) (pad \"2\" smd rect (at 0 2) (size 1 1) (layers \"F.Cu\") (net 1 \"GND\") (pintype \"power_in\")))"
+        )
+    };
+    let text = format!(
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (general (thickness 1.6))
+         (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))
+         (net 0 \"\") (net 1 \"GND\") (net 2 \"VCC\") {} {}
+         (segment (start 0 0) (end 10 0) (width 1) (layer \"F.Cu\") (net 2)) (segment (start 0 2) (end 10 2) (width 1) (layer \"F.Cu\") (net 1)))",
+        part("J1", "PWR", 0.0),
+        part("U1", "chip", 10.0),
+    );
+    let board = parse_board(&text).expect("test board parses");
+    let unsure = guess_setup(&board);
+    assert_eq!((unsure.questions[0].net.as_str(), unsure.questions[0].candidates.as_slice()), ("VCC", &["J1".to_string()][..]));
+    let path = &analyze(&board, &unsure, None).unwrap().paths[0];
+    assert_eq!((path.supply_volts, path.limit_amps, path.copper_limit_amps), (None, None, None));
+
+    let told = guess_setup_with(&board, &Schematic::default(), &["J1=12".parse().unwrap()]).unwrap();
+    assert!(told.questions.is_empty());
+    assert_eq!(analyze(&board, &told, None).unwrap().paths[0].supply_volts, Some(12.0));
+}

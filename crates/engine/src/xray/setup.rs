@@ -60,6 +60,14 @@ mod guess_fields {
     }
 }
 
+pub(super) const VOLTS_UNSTATED: &str = "no name states the voltage";
+
+impl Supply {
+    pub(super) fn stated_volts(&self) -> Option<f64> {
+        (!self.guessed.as_ref().is_some_and(|reason| reason.contains(VOLTS_UNSTATED))).then_some(self.volts)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Supply {
     pub pins: Vec<PinRef>,

@@ -350,9 +350,13 @@ impl Report {
         out.push_str("The path from each supply to each chip. This needs no guessed current. The chip that may draw the least comes first:\n");
         for path in self.paths.iter().take(SHOWN) {
             let _ = writeln!(out, "  {} on {} loses {} for every 100 mA it draws.", path.part, path.net, lost(path.ohms));
-            if let (Some(amps), Some(volts)) = (path.copper_limit_amps, path.supply_volts) {
-                let allowed = volts * self.limit_percent / 100.0 * 1e3;
-                let _ = writeln!(out, "    The copper allows {} before it loses {}% of {volts} V ({allowed:.0} mV).", current(amps), self.limit_percent);
+            match (path.copper_limit_amps, path.supply_volts) {
+                (Some(amps), Some(volts)) => {
+                    let allowed = volts * self.limit_percent / 100.0 * 1e3;
+                    let _ = writeln!(out, "    The copper allows {} before it loses {}% of {volts} V ({allowed:.0} mV).", current(amps), self.limit_percent);
+                }
+                (_, None) => out.push_str("    Its voltage is not known, so there is no current limit to give.\n"),
+                _ => {}
             }
             if let Some(piece) = path.pieces.first() {
                 let _ = writeln!(out, "    Most is lost in {}: {} per 100 mA ({:.0}%).", place(piece), lost(piece.ohms), piece.share * 100.0);

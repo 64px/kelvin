@@ -722,7 +722,7 @@ impl Network {
                     let high = reference.get(&factored.component[node as usize]).map_or(0.0, |&(_, high)| high);
                     self.pieces(&walker, factored, at, volts, node, high)
                 });
-                let supply_volts = supply.map(|number: usize| self.supplies[number].supply.volts);
+                let supply_volts = supply.and_then(|number: usize| self.supplies[number].supply.stated_volts());
                 Probe { drop, link_amps, narrowest, pieces, supply_volts }
             })
             .collect()
