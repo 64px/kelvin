@@ -154,7 +154,7 @@ For long jobs and full tool arguments, see the [MCP reference](https://github.co
 | --- | --- |
 | `0` | The command finished and found nothing to report |
 | `1` | The command failed, was used wrongly, or had its save held back by checks |
-| `2` | A bad command line for `kelvin do`, or an incomplete autoroute with `--require-complete` |
+| `2` | A bad command line for `kelvin do`, an autoroute that ran out of time, or an incomplete autoroute with `--require-complete` |
 | `3` | A project or folder could not be read, `--save` did not save, or `kelvin plugin test` found new DRC or ERC errors |
 | `5` | Output was written and problems were found: failed rows in `kelvin pcb fab`, problems in `kelvin fab check`, or findings in `kelvin parts check` |
 
