@@ -12,7 +12,7 @@ struct QueryArgs {
     #[serde(default)]
     limit: Option<usize>,
     #[serde(default)]
-    write: bool,
+    write: Option<String>,
 }
 
 fn missing_query(name: &str, given: &Value) -> AxError {
@@ -60,6 +60,9 @@ pub(super) fn query(engine: &Engine, args: Value, out: Out) -> Result<Reply, AxE
     {
         return Err(AxError::new(Fault::Refused, Some(&args.name), "ax query only reads the open design", "look up the operation with kelvin ax search and use its documented interface"));
     }
+    if args.write.is_some() {
+        return Err(AxError::new(Fault::Refused, Some(&args.name), "an agent attached to the desktop app cannot write this file", "leave out path to read the text, or run the plan in a standalone session"));
+    }
     let resolved = engine.ax().resolve_query(&args.name, &given)?;
     let value = engine.query(&args.name, &resolved).map_err(|error| match error {
         CommandError::UnknownCommand(_) => missing_query(&args.name, &given),
@@ -67,10 +70,6 @@ pub(super) fn query(engine: &Engine, args: Value, out: Out) -> Result<Reply, AxE
         CommandError::Arguments(problems) => AxError::arguments(&args.name, problems, "search lists the arguments").then(Hint::new("search", "the arguments of the query").arg("query", args.name.as_str()).arg("prose", true)),
         other => AxError::new(Fault::Refused, Some(&args.name), other.to_string(), "fix the arguments and call again"),
     })?;
-    if args.write && crate::dsn_file::names_file(&args.name, &resolved) {
-        let written = crate::dsn_file::write(engine, &resolved, &value).map_err(|failure| AxError::new(Fault::Refused, Some(&args.name), failure.cause, failure.hint))?;
-        return Ok(Reply::text(out.text(&written, &[])));
-    }
     let mut value = facade::answer(&args.name, &resolved, value);
     let hint = |why, request| {
         let hint = Hint::new("query", why).arg("name", args.name.as_str()).arg("args", request);
