@@ -463,8 +463,8 @@ fn a_rebuild_redoes_only_the_changed_net_and_answers_as_a_fresh_build_does() {
         let pads = |reference: &str, x: f64, y: f64, net: &str| pad(reference, x, y, &format!("(pad \"1\" smd rect (at 0 0) (size 0.2 0.2) (layers \"F.Cu\") (net {net}))"));
         let items = [
             "(net 2 \"B\")".to_string(),
-            "(segment (start 0 0) (end 10 0) (width 1) (layer \"F.Cu\") (net 1))".to_string(),
-            format!("(segment (start 0 5) (end 10 5) (width {width}) (layer \"F.Cu\") (net 2))"),
+            "(segment (start 0 0) (end 10 0) (width 1) (layer \"F.Cu\") (net 1) (uuid \"00000000-0000-0000-0000-000000000001\"))".to_string(),
+            format!("(segment (start 0 5) (end 10 5) (width {width}) (layer \"F.Cu\") (net 2) (uuid \"00000000-0000-0000-0000-000000000002\"))"),
             pads("IN", 0.0, 0.0, "1 \"A\""),
             pads("OUT", 10.0, 0.0, "1 \"A\""),
             pads("IN2", 0.0, 5.0, "2 \"B\""),
@@ -479,8 +479,10 @@ fn a_rebuild_redoes_only_the_changed_net_and_answers_as_a_fresh_build_does() {
     let stop = Stop::default();
 
     let before = Xray::build(&two_nets(1.0), &setup, &stop).unwrap();
+    before.paths();
     let after = before.rebuild(&two_nets(0.5), &setup, &stop).unwrap();
     assert_eq!((after.network.reused_meshes, after.factored.reused), (1, 1));
+    assert_eq!(after.unchanged_paths(), 1);
     assert_eq!(ohms(&after), ohms(&Xray::build(&two_nets(0.5), &setup, &stop).unwrap()));
     assert_ne!(ohms(&after), ohms(&before));
 }
