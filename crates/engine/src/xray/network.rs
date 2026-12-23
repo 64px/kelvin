@@ -19,7 +19,7 @@ use crate::pcb::track::BoardTrack;
 use super::{Stop, XrayError};
 use super::copper::{Barrel, barrels_of, net_copper};
 use super::mesh::{Mesh, triangulate};
-use super::setup::{Link, MeshOptions, PinRef, Setup, Supply};
+use super::setup::{Link, MeshOptions, PinRef, Setup, Supply, is_connector};
 
 mod pieces;
 mod solve;
@@ -772,6 +772,35 @@ impl Network {
                     .filter_map(|pad| Some(PadPlace { layer: layer(pad)?, at: pad.pos, size: pad.padstack.copper_layer(layer(pad)?).shape.size }))
                     .collect();
                 (link.part.clone(), places)
+            })
+            .collect()
+    }
+
+    pub(super) fn part_heat(&self, dc: &DcResult) -> Vec<(String, f64, Vec<PadPlace>)> {
+        let layer = |pad: &Pad| self.stack.layers.keys().copied().find(|&layer| pad.is_on_layer(layer));
+        let measured = self.setup.loads.iter().all(|load| load.guessed.is_none()) && self.setup.links.iter().all(|link| link.guessed.is_none());
+        let mut watts: BTreeMap<&str, f64> = BTreeMap::new();
+        for pin in &dc.pins {
+            if let Some(volts) = pin.volts {
+                *watts.entry(pin.pin.reference.as_str()).or_default() += volts * pin.amps;
+            }
+        }
+        let makes_a_supply = |part: &str| self.setup.supplies.iter().any(|supply| supply.volts > 0.0 && supply.pins.iter().any(|pin| pin.reference == part));
+        watts
+            .into_iter()
+            .filter(|&(part, watts)| {
+                let mut loads = self.setup.loads.iter().filter(|load| load.pin.reference == part && load.amps > 0.0).peekable();
+                watts > 0.0 && !is_connector(part) && loads.peek().is_some() && loads.all(|load| load.guessed.is_none()) && (measured || !makes_a_supply(part))
+            })
+            .map(|(part, watts)| {
+                let places = self
+                    .terminals
+                    .iter()
+                    .filter(|terminal| terminal.pin.reference == part)
+                    .flat_map(|terminal| &terminal.pads)
+                    .filter_map(|pad| Some(PadPlace { layer: layer(pad)?, at: pad.pos, size: pad.padstack.copper_layer(layer(pad)?).shape.size }))
+                    .collect();
+                (part.to_string(), watts, places)
             })
             .collect()
     }

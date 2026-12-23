@@ -149,7 +149,7 @@ fn a_long_thin_trace_in_still_air_heats_as_the_ipc_2152_data_says() {
         let items = [outline, trace, smd("IN", 12.0, 30.0, 3.0, 3.0, "F.Cu"), smd("OUT", 162.0, 30.0, 3.0, 3.0, "F.Cu")].concat();
         let mut setup = one_amp(0.005);
         setup.loads[0].amps = amps;
-        let result = solve_thermal(&board_of_thickness(2, 1.78, &items), &setup, &ThermalOptions { board_w_per_mk: 0.54, ..ThermalOptions::default() }).expect("the board solves");
+        let result = solve_thermal(&board_of_thickness(2, 1.78, &items), &setup, &ThermalOptions { board_w_per_mk: 0.54, part_heat: false, ..ThermalOptions::default() }).expect("the board solves");
         let rise = f64::from(at_mm(&result, 0, 87.0, 30.0)) - 25.0;
         let width_mil = width_mm / 0.0254;
         let thickness_mil = COPPER_MM / 0.0254;
@@ -435,4 +435,22 @@ fn a_rebuild_redoes_only_the_changed_net_and_answers_as_a_fresh_build_does() {
     assert_eq!((after.network.reused_meshes, after.factored.reused), (1, 1));
     assert_eq!(ohms(&after), ohms(&Xray::build(&two_nets(0.5), &setup, &stop).unwrap()));
     assert_ne!(ohms(&after), ohms(&before));
+}
+
+#[test]
+fn a_chip_with_a_stated_current_heats_with_the_power_it_takes_in_and_a_guessed_one_does_not() {
+    let items = [
+        "(gr_rect (start -5 -5) (end 25 5) (layer \"Edge.Cuts\") (stroke (width 0.1)))".to_string(),
+        "(segment (start 0 0) (end 20 0) (width 2) (layer \"F.Cu\") (net 1))".to_string(),
+        smd("IN", 0.0, 0.0, 1.0, 1.0, "F.Cu"),
+        smd("U1", 20.0, 0.0, 1.0, 1.0, "F.Cu"),
+    ];
+    let board = board(2, &items.concat());
+    let mut setup = one_amp(0.005);
+    setup.loads[0].pin = PinRef::new("U1", "1");
+    let watts = |setup: &Setup| solve_thermal(&board, setup, &ThermalOptions::default()).unwrap().heat_watts;
+    let known = watts(&setup);
+    assert!((known - 1.0).abs() < 0.002, "all 1 W from the source ends as heat, not {known}");
+    setup.loads[0].guessed = Some("a guess".to_string());
+    assert!(watts(&setup) < 0.01);
 }
