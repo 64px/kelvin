@@ -329,7 +329,8 @@ mod tests {
         session.violation = false;
         let saved = run(&mut session, &mut Keys::default(), call, json!({"save":true,"accept":["rules","unconnected"]})).unwrap().text;
         assert_eq!(session.writes, ["save"]);
-        assert!(saved.contains("persisted: true") && saved.contains("unconnected"), "{saved}");
+        let listed = saved.lines().any(|line| line.trim_start().starts_with("accepted[") && line.contains("unconnected"));
+        assert!(saved.contains("persisted: true") && listed, "{saved}");
     }
 
     #[test]
