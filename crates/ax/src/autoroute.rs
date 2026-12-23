@@ -12,6 +12,8 @@ use crate::cli::{Outcome, gate};
 use crate::fab::failure;
 use crate::stitch::{nanometres, save};
 
+const AFTER_ROUTE_OPENS: u32 = 20;
+
 const USAGE: &str = "usage: kelvin pcb autoroute BOARD [--net NAME]... [--layers F.Cu,B.Cu] [--pairs] [--shove]\n\
                                               [--no-vias] [--via-cost MM]\n\
                                               [--max-seconds N] [--retry] [--check fast|full] [--explain]\n\
@@ -168,14 +170,6 @@ fn progress(job: Arc<Job>, done: Arc<AtomicBool>) -> std::thread::JoinHandle<()>
     })
 }
 
-struct Trace(Instant);
-
-impl Trace {
-    fn mark(&mut self, what: &str) {
-        eprintln!("trace {what} {:.1}", self.0.elapsed().as_secs_f64());
-    }
-}
-
 pub fn run(args: &[String]) -> Outcome {
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         return Outcome { stdout: format!("{USAGE}\n"), ..Outcome::default() };
@@ -188,16 +182,16 @@ pub fn run(args: &[String]) -> Outcome {
     if let Some(seconds) = options.args.get("max_seconds").and_then(Value::as_u64).filter(|&seconds| seconds > 0) {
         job.bound(Duration::from_secs(seconds));
     }
-    let mut trace = Trace(Instant::now());
     let _claim = match (!options.dry_run).then(|| crate::claim::take(&options.board)).transpose() {
         Ok(claim) => claim,
         Err(message) => return failure(1, message),
     };
+    let opening = Instant::now();
     let mut engine = match Engine::open(&options.board) {
         Ok(engine) => engine,
         Err(error) => return failure(3, format!("{}: {error}", options.board.display())),
     };
-    trace.mark("open");
+    job.keep_after_route(opening.elapsed() * AFTER_ROUTE_OPENS);
     let input = match engine.autoroute_input(&Value::Object(options.args.clone())) {
         Ok(input) => input,
         Err(error) => return failure(1, error.to_string()),
@@ -205,7 +199,6 @@ pub fn run(args: &[String]) -> Outcome {
     let done = Arc::new(AtomicBool::new(false));
     let watcher = std::io::stderr().is_terminal().then(|| progress(job.clone(), done.clone()));
     let routed = input.run(&job);
-    trace.mark("route");
     done.store(true, Ordering::Relaxed);
     if let Some(watcher) = watcher {
         let _ = watcher.join();
@@ -221,7 +214,6 @@ pub fn run(args: &[String]) -> Outcome {
         Ok(applied) => applied,
         Err(error) => return failure(1, error.error.to_string()),
     };
-    trace.mark("merge");
     let mut output = applied.output.into_iter().next().unwrap_or(Value::Null);
     let digest = autoroute_digest(&output, 100_000);
     let remaining = digest["net_opens"].as_u64().or_else(|| digest["board_opens"].as_u64());
@@ -234,7 +226,6 @@ pub fn run(args: &[String]) -> Outcome {
             Some(why) => Some(why),
             None => gate::holds(&mut engine).err(),
         };
-        trace.mark("gate");
         if let Some(why) = held.as_ref().filter(|_| !options.force) {
             code = code.max(1);
             stderr = format!("nothing was written: {why}\n--force writes it anyway\n");
@@ -260,7 +251,6 @@ pub fn run(args: &[String]) -> Outcome {
     } else {
         written.iter().fold(summary(&digest) + &said, |out, path| out + &format!("Saved {path}\n"))
     };
-    trace.mark("save");
     Outcome { code, stdout, stderr, ..Outcome::default() }
 }
 

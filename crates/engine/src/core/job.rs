@@ -71,6 +71,7 @@ pub struct Job {
     ceiling: Mutex<Option<(Instant, Duration)>>,
     call: Mutex<Option<(Instant, Duration)>>,
     after_route_ms: AtomicU64,
+    setup_ms: AtomicU64,
     routing: AtomicBool,
     checked_ms: AtomicU64,
     keeps_drafts: AtomicBool,
@@ -114,7 +115,8 @@ impl Job {
         if !self.routing.load(Ordering::Relaxed) {
             return Some((end, end));
         }
-        let after = Duration::from_millis(self.after_route_ms.load(Ordering::Relaxed)).min(limit / 2);
+        let kept = self.after_route_ms.load(Ordering::Relaxed).max(self.setup_ms.load(Ordering::Relaxed));
+        let after = Duration::from_millis(kept).min(limit / 2);
         let end = end.checked_sub(after).unwrap_or(end);
         let check = Duration::from_millis(self.checked_ms.load(Ordering::Relaxed));
         let before = |margin: Duration| end.checked_sub(margin.min(limit)).unwrap_or(end);
@@ -183,6 +185,7 @@ impl Job {
         *self.call.lock().expect("the call limit lock is not poisoned") = limit.map(|limit| (now + limit, limit));
         self.history.lock().expect("the history lock is not poisoned").clear();
         self.checked_ms.store(0, Ordering::Relaxed);
+        self.setup_ms.store(0, Ordering::Relaxed);
         self.routing.store(true, Ordering::Relaxed);
         let _ = self.cause.compare_exchange(STOPPED_BY_TIME, RUNNING, Ordering::Relaxed, Ordering::Relaxed);
     }
@@ -201,6 +204,7 @@ impl Job {
             ceiling: Mutex::new(None),
             call: Mutex::new(None),
             after_route_ms: AtomicU64::new(0),
+            setup_ms: AtomicU64::new(0),
             routing: AtomicBool::new(false),
             checked_ms: AtomicU64::new(0),
             keeps_drafts: AtomicBool::new(false),
@@ -316,6 +320,9 @@ impl Job {
     pub fn set_phase(&self, phase: Phase) {
         self.phase.store(phase as u8, Ordering::Relaxed);
         let at = self.elapsed();
+        if phase == Phase::Routing && self.setup_ms.load(Ordering::Relaxed) == 0 {
+            self.setup_ms.store(u64::try_from(at.as_millis()).unwrap_or(u64::MAX), Ordering::Relaxed);
+        }
         self.history.lock().expect("the history lock is not poisoned").push((phase, at));
     }
 
