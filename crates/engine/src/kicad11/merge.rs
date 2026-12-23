@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use crate::sexpr::{self, FormatMode, List, Node, ParseError};
@@ -28,7 +29,7 @@ struct Merger<'a> {
 #[derive(Debug, PartialEq, Eq, Hash, Clone)]
 struct Key<'a> {
     name: &'a str,
-    identity: &'a str,
+    identity: Cow<'a, str>,
     occurrence: usize,
 }
 
@@ -36,6 +37,10 @@ impl<'a> Merger<'a> {
     fn list(&self, o: &List<'a>, b: &List<'a>, n: &List<'a>, out: &mut String) {
         if same_list(b, n) {
             out.push_str(&self.o[o.span.clone()]);
+            return;
+        }
+        if same_list(o, b) {
+            out.push_str(&self.n[n.span.clone()]);
             return;
         }
         let hides_lists = o.children().any(|child| view::is_hidden(self.kind, o.name(), child));
@@ -137,23 +142,46 @@ fn collect_hidden_ids<'a>(list: &List<'a>, kind: Kind, inside: bool, ids: &mut H
     }
 }
 
-fn identity<'a>(list: &List<'a>) -> &'a str {
+fn identity<'a>(list: &List<'a>) -> Cow<'a, str> {
     if let Some(id) = list.child("uuid").or_else(|| list.child("tstamp")).and_then(|id| id.atom(0)) {
-        return id.raw;
+        return id.raw.into();
+    }
+    if list.name() == "zone" {
+        return outline(list).into();
     }
     match list.atom(0) {
-        Some(atom) if atom.quoted => atom.raw,
-        _ => "",
+        Some(atom) if atom.quoted => atom.raw.into(),
+        _ => "".into(),
     }
 }
 
+// Forced by KiCad: a teardrop zone has no uuid, and the file may list teardrops in any order.
+fn outline(zone: &List) -> String {
+    fn atoms(list: &List, text: &mut String) {
+        for node in &list.items {
+            match node {
+                Node::Atom(atom) => {
+                    text.push_str(atom.raw);
+                    text.push(' ');
+                }
+                Node::List(child) => atoms(child, text),
+            }
+        }
+    }
+    let mut text = String::new();
+    for child in zone.children().filter(|child| matches!(child.name(), "net" | "layer" | "layers" | "polygon")) {
+        atoms(child, &mut text);
+    }
+    text
+}
+
 fn keys<'a>(list: &List<'a>, hidden: impl Fn(&List) -> bool) -> Vec<Key<'a>> {
-    let mut seen: HashMap<(&str, &str), usize> = HashMap::new();
+    let mut seen: HashMap<(&str, Cow<'a, str>), usize> = HashMap::new();
     list.children()
         .map(|child| {
             let name = if hidden(child) { "" } else { child.name() };
-            let identity = if name.is_empty() { &child.name()[..] } else { identity(child) };
-            let count = seen.entry((name, identity)).or_insert(0);
+            let identity = if name.is_empty() { Cow::Borrowed(child.name()) } else { identity(child) };
+            let count = seen.entry((name, identity.clone())).or_insert(0);
             let occurrence = *count;
             *count += 1;
             Key { name, identity, occurrence }

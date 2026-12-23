@@ -293,3 +293,16 @@ fn a_board_with_drill_tolerances_saves_unchanged_and_refuses_the_outputs_that_wo
     assert!(refused.contains("drill hole tolerances"), "{refused}");
     assert_eq!(refusal(&board.unread(), Output::Plot(&[F_CU])), None);
 }
+
+#[test]
+fn a_replaced_teardrop_without_a_uuid_keeps_one_net_when_the_file_lists_teardrops_in_another_order() {
+    let zone = |net: &str, x: u32| format!("(zone (net \"{net}\") (layer \"F.Cu\") (attr (teardrop (type padvia))) (polygon (pts (xy {x} 0) (xy {x} 1) (xy 9 9))))\n");
+    let board = |zones: &[String]| format!("(kicad_pcb (version 20261031) (generator \"pcbnew\")\n{})\n", zones.concat());
+    let original = board(&[zone("a", 1), zone("b", 2)]);
+    let base = board(&[zone("b", 2), zone("a", 1)]);
+    let new = board(&[zone("b", 2), zone("c", 3)]);
+    let merged = super::merge::merge(&original, &base, &new, super::Kind::Board, crate::sexpr::FormatMode::Normal).expect("three boards");
+    let root = crate::sexpr::parse(&merged).expect("the merged text parses");
+    let zones: Vec<Vec<&str>> = root.children().filter(|child| child.name() == "zone").map(|zone| zone.children().filter(|child| child.name() == "net").filter_map(|net| net.atom(0)).map(|net| net.raw).collect()).collect();
+    assert_eq!(zones, [vec!["b"], vec!["c"]], "{merged}");
+}
