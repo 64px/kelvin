@@ -703,7 +703,7 @@ mod tests {
         let (Ok(accepted), saved) = call(json!(["capped"])) else { panic!("a capped rule cannot be accepted") };
         assert!(saved && accepted.contains("accepted[1]: capped"), "{accepted}");
         let unknown = call(json!(["clearance"])).0.unwrap_err();
-        assert!(unknown.contains("any of \"rules\", \"capped\" and \"no_check\"") && unknown.contains("new DRC errors cannot be accepted"), "{unknown}");
+        assert!(unknown.contains("any of \"rules\", \"capped\", \"no_check\" and \"unconnected\"") && unknown.contains("other new DRC errors cannot be accepted"), "{unknown}");
     }
 
     fn worse(log: &mut Log, tool: &str, args: Value, erc_only: bool) -> Result<Answer, String> {
