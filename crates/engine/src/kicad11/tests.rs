@@ -306,3 +306,27 @@ fn a_replaced_teardrop_without_a_uuid_keeps_one_net_when_the_file_lists_teardrop
     let zones: Vec<Vec<&str>> = root.children().filter(|child| child.name() == "zone").map(|zone| zone.children().filter(|child| child.name() == "net").filter_map(|net| net.atom(0)).map(|net| net.raw).collect()).collect();
     assert_eq!(zones, [vec!["b"], vec!["c"]], "{merged}");
 }
+
+#[test]
+fn a_footprint_zone_and_point_stored_relative_to_the_footprint_are_read_where_kicad_10_has_them_and_saved_relative_again() {
+    let source = r#"(kicad_pcb (version 20261031) (generator "pcbnew") (generator_version "11.0")
+(general (thickness 1.6)) (paper "A4")
+(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+(setup (pad_to_mask_clearance 0))
+(footprint "X" (layer "F.Cu") (uuid "dddddddd-dddd-dddd-dddd-dddddddddddd") (transform (translate 169.12 104.98) (rotate -90) (scale 1 1))
+(point (at 3.81 1) (size 1) (layer "F.Cu") (uuid "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"))
+(zone (layer "F.Cu") (uuid "ffffffff-ffff-ffff-ffff-ffffffffffff") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25) (keepout (tracks allowed) (vias not_allowed) (pads allowed) (copperpour not_allowed) (footprints allowed)) (fill (thermal_gap 0.5) (thermal_bridge_width 0.5))
+(polygon (pts (xy 5.5 -2.4) (xy 5.5 -8.4) (xy -5.5 -8.4)))))
+)
+"#;
+    let mut board = crate::pcb::parse_board(source).expect("the view parses");
+    let outline: Vec<[i32; 2]> = board.footprints[0].zones[0].outline.iter().flat_map(|chain| chain.points.iter()).map(|point| [point.x, point.y]).collect();
+    assert_eq!(outline, [[171_520_000, 110_480_000], [177_520_000, 110_480_000], [177_520_000, 99_480_000]]);
+    let mut added = board.footprints[0].clone();
+    added.uuid = crate::kiid::Kiid::parse("12121212-1212-1212-1212-121212121212").expect("an id");
+    board.footprints.push(added);
+    let written = crate::pcb::write_board(&board);
+    for relative in ["(xy 5.5 -2.4) (xy 5.5 -8.4) (xy -5.5 -8.4)", "(at 3.81 1)", "(translate 169.12 104.98)"] {
+        assert_eq!(written.matches(relative).count(), 2, "{relative} in {written}");
+    }
+}
