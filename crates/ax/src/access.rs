@@ -121,6 +121,9 @@ impl Access {
                 let Some(op) = operation(name) else { return Ok(()) };
                 let mut calls = [Call { command: name.to_owned(), args: args["args"].clone() }];
                 self.level.require(level_for(&op, &calls[0].args), &calls[0].command)?;
+                if args["write"] == true {
+                    self.level.require(Level::Project, &calls[0].command)?;
+                }
                 if calls[0].args["copy_models"] == true {
                     self.level.require(Level::All, &calls[0].command)?;
                 }

@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use super::{Answer, Inner, as_json, script_of, with_json, with_why};
 use crate::attach::tool_name;
 use crate::cli::bounded::NAME as JOB;
+use crate::dsn_file;
 
 pub(super) mod exports;
 mod files;
@@ -337,7 +338,13 @@ fn call_step<S>(state: &mut S, inner: Inner<S>, kind: Kind, step: &Value, previe
     let name = command_of(step);
     let answer = match kind {
         Kind::Edit => inner(state, "edit", with_why(with_json(json!({ "calls": [step.clone()], "preview": preview })), why))?,
-        Kind::Query => inner(state, "query", with_why(with_json(json!({ "name": name, "args": args_of(step) })), why))?,
+        Kind::Query => {
+            let mut asked = json!({ "name": name, "args": args_of(step) });
+            if !preview && dsn_file::names_file(&name, &asked["args"]) {
+                asked["write"] = json!(true);
+            }
+            inner(state, "query", with_why(with_json(asked), why))?
+        }
         Kind::Vcs | Kind::Project => {
             if preview {
                 return Err(format!("preview changes nothing: step {name} was not run"));
@@ -408,7 +415,8 @@ pub fn run_plan<S>(state: &mut S, inner: Inner<S>, plan: &[Value], preview: bool
             mixed.outside |= dispatched;
             match call_step(state, inner, kinds[at], step, preview, why) {
                 Ok((value, png_base64)) => {
-                    if matches!(kinds[at], Kind::Edit | Kind::Job) || kinds[at] == Kind::Project && dispatched {
+                    let wrote_dsn = !preview && dsn_file::names_file(&command_of(step), &args_of(step));
+                    if matches!(kinds[at], Kind::Edit | Kind::Job) || kinds[at] == Kind::Project && dispatched || wrote_dsn {
                         collect_files(&value, &mut mixed.files, &mut mixed.seen, 0);
                     }
                     mixed.merge(&value, png_base64);

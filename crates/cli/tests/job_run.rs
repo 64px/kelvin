@@ -55,6 +55,45 @@ fn project(name: &str) -> PathBuf {
     dir
 }
 
+fn dsn(path: &str) -> Value {
+    json!({ "plan": [{ "command": "board.export_specctra_dsn", "args": { "path": path } }] })
+}
+
+#[test]
+fn contract_a_dsn_plan_step_writes_the_named_file_once_inside_the_project() {
+    let dir = project("dsn");
+    let mut client = Client::start(&dir.join("t.kicad_pro"), "project");
+    let mut look = dsn("out/t.dsn");
+    look["preview"] = json!(true);
+    let (_, looked) = client.act(look);
+    assert!(!dir.join("out").exists(), "{looked}");
+    let (ok, made) = client.act(dsn("out/t.dsn"));
+    assert!(ok && made.contains("files_written") && !made.contains("truncated"), "{made}");
+    let first = std::fs::read_to_string(dir.join("out/t.dsn")).unwrap();
+    assert!(first.starts_with("(pcb ") && first.trim_end().ends_with(')'), "{first}");
+    let (_, again) = client.act(dsn("out/t.dsn"));
+    assert!(again.contains("never replaced"), "{again}");
+    assert_eq!(std::fs::read_to_string(dir.join("out/t.dsn")).unwrap(), first);
+    for path in ["../t.dsn", "t.kicad_pro"] {
+        let (_, refused) = client.act(dsn(path));
+        assert!(refused.contains("inside the project folder"), "{path}: {refused}");
+    }
+    assert_eq!(std::fs::read_to_string(dir.join("t.kicad_pro")).unwrap(), "{}\n");
+    drop(client);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn contract_a_dsn_plan_step_below_level_project_writes_nothing() {
+    let dir = project("dsn-level");
+    let mut client = Client::start(&dir.join("t.kicad_pro"), "design");
+    let (_, refused) = client.act(dsn("t.dsn"));
+    assert!(refused.contains("needs level project"), "{refused}");
+    assert!(!dir.join("t.dsn").exists());
+    drop(client);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 fn export() -> Value {
     json!({ "plan": [{ "command": "job.run", "args": { "argv": ["pcb", "export", "ipcd356", "-o", "out/t.d356", "t.kicad_pcb"] } }] })
 }

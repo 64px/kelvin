@@ -11,6 +11,8 @@ struct QueryArgs {
     args: Value,
     #[serde(default)]
     limit: Option<usize>,
+    #[serde(default)]
+    write: bool,
 }
 
 fn missing_query(name: &str, given: &Value) -> AxError {
@@ -65,6 +67,10 @@ pub(super) fn query(engine: &Engine, args: Value, out: Out) -> Result<Reply, AxE
         CommandError::Arguments(problems) => AxError::arguments(&args.name, problems, "search lists the arguments").then(Hint::new("search", "the arguments of the query").arg("query", args.name.as_str()).arg("prose", true)),
         other => AxError::new(Fault::Refused, Some(&args.name), other.to_string(), "fix the arguments and call again"),
     })?;
+    if args.write && crate::dsn_file::names_file(&args.name, &resolved) {
+        let written = crate::dsn_file::write(engine, &resolved, &value).map_err(|failure| AxError::new(Fault::Refused, Some(&args.name), failure.cause, failure.hint))?;
+        return Ok(Reply::text(out.text(&written, &[])));
+    }
     let mut value = facade::answer(&args.name, &resolved, value);
     let hint = |why, request| {
         let hint = Hint::new("query", why).arg("name", args.name.as_str()).arg("args", request);

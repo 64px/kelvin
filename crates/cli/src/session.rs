@@ -496,11 +496,16 @@ fn query(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, S
 pub(crate) fn agent_query(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
     let name = args["name"].as_str().ok_or("query: name is the name of a query")?.to_owned();
     if name == kelvin_ax::cli::bounded::NAME { return output(kelvin_ax::cli::bounded::run(session.engine.as_ref(), session.access.level(), &args)?); }
-    let mut asked = json!({ "name": name, "args": if args["args"].is_null() { json!({}) } else { args["args"].clone() } });
+    let mut asked = json!({ "name": name, "args": if args["args"].is_null() { json!({}) } else { args["args"].clone() }, "write": args["write"] == true });
     session.admit("query", &mut asked)?;
     let name = asked["name"].as_str().unwrap_or_default().to_owned();
     let args = asked["args"].take();
-    output(engine(session)?.query(&name, &args).map_err(|error| error.to_string())?)
+    let engine = engine(session)?;
+    let answer = engine.query(&name, &args).map_err(|error| error.to_string())?;
+    if asked["write"] == true && kelvin_ax::dsn_file::names_file(&name, &args) {
+        return output(kelvin_ax::dsn_file::write(engine, &args, &answer).map_err(|failure| failure.to_string())?);
+    }
+    output(answer)
 }
 
 fn command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
