@@ -408,3 +408,31 @@ fn a_voltage_no_name_states_is_asked_for_and_gives_no_current_limit() {
     assert!(told.questions.is_empty());
     assert_eq!(analyze(&board, &told, None).unwrap().paths[0].supply_volts, Some(12.0));
 }
+
+#[test]
+fn a_rebuild_redoes_only_the_changed_net_and_answers_as_a_fresh_build_does() {
+    let two_nets = |width: f64| {
+        let pads = |reference: &str, x: f64, y: f64, net: &str| pad(reference, x, y, &format!("(pad \"1\" smd rect (at 0 0) (size 0.2 0.2) (layers \"F.Cu\") (net {net}))"));
+        let items = [
+            "(net 2 \"B\")".to_string(),
+            "(segment (start 0 0) (end 10 0) (width 1) (layer \"F.Cu\") (net 1))".to_string(),
+            format!("(segment (start 0 5) (end 10 5) (width {width}) (layer \"F.Cu\") (net 2))"),
+            pads("IN", 0.0, 0.0, "1 \"A\""),
+            pads("OUT", 10.0, 0.0, "1 \"A\""),
+            pads("IN2", 0.0, 5.0, "2 \"B\""),
+            pads("OUT2", 10.0, 5.0, "2 \"B\""),
+        ];
+        board(2, &items.concat())
+    };
+    let mut setup = one_amp(0.005);
+    setup.supplies.push(Supply { pins: vec![PinRef::new("IN2", "1")], ..setup.supplies[0].clone() });
+    setup.loads.push(Load { pin: PinRef::new("OUT2", "1"), ..setup.loads[0].clone() });
+    let ohms = |xray: &Xray| xray.paths().iter().map(|path| (path.net.clone(), path.ohms)).collect::<Vec<_>>();
+    let stop = Stop::default();
+
+    let before = Xray::build(&two_nets(1.0), &setup, &stop).unwrap();
+    let after = before.rebuild(&two_nets(0.5), &setup, &stop).unwrap();
+    assert_eq!((after.network.reused_meshes, after.factored.reused), (1, 1));
+    assert_eq!(ohms(&after), ohms(&Xray::build(&two_nets(0.5), &setup, &stop).unwrap()));
+    assert_ne!(ohms(&after), ohms(&before));
+}

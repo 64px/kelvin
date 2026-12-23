@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Instant;
 
 use rayon::prelude::*;
@@ -18,7 +19,7 @@ use crate::pcb::track::BoardTrack;
 use super::{Stop, XrayError};
 use super::copper::{Barrel, barrels_of, net_copper};
 use super::mesh::{Mesh, triangulate};
-use super::setup::{Link, PinRef, Setup, Supply};
+use super::setup::{Link, MeshOptions, PinRef, Setup, Supply};
 
 mod pieces;
 mod solve;
@@ -157,6 +158,7 @@ struct Patch {
     net: i32,
     layer: PcbLayerId,
     mesh: Mesh,
+    key: u64,
     first: u32,
     by_x: Vec<u32>,
 }
@@ -166,6 +168,21 @@ impl Patch {
         let start = self.by_x.partition_point(|&index| self.mesh.points[index as usize].0 < low);
         self.by_x[start..].iter().copied().take_while(move |&index| self.mesh.points[index as usize].0 <= high)
     }
+}
+
+fn mesh_key(copper: &ShapePolySet, seeds: &[V2], options: &MeshOptions) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    let mut add = |points: &[V2]| {
+        points.len().hash(&mut hasher);
+        points.iter().for_each(|point| (point.x, point.y).hash(&mut hasher));
+    };
+    for outline in 0..copper.outline_count() {
+        add(copper.coutline(outline).cpoints());
+        (0..copper.hole_count(outline)).for_each(|hole| add(copper.chole(outline, hole).cpoints()));
+    }
+    add(seeds);
+    [options.max_edge_mm, options.min_angle_deg].map(f64::to_bits).hash(&mut hasher);
+    hasher.finish()
 }
 
 fn pad_outline(pad: &Pad, layer: PcbLayerId, error: i32) -> ShapePolySet {
@@ -265,6 +282,7 @@ pub(super) struct Network {
     zoned: Vec<bool>,
     pub(crate) mesh_seconds: f64,
     pub(crate) join_seconds: f64,
+    pub(super) reused_meshes: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -334,11 +352,11 @@ fn track_places(board: &Board, patches: &[Patch]) -> Vec<TrackAt> {
 pub fn solve_dc(board: &Board, setup: &Setup) -> Result<DcResult, XrayError> {
     let celsius = setup.copper.temperature_c;
     let stop = Stop::default();
-    Network::build(board, setup, &stop)?.solve(&|_, _, _| celsius, &stop)
+    Network::build(board, setup, &stop, None)?.solve(&|_, _, _| celsius, &stop)
 }
 
 impl Network {
-    pub(super) fn build(board: &Board, setup: &Setup, stop: &Stop) -> Result<Network, XrayError> {
+    pub(super) fn build(board: &Board, setup: &Setup, stop: &Stop, earlier: Option<&Network>) -> Result<Network, XrayError> {
     if setup.supplies.is_empty() {
         return Err(XrayError::NoSupply);
     }
@@ -382,7 +400,8 @@ impl Network {
     let layers: Vec<PcbLayerId> = stack.layers.keys().copied().collect();
     let drilled: Vec<Vec<Barrel>> = nets.iter().map(|&net| barrels_of(board, net, setup.copper.via_plating_mm)).collect();
     let jobs: Vec<(i32, &Vec<Barrel>, PcbLayerId)> = nets.iter().zip(&drilled).flat_map(|(&net, found)| layers.iter().map(move |&layer| (net, found, layer))).collect();
-    let meshed: Vec<Result<Option<(i32, PcbLayerId, Mesh)>, XrayError>> = jobs
+    let kept: HashMap<u64, &Mesh> = earlier.into_iter().flat_map(|network| network.patches.iter().map(|patch| (patch.key, &patch.mesh))).collect();
+    let meshed: Vec<Result<Option<(i32, PcbLayerId, u64, bool, Mesh)>, XrayError>> = jobs
         .into_par_iter()
         .map(|(net, found, layer)| {
             stop.check()?;
@@ -396,17 +415,23 @@ impl Network {
                     pad_seeds(pad, layer, error, &mut seeds);
                 }
             }
+            let key = mesh_key(&copper, &seeds, &setup.mesh);
+            if let Some(&mesh) = kept.get(&key) {
+                return Ok(Some((net, layer, key, true, mesh.clone())));
+            }
             let mesh = triangulate(&copper, &seeds, &setup.mesh)
                 .map_err(|reason| XrayError::Mesh { net: net_name(net), layer: layer.name(), reason })?;
-            Ok(Some((net, layer, mesh)))
+            Ok(Some((net, layer, key, false, mesh)))
         })
         .collect();
+    let mut reused_meshes = 0;
     for made in meshed {
-        let Some((net, layer, mesh)) = made? else { continue };
+        let Some((net, layer, key, reused, mesh)) = made? else { continue };
+        reused_meshes += usize::from(reused);
         let mut by_x: Vec<u32> = (0..mesh.points.len() as u32).collect();
         by_x.sort_by(|&a, &b| mesh.points[a as usize].0.total_cmp(&mesh.points[b as usize].0).then(a.cmp(&b)));
         let count = mesh.points.len() as u32;
-        patches.push(Patch { net, layer, mesh, first: vertices, by_x });
+        patches.push(Patch { net, layer, mesh, key, first: vertices, by_x });
         vertices += count;
     }
     barrels.extend(nets.iter().zip(drilled).flat_map(|(&net, found)| found.into_iter().map(move |barrel| (net, barrel))));
@@ -508,11 +533,11 @@ impl Network {
     let names = nets.iter().map(|&net| (net, net_name(net))).collect();
     let tracks = track_places(board, &patches);
     let (lines, zoned) = pieces::lines_of(board, &patches);
-    Ok(Network { setup: setup.clone(), stack, notes, terminals, supplies, loads, links, patches, names, dof_of, pin_base, count, barrels, tracks, lines, zoned, mesh_seconds, join_seconds: started.elapsed().as_secs_f64() })
+    Ok(Network { setup: setup.clone(), stack, notes, terminals, supplies, loads, links, patches, names, dof_of, pin_base, count, barrels, tracks, lines, zoned, mesh_seconds, join_seconds: started.elapsed().as_secs_f64(), reused_meshes })
     }
 
     pub(super) fn solve(&self, celsius: &dyn Fn(PcbLayerId, f64, f64) -> f64, stop: &Stop) -> Result<DcResult, XrayError> {
-        let factored = self.factor(celsius, stop)?;
+        let factored = self.factor(celsius, stop, None)?;
         self.result(&factored, celsius)
     }
 

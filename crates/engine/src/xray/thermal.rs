@@ -375,7 +375,7 @@ impl Plate {
 
 pub fn solve_thermal(board: &Board, setup: &Setup, options: &ThermalOptions) -> Result<ThermalResult, XrayError> {
     let stop = Stop::default();
-    heat_on(&Network::build(board, setup, &stop)?, board, options, &stop)
+    heat_on(&Network::build(board, setup, &stop, None)?, board, options, &stop)
 }
 
 struct Cooling {
